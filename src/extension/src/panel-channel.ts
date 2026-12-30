@@ -9,7 +9,7 @@ import type { Observation } from './observation.ts';
 import type { Simulation } from './session.ts';
 import { solve } from './circuit.ts';
 import { debugEnabled, debugState } from './debug.ts';
-import { compatibility, integrated } from './engine-profile.ts';
+import { integrated } from './engine-profile.ts';
 import { targets } from './firmware.ts';
 import { logId, openLog, openMonitor, readings, resizeMonitor, telemetry, windowId } from './monitor.ts';
 import type { GeneratorConfig } from '../../core/devices/signal-generator.ts';
@@ -483,7 +483,7 @@ export class PanelChannel {
 			direct: !!native?.map.direct,
 			hostPaused: !integrated && !!native?.ownsOutput,
 			followHost: !!native?.followHost,
-			nativeLights: compatibility && !!native?.followHost && !!native.lights.size,
+			nativeLights: !!native?.followHost && !!native.lights.size,
 			measured: native?.measured ?? [],
 			panels: this.slots.slice(),
 			taps: native?.taps ?? [],

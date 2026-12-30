@@ -86,7 +86,7 @@ def check(package, profile, version, manifest):
         require(b"addSimulationEnginePullEventListener" in code and b"prelude-playback" in code, "缺少仿真启停联动")
         require(b"replaceHeaderMenus" in code, "缺少顶部 Prelude 菜单同步")
         require(b"SESSION_STATE" in code and b"sch_SimulationEngine" in code, "缺少联算状态回传")
-        require((b"STREAM_DATA" in code) == (profile == "compat"), "非独占构建不得写原生仪器")
+        require(b"STREAM_DATA" in code, "缺少原生仪器与灯体 STREAM_DATA 推帧")
         require("iframe/pin-guide.html" in names and "iframe/meter.html" in names, "缺少接线或测量面板")
         require("iframe/displays.html" not in names and not any(n.startswith("dist/display-") and n.endswith(".html")
                                                                  for n in names), "不应包含独立显示浮窗")

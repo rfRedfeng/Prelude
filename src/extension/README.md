@@ -13,7 +13,7 @@
 
 顶部「Prelude → 运行」和主控面板控制同一轮联算，可在面板开始，再用菜单暂停、继续和停止。若 EDA 圆形播放按钮提示安装其他引擎，关闭提示，确认原生仿真已停止，再从主控开始。
 
-中文 Windows 客户端 4.1.128 的原生播放栏可通过事件控制 Prelude。单独的扩展状态通知无法反向控制原生引擎。从原生播放栏启动时，请用同排按钮暂停或停止。若需从主控同时操作原生播放栏，可在并装原版 SimulIDE 1.10.1 后按[可选联动助手教程](https://rfredfeng.github.io/Prelude/troubleshooting.html#顶部播放与联算)配置。当前图页已实测联动，最终安装复验待完成，两端时钟各自推进。参阅[兼容性清单](https://github.com/rfRedfeng/Prelude/blob/main/docs/manual/compatibility.md)。仿真结果需要实物复核。
+Prelude 使用独立扩展身份，唯一正式版默认启用原生 `STREAM_DATA` 灯体、探针、时钟与开关控制。**运行 Prelude 仿真图页时请停用原版 SimulIDE 扩展**，避免双写原生仪表。中文 Windows 客户端 4.1.128 的原生播放栏可通过事件控制 Prelude；在仅装 Prelude 时顶部原生播放键是否放行独立 UUID 仍待 Windows 实机确认。单独的扩展状态通知无法反向控制原生引擎。从原生播放栏启动时，请用同排按钮暂停或停止。参阅[兼容性清单](https://github.com/rfRedfeng/Prelude/blob/main/docs/manual/compatibility.md)。仿真结果需要实物复核。
 
 ## 在空白仿真页开始
 

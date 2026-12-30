@@ -670,8 +670,10 @@ export class NativePage {
 	}
 
 	async renderDisplays(sim: Simulation, force = false, runId?: string, sampleSeq?: number) {
-		if (this.displays && this.ownsOutput && this.connected)
-			await this.displays.refresh(() => displayReadings(sim), force, runId, sampleSeq, () => componentMarkers(this.board, sim));
+		if (this.displays && this.ownsOutput && this.connected) {
+			const nativeLeds = this.followHost && this.lights.size > 0;
+			await this.displays.refresh(() => displayReadings(sim), force, runId, sampleSeq, () => componentMarkers(this.board, sim, { leds: !nativeLeds, switches: true }));
+		}
 	}
 
 	async renderOutputs(sim: Simulation, frame: Frame, runId?: string, sampleSeq?: number) {
@@ -679,7 +681,7 @@ export class NativePage {
 			return;
 		if (this.displays)
 			await this.renderDisplays(sim, this.paused, runId, sampleSeq);
-		if (typeof PRELUDE_COMPAT === 'undefined' || !PRELUDE_COMPAT || (!this.forwardMeters && !this.lights.size))
+		if (!this.forwardMeters && !this.lights.size)
 			return;
 		for (const [uid, channel] of this.lights) {
 			const sample = sim.engine.lightSamples.get(uid);
@@ -695,7 +697,7 @@ export class NativePage {
 	}
 
 	async render(sim?: Simulation) {
-		if (typeof PRELUDE_COMPAT === 'undefined' || !PRELUDE_COMPAT || !this.connected || !this.lights.size)
+		if (!this.connected || !this.lights.size)
 			return;
 		const values = this.board.leds.map((led) => {
 			const channel = this.lights.get(led.uid);

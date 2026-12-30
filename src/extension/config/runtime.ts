@@ -23,7 +23,7 @@ export const runtime: Plugin = {
 	name: 'embedded-esp',
 	setup(build) {
 		build.initialOptions.define = { ...build.initialOptions.define, COSIM_PIN_ENGINES: 'true', COSIM_F429: String(f429),
-			COSIM_DEBUG: 'true', PRELUDE_COMPAT: String(process.env.PRELUDE_PROFILE === 'compat') };
+			COSIM_DEBUG: 'true', PRELUDE_COMPAT: 'true' };
 		if (process.env.COSIM_SIMULIDE_ENTRY || process.env.COSIM_SIMULIDE_ROLLBACK || process.env.COSIM_SIMULIDE_DIR)
 			throw new Error('独立构建不读取原扩展。请移除 COSIM_SIMULIDE_* 环境变量');
 		build.onResolve({ filter: /^esp-protocol$/ }, () => ({ path: resolve(parts, 'vendor/esp_cosim_pb.js') }));
@@ -123,7 +123,7 @@ export const runtime: Plugin = {
 			}));
 			const manifest = JSON.parse(readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
 			writeFileSync(resolve(dir, 'resources.json'), JSON.stringify({
-				version: manifest.version, profile: process.env.PRELUDE_PROFILE ?? 'development', assets,
+				version: manifest.version, profile: process.env.PRELUDE_PROFILE ?? 'marketplace', assets,
 			}));
 		});
 	},

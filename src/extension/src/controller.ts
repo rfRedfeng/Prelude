@@ -19,7 +19,7 @@ import { ComPanel } from './com-panel.ts';
 import { debugEnabled } from './debug.ts';
 import { Draft } from './draft.ts';
 import { EditorTicker } from './editor-ticker.ts';
-import { compatibility, integrated, topic } from './engine-profile.ts';
+import { integrated, topic } from './engine-profile.ts';
 import { syncPlaybackMenu } from './playback-menu.ts';
 import { NativePlayback, events, type RunAction } from './native-playback.ts';
 import { publishPlayback } from './engine-router.ts';
@@ -930,11 +930,11 @@ export class Controller {
 
 	private async settleZero(sim: Simulation) {
 		if (sim.engine instanceof WireEngine) {
-			const packet: Record<string, [number, string | number][]> = {};
+			let packet: Record<string, [number, string | number][]> = {};
 			const wasPaused = sim.engine.paused;
 			sim.engine.paused = false;
 			try {
-				sim.engine.runUntil(sim, sim.cpu.cycles());
+				packet = sim.engine.runInterval(sim, 0, !!this.native?.forwardMeters);
 			}
 			finally {
 				sim.engine.paused = wasPaused;
@@ -1134,7 +1134,7 @@ export class Controller {
 				}
 				view.ownsOutput = true;
 				view.followHost = !local;
-				view.forwardMeters = compatibility && !local && view.measuredNets.size > 0;
+				view.forwardMeters = !local && view.measuredNets.size > 0;
 				await this.boot(first);
 				if (!this.sim?.engine)
 					throw new Error(view.map.direct ? '请核对本页主控与固件' : '主控绑定已变化，请重新转换');
@@ -1153,10 +1153,8 @@ export class Controller {
 					this.runState = 'running';
 				}
 				this.sampleSeq = Math.max(1, this.sampleSeq);
-				if (revision === this.hostRevision && view.followHost && compatibility)
+				if (revision === this.hostRevision && view.followHost)
 					await view.prepareContacts();
-				if (revision === this.hostRevision && view.followHost && !compatibility)
-					await this.monitor(view.board.mcu.uid);
 			}
 			catch (error) {
 				await this.halt();
@@ -1417,7 +1415,7 @@ export class Controller {
 		this.prepared = undefined;
 		this.paused = false;
 		if (solver) {
-			const mode = view.forwardMeters ? '图上联算 · 原生仪器' : compatibility && view.followHost && view.lights.size ? '图上联算 · 原生触片和灯体' : view.followHost ? '图上联算 · 跟随 EDA 启停' : '图上联算 · Prelude';
+			const mode = view.forwardMeters ? '图上联算 · 原生仪器' : view.followHost && view.lights.size ? '图上联算 · 原生触片和灯体' : view.followHost ? '图上联算 · 跟随 EDA 启停' : '图上联算 · Prelude';
 			this.history.record(solver instanceof WireEngine
 				? `${mode} · ${targets.get(board.mcu.profile).label} 按线路电压采样 · 仿真时间基准 ${cpu.cycles_per_us()} 刻度/µs`
 				: `${mode} · SimulIDE 与 C3 共用 ${solver.stepUs} µs 步长 · I²C 按事务处理`);
@@ -1825,8 +1823,8 @@ export class Controller {
 			return;
 		if (!sim)
 			return;
-		if (compatibility && this.native?.followHost)
-			await this.native?.refreshSelection();
+		if (this.native?.followHost)
+			await this.native.refreshSelection();
 		if (this.native?.paused)
 			return;
 		if (sim.engine) {

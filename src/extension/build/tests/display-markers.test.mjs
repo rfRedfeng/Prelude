@@ -101,6 +101,12 @@ test('componentMarkers 按真实 LED 电流和开关通断绘制 line 指示，�
 	assert.ok(on.marks.some(m => m.startX === 280 && m.endX === 320));
 	assert.notEqual(on.key, off.key);
 
+	const switchOnly = componentMarkers(board, { state: { currents: new Map([['led1', 3.5]]) }, closed: new Set(['sw1']) }, { leds: false, switches: true });
+	assert.equal(switchOnly.marks.length, 1);
+	assert.equal(switchOnly.marks[0].type, 'line');
+	assert.equal(switchOnly.marks[0].startX, 280);
+	assert.equal(switchOnly.marks[0].endX, 320);
+
 	const { canvas, events } = sheet({}, 'target', new Map());
 	canvas.bindRun('run-1');
 	await canvas.refresh(() => [], true, 'run-1', 1, () => on);

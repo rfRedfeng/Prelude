@@ -671,7 +671,6 @@ test('宿主启停与面板共用图页求解器，重复事件不重启，其�
 	assert.equal(page.readings.followHost, true);
 	assert.equal(page.header, 'Prelude · 运行中');
 	assert.deepEqual(page.actions, ['pausePrelude', 'stopPrelude']);
-	if (!compatibility) assert.ok(page.windows.has('preludeFirmware'));
 	await page.pull('SESSION_START', { netlist });
 	await page.pull('SESSION_PAUSE', {});
 	assert.equal((await page.request('status')).hostClock.phase, 'paused');
@@ -755,7 +754,39 @@ test('宿主启停与面板共用图页求解器，重复事件不重启，其�
 	assert.ok(page.readings.debug?.pc);
 	await button('debugStop');
 	assert.equal(page.states.length, beforeMcp);
-	if (!compatibility) assert.equal(page.frames.length, 0, '不能向原版仪表重复推帧');
+	assert.ok(page.frames.some(f => Array.isArray(f['Led-20']) && f['Led-20'].length > 0), '独立版启用原生输出后应推送 Led-20 STREAM_DATA');
+});
+
+test('原生 SESSION_START 推送 STREAM_DATA，暂停时电阻变更立即重算并刷新 LED 帧', async (t) => {
+	const { launch } = await integratedHost();
+	const disk = localDisk();
+	const first = launch(disk);
+	await first.write('U1', 'thermalDemo');
+	await first.close();
+	const page = launch(disk);
+	t.after(() => page.stop());
+	await page.pull('SESSION_START', { fileContent: netlist });
+	await page.control({ type: 'select', uid: 'lab-TH1' });
+	await page.control({ type: 'input', uid: 'lab-TH1', name: 'temperature', value: 30 });
+	const line = 'THERMO: T=30.00 C GPIO7=1 LED=ON';
+	for (let i = 0; i < 120 && !page.readings.uart.includes(line); i++) {
+		await page.tick();
+		await page.control('snapshot');
+	}
+	assert.ok(page.readings.uart.includes(line), page.readings.uart.slice(-500));
+	assert.ok(page.readings.leds[0].lit);
+	assert.ok(page.frames.some(f => Array.isArray(f['Led-20']) && f['Led-20'].some(([, v]) => Number(v) > 0)), 'Led-20 应收到非零原生亮度帧');
+	await page.pull('SESSION_PAUSE', {});
+	const beforeFrames = page.frames.length;
+	const resistor = (await page.request('result')).loads[0];
+	assert.ok(resistor, '需要可调限流电阻');
+	await page.request('input', { ref: resistor.ref, name: 'ohms', value: resistor.r * 10 });
+	assert.ok(page.frames.length > beforeFrames, '暂停时变更阻值应立即推送新的 STREAM_DATA 帧');
+	assert.ok(Array.isArray(page.frames.at(-1)['Led-20']) && page.frames.at(-1)['Led-20'].length > 0);
+	await page.pull('SESSION_STOP', {});
+	const stoppedFrames = page.frames.length;
+	await page.tick();
+	assert.equal(page.frames.length, stoppedFrames, '停机后不得继续推送 STREAM_DATA');
 });
 
 test('04 正式工程通过 MCP 绑定 F429 固件，无预设停点也能读 SRAM、单步及复位', async (t) => {
