@@ -24,8 +24,9 @@ test('F429 联测包内含课程引擎、176 脚器件和对应许可', async ()
 test('F429 调试操作由原主控固件面板发往插件私有总线', async () => {
     const panel = await zip.file('iframe/firmware.html').async('string');
     const bundle = await zip.file('dist/index.js').async('string');
-    assert.match(bundle, /courseDemo/);
-    assert.match(panel, /debugPoints/);
+    assert.doesNotMatch(bundle, /courseDemo|courseMode|courseSave|courseSensor/);
+    assert.doesNotMatch(panel, /debugPoints|id="(?:examples|choose|circuitSummary|exampleInfo)"/);
+    assert.match(panel, /id="local"/);
     for (const action of ['debugStart', 'instruction', 'debugMemory', 'runToPC', 'debugStop']) {
         assert.ok(panel.includes(action), action);
         assert.ok(bundle.includes(action), action);
@@ -36,9 +37,9 @@ test('F429 调试操作由原主控固件面板发往插件私有总线', async 
     assert.deepEqual(Object.keys(zip.files).filter(name => /(?:lesson|f429|debug)\.html$/i.test(name)), []);
 });
 
-test('F429 的五份内置固件均有主 SRAM 栈顶和有效的 Thumb 入口', async () => {
-    const demos = ['bus-display', 'corrupt', 'normal', 'one-output', 'sensor'].map(name => 'dist/f429-' + name + '.bin');
-    assert.deepEqual(Object.keys(zip.files).filter(name => /^dist\/f429-.*\.bin$/.test(name)).sort(), demos);
+test('F429 仅携带三总线工程固件，检查主 SRAM 栈顶和 Thumb 入口', async () => {
+    const demos = ['dist/f429-bus-display.bin'];
+    assert.deepEqual(Object.keys(zip.files).filter(name => /^dist\/f429-/.test(name)).sort(), demos);
     for (const name of demos) {
         const image = await zip.file(name).async('nodebuffer');
         const stack = image.readUInt32LE(), pc = image.readUInt32LE(4);

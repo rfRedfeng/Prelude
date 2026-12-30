@@ -284,28 +284,30 @@ async function integratedHost() {
 
 test('本机固件 · 独立页重启、按地址写入、隔离及失败恢复', async (t) => {
 	const { launch, old, thermal } = await integratedHost();
-	await t.test('三份内置固件在主控面板与 MCP 可互换，重开保持选择和接线提示', async () => {
+	await t.test('MCP 绑定三份 C3 工程固件，主控可卸载，重开保留绑定且不推送示例控件', async () => {
 		const disk = localDisk();
 		let page = launch(disk);
-		for (const [example, action, title, hint] of [
-			['thermal', 'thermalDemo', '温控灯示例', 'IO5'],
-			['pwm', 'pwmDemo', 'PWM 与仪器', 'IO7'],
-			['displays', 'displaysDemo', 'LCD 与 OLED', '0x3C'],
+		for (const [example, title] of [
+			['thermal', '温控灯示例'],
+			['pwm', 'PWM 与仪器'],
+			['displays', 'LCD 与 OLED'],
 		]) {
-			await page.write('U1', action);
-			assert.deepEqual(await page.files(), { U1: title }, page.messages.join(' / '));
-			assert.ok(page.readings.activeExampleHint.includes(hint));
-			await page.write('U1', 'unload');
-			assert.deepEqual(await page.files(), { U1: null });
 			const result = await page.request('firmware', { ref: 'U1', example });
 			assert.equal(result.example, example);
 			assert.equal(result.name, title);
+			assert.deepEqual(await page.files(), { U1: title }, page.messages.join(' / '));
 			await page.close();
 			page = launch(disk);
 			assert.deepEqual(await page.files(), { U1: title });
+			await page.request('open', { ref: 'U1' });
 			await page.control('snapshot');
-			assert.ok(page.readings.activeExampleHint.includes(hint));
+			assert.equal(page.readings.file, title);
 			assert.match(page.readings.firmwareSummary, /已恢复本机 Flash/);
+			for (const key of ['courseExamples', 'debugPoints', 'examples', 'activeExampleHint', 'legacyExamples',
+				'thermalActive', 'thermalDemo', 'thermalPins', 'serialHint'])
+				assert.equal(Object.hasOwn(page.readings, key), false, key);
+			await page.write('U1', 'unload');
+			assert.deepEqual(await page.files(), { U1: null });
 		}
 		await page.close();
 	});
@@ -745,6 +747,34 @@ test('宿主启停与面板共用图页求解器，重复事件不重启，其�
 	await button('debugStop');
 	assert.equal(page.states.length, beforeMcp);
 	if (!compatibility) assert.equal(page.frames.length, 0, '不能向原版仪表重复推帧');
+});
+
+test('04 正式工程通过 MCP 绑定 F429 固件，无预设停点也能读 SRAM、单步及复位', async (t) => {
+	const { launch } = await integratedHost();
+	const page = launch(localDisk(), await examplePage('04-Bus-Display'));
+	t.after(() => page.close());
+	const { uid } = await page.request('firmware', { ref: 'U1', example: 'buses' });
+	await page.request('open', { ref: 'U1' });
+	await page.control('snapshot');
+	assert.equal(page.readings.debugEnabled, true);
+	assert.equal('debugPoints' in page.readings, false);
+	assert.equal('courseExamples' in page.readings, false);
+	const inspect = async () => (await page.request('page_debug', { uid, op: 'inspect', address: 0x20000000 })).debug;
+	let entry;
+	for (let run = 0; run < 2; run++) {
+		await page.request('start');
+		try {
+			const reset = await inspect();
+			entry ??= reset.pc;
+			assert.equal(reset.pc, entry);
+			assert.equal(reset.retired, 0);
+			assert.equal(reset.memory.bytes.length, 16);
+			const { debug } = await page.request('page_debug', { uid, op: 'step' });
+			assert.equal(debug.retired, 1);
+			assert.equal((await inspect()).pc, debug.pc);
+		}
+		finally { await page.request('stop'); }
+	}
 });
 
 test('宿主启动 04 走真实工程接线和内置 F429，空网表失败后可重启', async (t) => {

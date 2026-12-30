@@ -1,3 +1,4 @@
+import { stm32Firmware } from '../stm32-image.ts';
 import { machines, bootMachine, inspectMachine } from '../machine/st.ts';
 import type { Definition, ModelEnvironment, ProcessorPackage } from '../sdk.ts';
 import { bootSt, inspectSt, stModels } from './st.ts';
@@ -27,7 +28,7 @@ export function familyPackages(targets?: ReadonlySet<string>): ProcessorPackage[
 			device: adapter(m.id, name, 'STMicroelectronics', [...terminals.keys()]),
 			target: {
 				id: m.id, label: name + ' · GPIO 调试', architecture: m.f1 ? 'ARM Cortex-M3' : 'ARM Cortex-M4',
-				terminals, engine, power: [1, 2], ground: [3], optionalGround: [4], optional: ['EP'], extensions: ['.bin'], limit: m.flash,
+				terminals, engine, power: [1, 2], ground: [3], optionalGround: [4], optional: ['EP'], ...stm32Firmware(), limit: m.flash,
 				hint: name + ' · ' + m.footprint + ' 虚拟转接 · Flash ' + m.flash / 1024 + ' KiB · 主 SRAM ' + m.bytes / 1024
 					+ ' KiB · 仅通用 GPIO/整数指令，按信号名映射',
 				inspect: bytes => inspectSt(m, bytes),
@@ -91,7 +92,7 @@ export function machinePackages(targets?: ReadonlySet<string>): ProcessorPackage
 			device: adapter(id, key.toUpperCase() + ' · 上游整机', 'STMicroelectronics', [...terminals.keys()]),
 			target: {
 				id, engine, terminals, label: chip.label + ' · 上游整机', architecture: chip.architecture,
-				power: [1, 2], ground: [3], optionalGround: [4], optional: ['EP'], extensions: ['.bin'],
+				power: [1, 2], ground: [3], optionalGround: [4], optional: ['EP'], ...stm32Firmware(chip.flashBase),
 				limit: chip.flash_size, hint: chip.label + ' · ' + limitations.join('。'),
 				inspect: image => inspectMachine(key, image),
 			},

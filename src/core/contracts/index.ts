@@ -40,6 +40,8 @@ export interface Target {
 	supplyHint?: string;
 	imageLabel?: string;
 	importer?: FirmwareImporter;
+	/** Convert an explicitly selected Intel HEX file to a flat boot image. */
+	decodeHex?: (file: Uint8Array, capacity: number) => Uint8Array;
 	power: number[];
 	ground: number[];
 	optionalGround?: number[];

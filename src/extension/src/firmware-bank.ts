@@ -125,12 +125,12 @@ export class FirmwareBank {
 						}
 						catch {
 							if (key === this.keys.get(uid) && !this.files.has(uid))
-								this.warn(`${part.ref} 内置示例读取失败，请运行环境自检并重新选择示例`);
+								this.warn(`${part.ref} 内置固件读取失败，请运行环境自检或手动导入固件`);
 						}
 					}
 					continue;
 				}
-				const image = targets.bind(part, record.name, record.bytes);
+				const image = targets.bindImage(part, record.name, record.bytes);
 				this.bind(part, { ...image, summary: record.summary, example: record.example, flash: 'restored' });
 			}
 			catch (e) {

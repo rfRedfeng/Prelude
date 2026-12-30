@@ -16,7 +16,16 @@ if [[ "$PRELUDE_PROFILE" == compat ]]; then
 fi
 python3 src/tools/prelude/prepare.py
 python3 examples/prepare.py --verify
-export COSIM_F429=1 COSIM_F429_DIR="$PWD/src/lab/stm32-f4"
+export COSIM_F429=1
+# Optional local-import debugger fixtures are built by src/examples/f429/build.sh.
+# They are never distributed through the extension or its rebuild manifest.
+fixtures="$PWD/src/lab/stm32-f4"
+unset COSIM_F429_DIR
+if [[ -s "$fixtures/normal.bin" && -s "$fixtures/one-output.bin" && -s "$fixtures/normal.nm" ]]; then
+    export COSIM_F429_DIR="$fixtures"
+else
+    echo '未构建本地 F429 调试夹具，略过对应外部固件导入测试。'
+fi
 export COSIM_PAGE="$PWD/src/examples/baseline/plugin/lamps.json"
 export COSIM_THERMAL_PAGE="$PWD/src/examples/baseline/plugin/thermal.json"
 export COSIM_EEXT="$PWD/src/extension/build/dist/$PRELUDE_PROFILE/Prelude-$version.eext"

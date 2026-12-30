@@ -8,10 +8,8 @@ import type { NativePage } from './native.ts';
 import type { Observation } from './observation.ts';
 import type { Simulation } from './session.ts';
 import { solve } from './circuit.ts';
-import { courseOptions, courseStops } from './course-firmware.ts';
 import { debugEnabled, debugState } from './debug.ts';
 import { compatibility, integrated } from './engine-profile.ts';
-import { exampleOptions } from './firmware-examples.ts';
 import { targets } from './firmware.ts';
 import { logId, openLog, openMonitor, readings, resizeMonitor, telemetry, windowId } from './monitor.ts';
 import type { GeneratorConfig } from '../../core/devices/signal-generator.ts';
@@ -57,7 +55,7 @@ type PanelRequest
 		| { type: 'poll'; slot: number; logs?: boolean; live?: boolean; meter?: MeterSelection }
 		| { type: 'segment'; slot: number; startedAt: string; id: number; index: number }
 		| { type: 'csv' | 'vcd'; slot: number; startedAt: string; id: number; threshold: number }
-		| { type: 'export'; slot?: number; startedAt: string; format: 'txt' | 'jsonl' };
+		| { type: 'export'; slot?: number; startedAt: string; format: 'txt' | 'jsonl'; raw?: boolean };
 
 // Own display slots, refresh throttling, telemetry and user-initiated exports.
 // This adapter never advances the processor or changes wiring.
@@ -84,7 +82,6 @@ function firmwareOptions(part: Board['mcu'], image?: Image) {
 	return {
 		boardChip: part.props['Manufacturer Part'],
 		substitute: !!part.physical && part.props['Manufacturer Part'] !== definition(part.profile).match.mpn,
-		...exampleOptions(target.id, integrated, terminalNames, image?.example),
 		terminalNames,
 		unmappedPins,
 		imageLabel: target.imageLabel,
@@ -356,7 +353,7 @@ export class PanelChannel {
 			const uid = this.slots[command.slot ?? 0];
 			if (state.native && !state.native.board.controllers.some(c => c.part.uid === uid))
 				return tell('请在主控面板导出固件日志');
-			const report = this.history.report(state.sim, command.startedAt, command.format, uid);
+			const report = this.history.report(state.sim, command.startedAt, command.format, uid, command.raw === true);
 			if (!report)
 				return tell('运行记录已切换，请刷新后重试');
 			const type = command.format === 'txt' ? 'text/plain' : 'application/x-ndjson';
@@ -462,8 +459,6 @@ export class PanelChannel {
 				debugEnabled: true,
 				debug,
 				debugEdited: state.wiringEdited,
-				courseExamples: courseOptions(targets.get(board.mcu.profile).id),
-				debugPoints: courseStops(state.images.get(board.mcu.uid)),
 			}),
 			wiringEdited: state.wiringEdited,
 			paused: state.paused && !!sim,

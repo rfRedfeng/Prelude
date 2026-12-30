@@ -47,9 +47,9 @@ node cli/cosim.mjs run \
 
 ## 更换自己的固件
 
-复制[资源清单](../../../src/examples/headless/button.assets.json)，保留 U1 的目标和引擎，将该实例的 asset 改为新的主 Flash .bin 文件名。在 resources 中登记同一 ID 及文件 SHA-256。可用 `sha256sum` 核对。多主控各占一条 firmware 绑定，名称相同也按 UID 区分。模型与电路的版本写在电路文件中。仅替换固件通常无需更改电路。
+复制[资源清单](../../../src/examples/headless/button.assets.json)，保留 U1 的目标和引擎，将该实例的 asset 改为新的 STM32 主 Flash `.bin` 或 `.hex` 文件名。Intel HEX 需在主 Flash 基址包含向量表，详见[固件说明](../../manual/firmware.md)。在 resources 中登记同一 ID 及文件 SHA-256。可用 `sha256sum` 核对。多主控各占一条 firmware 绑定，名称相同也按 UID 区分。模型与电路的版本写在电路文件中。仅替换固件通常无需更改电路。
 
-默认从 `lab/stm32-f1/` 查找同名文件，再尝试固定的 `hal/` 子目录。可用 `--resources DIR` 指向自己核准的只读资源目录，例如仅放置 button.bin 与 stm32f103.wasm。目录由调用者指定，清单只能写简单的 .bin、.rom、.wasm 文件名及摘要。链接、脚本、网址和目录路径均不可用。只使用可信来源的引擎及经核对的摘要。
+默认从 `lab/stm32-f1/` 查找同名文件，再尝试固定的 `hal/` 子目录。可用 `--resources DIR` 指向自己核准的只读资源目录，例如仅放置 button.bin 与 stm32f103.wasm。目录由调用者指定，清单只能写简单的 .bin、.hex、.rom、.wasm 文件名及摘要。链接、脚本、网址和目录路径均不可用。只使用可信来源的引擎及经核对的摘要。
 
 ## 给其他入口复用
 

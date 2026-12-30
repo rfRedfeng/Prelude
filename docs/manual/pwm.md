@@ -5,7 +5,7 @@
 ## 放置电路或打开工程
 
 1. [安装并自检](quickstart.md#安装-prelude)后，在空白仿真页选「高级 → Prelude → 示例 → PWM 与虚拟仪器」。插件会自动放置并绑定内置程序。若要导入工程，可直接将 [Prelude-02.epro2](https://github.com/rfRedfeng/Prelude/blob/main/examples/02-PWM-Instruments/Prelude-02.epro2) 导入新工程，直接打开保存好的 SimulIDE 仿真页。普通原理图只作接线参考，本例不用重新转换。
-2. 停机后双击 ESP32-C3，检查绑定。若导入后缺少程序，选「示例固件 → PWM 与仪器」。确认镜像和当前主控匹配。IO4、IO5 分别是 SDA、SCL，**IO7 输出 PWM**。IO6 和 IO8 分别是强制亮和强制灭，接地时有效。
+2. 停机后双击 ESP32-C3，检查绑定。若导入后缺少程序，按[恢复步骤](firmware.md#在已有图页恢复示例)导入 `pwm-layout-c3.bin` 或用 MCP 绑定 `pwm`。IO4、IO5 分别是 SDA、SCL，**IO7 输出 PWM**。IO6 和 IO8 分别是强制亮和强制灭，接地时有效。
 3. 检查 SC1 CH4 测的是 IO7，LA1 的两路输入接到 SDA、SCL，并记录对应通道号。两台仪器均需共地。两只开关断开。
 4. 从「高级 → Prelude → 运行 → 开始」启动。查看 `PWM` 和 `SHT31` 日志，核对周期及温湿度更新。用仪器窗口读数，原生灯体显示不能代替电流测量。
 
@@ -38,6 +38,6 @@
 
 ## 改成 20 ms
 
-在[固件源码](https://github.com/rfRedfeng/Prelude/tree/main/examples/02-PWM-Instruments/firmware)的 `main/main.c` 把 `TICK_US` 从 500 改为 1000，保留 `PERIOD_TICKS=20`。按[编译教程](firmware.md#esp-idf)重建并导入自己的镜像。两只开关断开时重新量相邻上升沿，应约为 20 ms。再次选择内置固件即可恢复基准。
+在[固件源码](https://github.com/rfRedfeng/Prelude/tree/main/examples/02-PWM-Instruments/firmware)的 `main/main.c` 把 `TICK_US` 从 500 改为 1000，保留 `PERIOD_TICKS=20`。按[编译教程](firmware.md#esp-idf)重建并导入自己的镜像。两只开关断开时重新量相邻上升沿，应约为 20 ms。恢复基准时导入原始镜像或用 MCP 重新绑定 `pwm`。
 
 [更多协议与仪器](measure.md) · [下一例，双屏共用总线](displays.md)

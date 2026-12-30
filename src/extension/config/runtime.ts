@@ -77,38 +77,10 @@ export const runtime: Plugin = {
 				writeFileSync(resolve(dir, 'ARM-CMSIS-LICENSE'), verified(resolve(stm, 'cmsis/LICENSE.txt'), 'b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1'));
 				writeFileSync(resolve(dir, 'STM32-NOTICE.txt'), 'STM32F1-emulator 1ac029b74482a3dd74ccddd6b42fd2a18dc96741 (MIT) modified CPU, instruction fusion disabled, per-instance EDA-Cosim MMIO and STM32F103 memory sizes. Firmware built with STM32F1 HAL v1.1.10, CMSIS Device F1 v4.3.5 and Arm CMSIS 5.9.0. HSI 8 MHz functional time only.');
 				if (f429) {
-					const course = resolve(base, '../stm32-f4');
-					const demos = {
-						'normal': '03ec759e0b08fe736ddc3a7cac060bb835f2f0602add9a78951b035df2b32ffc',
-						'one-output': '490e07599f96e49299b6bd9dc7190b82f21b3503cd2c85e4506c207b4c916954',
-						'corrupt': '16a6432fb5bb1002148c516499e49a63e63c41aed03332e087ff18b4b16d8874',
-						'sensor': '431fd9561adf9cee6d5d8083023d9aa47d059e037b83fb4b4627b5b734577498',
-					};
-					const labels = {
-						sum_written: '加法写回', max_written: '最大值写回', copy_returned: 'C 函数返回',
-						sum5: '第五个参数', about_to_return: '比较标志', sum_returned: '求和返回',
-						alternate: '双灯切换', before_svc: '执行 SVC 前', supervisor: '异常入口', finished: '异常返回',
-					};
-					for (const [id, hash] of Object.entries(demos)) {
-						writeFileSync(resolve(dir, 'f429-' + id + '.bin'), verified(resolve(course, id + '.bin'), hash));
-						if (id !== 'normal') continue;
-						// The three versions differ in behavior but preserve symbol layout.
-						const symbols = verified(resolve(course, id + '.nm'), '8b64048163cd4ddba512dcaf645b3d08f8118fa9649a615609495f4955099089');
-						writeFileSync(resolve(dir, 'f429-normal.nm'), symbols);
-						const table = new Map(symbols.toString().trim().split(/\r?\n/).map(line => {
-							const [pc, , name] = line.split(/\s+/);
-							return [name, Number.parseInt(pc, 16)] as const;
-						}));
-						const points = Object.entries(labels).map(([name, label]) => {
-							const address = table.get(name);
-							if (!address || address % 2) throw Error('示例固件缺少停点 ' + name);
-							return { label, address };
-						});
-						writeFileSync(resolve(dir, 'f429-points.json'), JSON.stringify(points));
-					}
-					writeFileSync(resolve(dir, 'stm32f429.wasm'), verified(resolve(course, 'stm32f429.wasm'), '78181fcdf81c416ed6433bb80533be3faaf75b619bad4d45c884f422a4256d6d'));
-					writeFileSync(resolve(dir, 'stm32f4-density.wasm'), verified(resolve(course, 'stm32f4-density.wasm'), 'aaa08c1793a36359a799c36cec0f59bf18202493f18ba77ae4c0084e2a857c64'));
-					writeFileSync(resolve(dir, 'STM32F429-LICENSE'), verified(resolve(course, 'STM32-LICENSE'), 'c8083e4da584b3b47dcccee6f07af76bdcac9b355cf356190abb7c9654519397'));
+					const stm4 = resolve(base, '../stm32-f4');
+					writeFileSync(resolve(dir, 'stm32f429.wasm'), verified(resolve(stm4, 'stm32f429.wasm'), '78181fcdf81c416ed6433bb80533be3faaf75b619bad4d45c884f422a4256d6d'));
+					writeFileSync(resolve(dir, 'stm32f4-density.wasm'), verified(resolve(stm4, 'stm32f4-density.wasm'), 'aaa08c1793a36359a799c36cec0f59bf18202493f18ba77ae4c0084e2a857c64'));
+					writeFileSync(resolve(dir, 'STM32F429-LICENSE'), verified(resolve(stm4, 'STM32-LICENSE'), 'c8083e4da584b3b47dcccee6f07af76bdcac9b355cf356190abb7c9654519397'));
 					writeFileSync(resolve(dir, 'STM32F429-NOTICE.txt'), 'STM32F1-emulator 1ac029b74482a3dd74ccddd6b42fd2a18dc96741 (MIT). Modified integer Thumb interpreter for STM32F407 and STM32F429 teaching. MMIO, privilege and exception adaptations. No FPU or CCM.');
 				}
 				writeFileSync(resolve(dir, 'thermal-s3.bin'), verified(resolve(base, '../thermal-s3/temperature-led-s3.bin'), '9daa16ab5d61bfccc3f17c8fda1a7c497d0640a6b960703e57dae2b6a66d4db2'));

@@ -9,8 +9,7 @@ export function hardware(debugging = false): ProcessorPackage {
 		device,
 		target: {
 			...target, engine: halEngine.id,
-			imageLabel: '导入主 Flash .bin',
-			hint: 'STM32F103C8 · 0x08000000 主 Flash BIN ≤ 64 KiB · HSI 8 MHz · GPIO / I²C1 标准模式 · 功能计时。请核对编译目标，BIN 无法自动识别芯片型号',
+			hint: 'STM32F103C8 · 0x08000000 主 Flash ≤ 64 KiB · HSI 8 MHz · GPIO / I²C1 标准模式 · 功能计时。请核对编译目标，文件无法自动识别芯片型号',
 		},
 		backend: {
 			api: 1, timing: 'functional', engine: halEngine, assets: ['stm32f103.wasm'],

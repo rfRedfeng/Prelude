@@ -5,11 +5,11 @@
 ## 第一次运行
 
 1. 在专业版桌面端 4.1.x 的「高级 → 扩展管理器」导入并启用 Prelude。若出现替换其他扩展的提示，取消安装。无需另装 SimulIDE 引擎扩展。
-2. 下载[同版示例工程](https://github.com/rfRedfeng/Prelude/tree/main/examples)，导入 Prelude-01.epro2，先打开普通原理图并保留标签，切换到工程的 SimulIDE 类型仿真图页。用「Prelude → 帮助 → 环境自检」核对资源。
-3. 双击主控或选择「Prelude → 图页 → 主控与日志」，选择示例固件「温控灯」，再点主控面板的「开始」。双击 SHT31 将温度从 22.5 调到 30 再回到 28 °C，观察 THERMO 日志、IO7 和 LED 支路电流。
-4. 用同一方法打开 02、03 工程并选择 PWM 或双屏固件。也可打开 04 体验 F429、SPI Flash、DHT11、OLED 和 MQTT。四例均已内置固件，无需编译。停止后可更换固件、保存、重开并核对绑定。
+2. 在空白 SimulIDE 类型仿真页选择「Prelude → 帮助 → 环境自检」。再点「Prelude → 示例 → 智能温控灯」，插件会放置电路并自动装载固件。
+3. 双击主控或选择「Prelude → 图页 → 主控与日志」，点击「开始」。双击 SHT31 将温度从 22.5 调到 30 再回到 28 °C，观察 THERMO 日志、IO7 和 LED 支路电流。
+4. 在其他空白页试试 PWM、双屏或 F429 三总线与 OLED。四个配套工程都能从菜单直接体验，无需编译。也可导入[同版示例工程](https://github.com/rfRedfeng/Prelude/tree/main/examples)保留原图布局。若缺少绑定，停机后双击主控，从同版配套压缩包的 `firmware/` 目录导入对应 BIN，或用 [MCP 切换到内置程序](https://rfredfeng.github.io/Prelude/firmware.html#在已有图页恢复示例)。
 
-只需启动一次，固件、引脚电压、支路电流、传感器和仪器一起运行。未接线时双击器件可先看端子说明。主控的「ⓘ」可查引脚，「电压电流表」可选支路。
+只需启动一次，固件、引脚电压、支路电流、传感器和仪器一起运行。未接线时双击器件可先看端子说明。主控的「ⓘ」可查引脚。需要测量时，从「Prelude → 仪器 → 电压电流表」选择支路。
 
 顶部「Prelude → 运行」和主控面板控制同一轮联算，可在面板开始，再用菜单暂停、继续和停止。若 EDA 圆形播放按钮提示安装其他引擎，关闭提示，确认原生仿真已停止，再从主控开始。
 
@@ -21,8 +21,10 @@
 
 双击传感器可分别设置每次随机增减的幅度，查看 VDD 供电估算和信号脚电流。双击 OLED 或 LCD 查看实时画面。双击 W25Q32JV 打开「存储数据」，可按地址查看当前内容及最近编程快照。
 
+停机后双击 STM32 主控，可导入主 Flash `.bin` 或 Intel HEX `.hex`。HEX 需要在主 Flash 基址包含向量表，不支持 Boot 偏移。详见[固件教程](https://rfredfeng.github.io/Prelude/firmware.html)。
+
 ## 帮助与隐私
 
 [分步教程](https://rfredfeng.github.io/Prelude/) · [教程源码](https://github.com/rfRedfeng/Prelude/tree/main/docs/manual) · [报告问题](https://github.com/rfRedfeng/Prelude/issues)
 
-关闭「允许外部交互」时，内置示例在扩展配置中记录选择，重开时加载包内固件。自选 BIN 仅在授权且本机存储可用时跨会话保存。参阅[权限图解](https://rfredfeng.github.io/Prelude/external-interactions.html)。可选 MQTT 连接会向用户指定的服务传输消息。使用外部 AI 工具前请确认工程访问范围。诊断报告由用户手动导出，提交问题前请检查附带材料。项目代码采用 Apache-2.0，随附资源分别适用包内 NOTICE 和 licenses 所列条款。
+关闭「允许外部交互」时，内置示例在扩展配置中记录绑定，重开时加载包内固件。自选固件仅在授权且本机存储可用时跨会话保存。参阅[权限图解](https://rfredfeng.github.io/Prelude/external-interactions.html)。可选 MQTT 连接会向用户指定的服务传输消息。使用外部 AI 工具前请确认工程访问范围。诊断报告由用户手动导出，提交问题前请检查附带材料。项目代码采用 Apache-2.0，随附资源分别适用包内 NOTICE 和 licenses 所列条款。

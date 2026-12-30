@@ -152,7 +152,7 @@ export class Observation {
 		return last && { file: last.file, firmwareLog: last.data.firmwareLog, uart: last.data.uart };
 	}
 
-	report(sim: Simulation | undefined, startedAt: string, format: 'txt' | 'jsonl', uid?: string) {
+	report(sim: Simulation | undefined, startedAt: string, format: 'txt' | 'jsonl', uid?: string, raw = false) {
 		const run = this.run;
 		if (!run || run.startedAt !== startedAt)
 			return;
@@ -161,12 +161,12 @@ export class Observation {
 			const file = sim ? sim.files.get(uid) : this.stoppedChips.get(uid)?.file;
 			const data = sim ? capture(sim, uid) : this.stoppedChips.get(uid)?.data;
 			if (part && data && file)
-				return exportLog({ ...run, file, controller: { uid, ref: part.ref } }, data, !sim, format);
+				return exportLog({ ...run, file, controller: { uid, ref: part.ref } }, data, !sim, format, raw);
 			return;
 		}
 		const data = sim ? capture(sim) : this.stopped;
 		if (data)
-			return exportLog(run, data, !sim, format);
+			return exportLog(run, data, !sim, format, raw);
 	}
 
 	private scope(sim?: Simulation) {

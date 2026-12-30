@@ -40,10 +40,9 @@ BUILD = dict(manifests=['flasher_args.json', 'flash_args'], extensions=['.bin'])
 def controller(uid, esp):
     chip = 'ESP32-C3' if esp else 'STM32F103C8'
     return dict(uid=uid, ref=uid, boardChip=chip, model=chip, category='mcu',
-                imageLabel='选择 .bin' if esp else '导入主 Flash .bin',
+                imageLabel='选择 .bin' if esp else '导入 .hex / .bin',
                 firmwareBuild=BUILD if esp else None, file='',
-                firmwareHint=chip + (' · 选择 ESP-IDF 编译目录或固件文件' if esp else ' · 主 Flash'),
-                examples=[dict(action='thermalDemo', title='温控灯')])
+                firmwareHint=chip + (' · 选择 ESP-IDF 编译目录或固件文件' if esp else ' · 主 Flash'))
 
 
 def state(slot, esp=True):
@@ -170,6 +169,18 @@ def exercise_logs(browser, work, slot):
     page.locator('#filter').fill('sensor')
     page.locator('#level').select_option('E')
     assert rows.inner_text() == lines[-1]
+    assert page.locator('[aria-controls=serial],#serial').count() == 0
+    send(dict(uart='hello\r\nplain', firmwareLog=dict(lines=lines, dropped=0)))
+    page.locator('#logSource').select_option('uart')
+    assert not page.locator('#level').is_visible()
+    assert rows.text_content() == 'hello\r\nplain'
+    page.locator('#filter').fill('plain')
+    assert rows.inner_text() == 'plain'
+    page.locator('#txt').click()
+    assert last('export') == dict(type='export', format='txt', raw=True, slot=slot, startedAt=started)
+    page.locator('#logSource').select_option('esp_log')
+    assert page.locator('#filter').input_value() == 'sensor'
+    assert rows.inner_text() == lines[-1]
     page.locator('#level').select_option('')
     page.locator('#filter').fill('')
     page.locator('#idfFollow').uncheck()
@@ -192,7 +203,8 @@ def exercise_logs(browser, work, slot):
     assert 'STOP' not in rows.inner_text() and page.locator('#txt').is_disabled()
     send(dict(uid='U9', ref='U9', logFormat='uart', uart='first\r\nsecond\r\n'))
     assert page.locator('#filter').input_value() == '' and not page.locator('#level').is_visible()
-    assert rows.locator('span').all_text_contents() == ['first', 'second']
+    assert not page.locator('#logSource').is_visible()
+    assert rows.text_content() == 'first\r\nsecond\r\n'
     assert not page.evaluate('commands.length')
     assert not errors, errors
     page.close()
@@ -213,7 +225,7 @@ def exercise(browser, work, folder, files, slot):
     picker = page.locator('#buildFiles')
     send(state(slot, False))
     assert not button.is_visible() and not page.locator('#flash').is_visible()
-    assert 'Flash' in page.locator('#local').inner_text()
+    assert page.locator('#local').inner_text() == '导入 .hex / .bin'
     esp = state(slot)
     send(esp)
     assert button.is_visible() and button.is_enabled()
@@ -225,7 +237,7 @@ def exercise(browser, work, folder, files, slot):
         assert page.evaluate("""() => {
           const buttons = [...document.querySelectorAll('#selectFile button:not([hidden])')];
           return document.documentElement.scrollWidth <= innerWidth + 1 &&
-            buttons.length >= 3 && buttons.every(n=>{
+            buttons.length === 2 && buttons.every(n=>{
               const r=n.getBoundingClientRect();
               return r.left>=0 && r.right<=innerWidth+1 && r.bottom<=innerHeight &&
                 n.scrollWidth<=n.clientWidth+1 && n.scrollHeight<=n.clientHeight+1;

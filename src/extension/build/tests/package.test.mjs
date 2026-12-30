@@ -46,7 +46,6 @@ async function pickMeter(h, id) {
 	await h.mouse('selected');
 }
 const f429 = true;
-const courseImages = ['corrupt', 'normal', 'one-output', 'sensor'];
 const zip = await JSZip.loadAsync(readFileSync(`build/dist/${profile}/Prelude-v${config.version}.eext`), { checkCRC32: true });
 const bundle = await zip.file('dist/index.js').async('string');
 const demo = await zip.file('dist/leds.bin').async('uint8array');
@@ -77,8 +76,12 @@ test('多面板全部入口与成包文件、窗口编号和独立日志模式�
 		assert.equal(path, expected);
 		const html = await zip.file(expected.slice(1)).async('string');
 		assert.ok(html.includes(`const slot=${slot};`), expected);
-		if (/firmware|panel-|log-/.test(expected))
+		if (/firmware|panel-|log-/.test(expected)) {
 			assert.ok(html.includes(`const logOnly=${expected.includes('log-')};`), expected);
+			assert.doesNotMatch(html, /\bid=["'](?:examples|choose|exampleInfo|debugPreset|debugPoints|meter|circuitReading|circuitPath|circuitVoltage|circuitCurrent)["']/, expected);
+			for (const id of ['local', 'unload', 'debugStart', 'instruction', 'debugTarget', 'debugRun', 'debugStop'])
+				assert.ok(html.includes(`id="${id}"`), expected + ' ' + id);
+		}
 	}
 	for (slot = 0; slot < 16; slot++) {
 		await openMonitor(slot, 'U1');
@@ -312,7 +315,7 @@ test('包内全部菜单具备入口、许可完整、无工程快照或额外�
 		allowed.push('dist/f429-bus-display.bin', 'dist/pwm-layout-c3.bin', 'dist/cat-typing-c3.bin', 'dist/c3.wasm', 'dist/mqtt-at.bin', 'dist/mqtt-map.bin', 'dist/mqtt-text.bin', 'dist/s3.wasm',
 			'dist/stm32f103.wasm', 'dist/stm32f1-density.wasm', 'dist/thermal-s3.bin', 'dist/thermal-stm32f103.bin', 'dist/thermal.bin');
 	if (fork && f429)
-		allowed.push('dist/stm32f429.wasm', 'dist/stm32f4-density.wasm', ...courseImages.map(name => `dist/f429-${name}.bin`));
+		allowed.push('dist/stm32f429.wasm', 'dist/stm32f4-density.wasm');
 	assert.equal(bundle.includes('f411ce'), fork);
 	assert.equal(bundle.includes('esp32s31'), fork);
 	if (fork) {
@@ -323,7 +326,8 @@ test('包内全部菜单具备入口、许可完整、无工程快照或额外�
 			if (/\.(wasm|bin)$/.test(file)) allowed.push(file);
 		}
 	}
-	assert.equal(!!zip.file('dist/f429-points.json'), fork && f429);
+	assert.deepEqual(Object.keys(zip.files).filter(name => name.startsWith('dist/f429-')), ['dist/f429-bus-display.bin']);
+	assert.doesNotMatch(bundle, /course(?:Demo|Mode|Save|Sensor)\b/);
 	assert.deepEqual(Object.keys(zip.files).filter(n => /\.(?:bin|wasm|eprj3)$|p1\.json|^build\//.test(n)).sort(), allowed.sort());
 });
 
@@ -669,9 +673,11 @@ if (process.env.COSIM_PAGE && !fork) {
 	});
 }
 
-test('固件浮窗使用私有总线，导入、卸载、日志分栏和窗口重开不重置会话', async () => {
+test('固件浮窗使用私有总线，导入、卸载、日志切换和窗口重开不重置会话', async () => {
 	const html = await zip.file('iframe/firmware.html').async('string');
-	assert.match(html, /aria-controls="serial"/);
+	assert.doesNotMatch(html, /aria-controls="serial"|id="serial"/);
+	assert.match(html, /aria-controls="firmware"/);
+	assert.match(html, /id="logSource"/);
 	assert.match(html, /prelude-telemetry-v1/);
 	assert.doesNotMatch(html, /innerHTML|https?:/);
 	const { h } = await paired(temperaturePage());
@@ -1973,7 +1979,6 @@ if (compat) {
 			await h.tick();
 			await h.control('snapshot');
 			assert.equal(h.readings.file, local ? 'test.bin' : '温控灯示例', h.messages.join(' / '));
-			assert.equal(h.readings.thermalActive, !local);
 			assert.equal(h.readings.phase, 'armed');
 			assert.equal(h.readings.us, 0);
 			assert.equal(h.readings.sensor.reads, 0);
@@ -2335,12 +2340,14 @@ if (compat) {
 
 
 	if (f429 && process.env.COSIM_F429_DIR) {
-		const course = process.env.COSIM_F429_DIR;
+		// Optional developer fixtures. No debugger preset or example symbols
+		// are read from the package. The host imports a local binary.
+		const fixtures = process.env.COSIM_F429_DIR;
 		const netlist = '<circuit><item itemtype="Led" CircId="Led-20"/><item itemtype="Led" CircId="Led-21"/></circuit>';
 		let f429Lamp;
-		async function loadCourse(name) {
+		async function loadLocalImage(name) {
 			// Only the synthetic host uses this registry for symbol anchors.
-			// Device matching, the firmware menu and the CPU run in the bundle.
+			// Device matching, local import and the CPU run in the bundle.
 			if (!f429Lamp) {
 				const { installF429 } = await import('../../../kernel/stm32f4/index.ts');
 				const { legacyEnvironment } = await import('../../../kernel/sdk.ts');
@@ -2352,7 +2359,7 @@ if (compat) {
 			h.doc = { documentType: 9, tabId: 'sim@project' };
 			const request = rpcFor(h, sdk);
 			assert.equal((await request('status')).controllers[0].target, 'stm32f429ig');
-			h.local = readFileSync(`${course}/${name}.bin`);
+			h.local = readFileSync(`${fixtures}/${name}.bin`);
 			await bindImage(h);
 			await h.control('snapshot');
 			assert.equal(h.readings.phase, 'armed', h.messages.join(' / '));
@@ -2362,9 +2369,9 @@ if (compat) {
 			return session;
 		}
 
-		test('集成包 · F429 全脚符号运行两份课程固件，40 µs 核对 PB0 与 PB1 的低电平灯态', async () => {
+		test('集成包 · F429 全脚符号导入两份本地固件，40 µs 核对 PB0 与 PB1 的低电平灯态', async () => {
 			for (const name of ['normal', 'one-output']) {
-				const { h } = await loadCourse(name);
+				const { h } = await loadLocalImage(name);
 				await h.pull('SESSION_START', { netlist });
 				await h.pull('SESSION_PAUSE', {});
 				for (let i = 0; i < 4; i++) await h.api().step();
@@ -2380,22 +2387,21 @@ if (compat) {
 		});
 
 		test('集成包 · F429 固件面板从复位向量逐指令调试，核对 SRAM、双灯与 SVC 返回', async () => {
-			const { h, sdk, writes } = await loadCourse('normal');
+			const { h, sdk, writes } = await loadLocalImage('normal');
 			const initial = writes();
 			const capture = process.env.COSIM_F429_CAPTURE === '1' ? {} : undefined;
-			const builtin = capture && {};
-			function record(label, output = capture) {
-				if (output) output[label] = structuredClone(h.readings);
+			function record(label) {
+				if (capture) capture[label] = structuredClone(h.readings);
 			}
-			const labels = Object.fromEntries([...readFileSync(`${course}/normal.nm`, 'utf8')
+			const labels = Object.fromEntries([...readFileSync(`${fixtures}/normal.nm`, 'utf8')
 				.matchAll(/^([a-f0-9]+) \w (\w+)$/gm)].map(([, address, label]) => [label, Number.parseInt(address, 16)]));
 			const uid = h.readings.mcuUid;
 			const slot = h.readings.panels.indexOf(uid);
 			assert.equal(h.window.path, '/iframe/firmware.html');
 			assert.equal(slot, 0);
 			assert.equal(h.readings.debugEnabled, true);
-			assert.deepEqual(h.readings.courseExamples.map(x => x.action).sort(), ['courseDemo', 'courseMode', 'courseSave', 'courseSensor']);
-			assert.ok(!h.readings.debugPoints?.length, '本机镜像不应套用示例固件的地址');
+			assert.equal('debugPoints' in h.readings, false);
+			assert.equal('courseExamples' in h.readings, false);
 			record('armed');
 			// The same private bus carries the panel's requests and telemetry.
 			// Never call the kernel, a controller method or a separate debugger.
@@ -2523,58 +2529,30 @@ if (compat) {
 			await h.pull('SESSION_STOP', {});
 			await publish('snapshot');
 			assert.equal(h.readings.phase, 'armed');
-			// Selecting the packaged example requires no local file or external page.
-			h.local = null;
-			for (const name of courseImages) {
-				const image = await zip.file(`dist/f429-${name}.bin`).async('nodebuffer');
-				assert.deepEqual(image, readFileSync(`${course}/${name}.bin`));
-			}
-			await publish({ type: 'firmware', action: 'courseDemo', uid, slot });
-			assert.equal(h.readings.phase, 'armed', h.messages.join(' / '));
-			record('armed', builtin);
-			const svcPoint = h.readings.debugPoints?.find(p => p.address === labels.before_svc);
-			assert.ok(svcPoint?.label);
-			const demoStart = await send('debugStart');
-			assert.deepEqual([demoStart.pc, demoStart.us, demoStart.retired], [labels.reset, 0, 0]);
-			assert.equal(demoStart.requestedAddress, undefined);
-			assert.equal(demoStart.memory, undefined);
-			await send('debugMemory', 0x20000040);
-			record('reset', builtin);
+			// Import a fresh copy so an earlier RAM request cannot carry over.
+			// An explicit PC works without a bundled symbol table.
+			await bindImage(h);
+			const restart = await send('debugStart');
+			assert.deepEqual([restart.pc, restart.us, restart.retired], [labels.reset, 0, 0]);
+			assert.equal(restart.requestedAddress, undefined);
+			assert.equal(restart.memory, undefined);
 			assert.equal((await step()).registers.R0, labels.inputs);
-			const invalid = await send('runToPC', svcPoint.address + 1);
+			const invalid = await send('runToPC', labels.before_svc + 1);
 			assert.equal(invalid.retired, 1);
 			await send('debugMemory', 0x20002000);
-			const demoStop = await send('runToPC', svcPoint.address);
-			record('before_svc', builtin);
-			assert.equal(demoStop.pc, labels.before_svc);
-			assert.equal(demoStop.retired, before.retired);
+			const hit = await send('runToPC', labels.before_svc);
+			assert.equal(hit.pc, labels.before_svc);
+			assert.equal(hit.retired, before.retired);
 			assert.deepEqual(h.readings.leds, beforeLights);
-			assert.ok(!('leds' in demoStop));
-			const demoHandler = await step();
-			assert.equal(demoHandler.pc, labels.supervisor);
-			assert.equal(demoHandler.registers.IPSR, 11);
-			record('svc', builtin);
+			assert.ok(!('leds' in hit));
+			const interrupt = await step();
+			assert.equal(interrupt.pc, labels.supervisor);
+			assert.equal(interrupt.registers.IPSR, 11);
 			await send('debugStop');
 			assert.equal(h.readings.phase, 'armed');
-			for (const [action, pinMode, reg4] of [['courseMode', 1, 0x13579bdf], ['courseSave', 5, 0]]) {
-				await publish({ type: 'firmware', action, uid, slot });
-				assert.ok(h.readings.debugPoints.some(p => p.address === labels.before_svc));
-				await send('debugStart');
-				const fault = await send('runToPC', labels.before_svc);
-				assert.equal(fault.pc, labels.before_svc);
-				assert.equal(fault.registers['GPIOB.MODER'] & 15, pinMode);
-				assert.equal(fault.registers.R4, reg4);
-				assert.deepEqual(h.readings.leds.map(p => p.lit), [false, pinMode === 5]);
-				await send('debugStop');
-			}
-			await publish({ type: 'firmware', action: 'courseSensor', uid, slot });
-			assert.match(h.readings.file, /sensor\.bin/);
-			assert.ok(!h.readings.debugPoints?.length);
 			assert.equal(writes(), initial);
-			if (capture) {
-				writeFileSync(`${course}/plugin-readings.json`, JSON.stringify(capture, null, 2) + '\n');
-				writeFileSync(`${course}/plugin-demo.json`, JSON.stringify(builtin, null, 2) + '\n');
-			}
+			if (capture)
+				writeFileSync(`${fixtures}/plugin-readings.json`, JSON.stringify(capture, null, 2) + '\n');
 		});
 	}
 
@@ -2795,7 +2773,6 @@ if (compat) {
 			assert.equal(step.debug.pc, 0x08000398);
 			await request('stop');
 		}
-		assert.ok(!h.readings.courseExamples?.length);
 		assert.equal(h.readings.phase, 'armed', h.messages.join(' / '));
 		assert.equal(h.readings.us, 0);
 		await h.pull('SESSION_START', { netlist: '<circuit><item itemtype="Led" CircId="Led-20"/></circuit>' });
@@ -2852,7 +2829,6 @@ if (compat) {
 		assert.equal(h.readings.phase, 'armed');
 		assert.equal(h.readings.us, 0);
 		assert.equal(h.readings.substitute, true);
-		assert.deepEqual(h.readings.thermalPins, [8, 9, 38]);
 		assert.match(h.readings.firmwareHint, /ESP32-S3/);
 		{
 			assert.ok(h.readings.debugEnabled);
@@ -2882,7 +2858,6 @@ if (compat) {
 			assert.equal(h.readings.debug.cores[0].retired, 3);
 			await send('debugStop');
 		}
-		assert.equal(h.readings.legacyExamples, false);
 		assert.equal(h.readings.connections.pins.find(p => p.io === 38).pad, physical.IO7);
 		assert.equal(h.readings.uart, '');
 		await h.pull('SESSION_START', { netlist: '<circuit><item itemtype="Led" CircId="Led-20"/></circuit>' });
@@ -3429,7 +3404,6 @@ if (compat) {
 		h.local = await zip.file('dist/thermal.bin').async('uint8array');
 		await bindImage(h);
 		assert.equal(h.readings.file, 'test.bin');
-		assert.equal(h.readings.thermalActive, false);
 		assert.equal(h.readings.phase, 'armed');
 		assert.equal(h.readings.us, 0);
 		await h.pull('SESSION_START', { netlist });

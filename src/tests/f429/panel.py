@@ -55,7 +55,7 @@ def telemetry(frame, phase='paused', enabled=True, memory=0x20000040, **state):
     uid = 'U1'
     packet = dict(phase=phase, paused=paused, us=frame['time'], vdd=3.3,
                   integrated=True, direct=True, standalone=False, coupled=paused,
-                  legacyExamples=False, debugEnabled=enabled, panels=[uid], mcuUid=uid,
+                  debugEnabled=enabled, panels=[uid], mcuUid=uid,
                   sensors=[], switches=[], trace=[], warnings=[], log=[], leds=leds,
                   boardChip='STM32F429IGT6', pins=pins, connected=paused, hostActive=False,
                   file='normal.bin', terminalNames={str(k): v for k, v in names.items()},
@@ -79,16 +79,13 @@ def captured_packets(package, readings):
         digest, path = row.split(maxsplit=1)
         assert Path(path).name not in checks, path
         checks[Path(path).name] = digest
-    demo = readings.with_name('plugin-demo.json')
     files = [package, readings, ROOT / 'lab/stm32-f4/normal.bin']
-    if demo.exists():
-        files.append(demo)
     for path in files:
         assert hashlib.sha256(path.read_bytes()).hexdigest() == checks[path.name], path
-    return json.loads(readings.read_text()), json.loads(demo.read_text()) if demo in files else None
+    return json.loads(readings.read_text())
 
 
-def exercise(page, url, run, captured, demo=None, capture=None):
+def exercise(page, url, run, captured, capture=None):
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.add_init_script(script=BUS)
@@ -161,6 +158,10 @@ def exercise(page, url, run, captured, demo=None, capture=None):
         expect(page.locator('#debugRegisters')).to_contain_text('0x13579BDF')
         expect(page.locator('#debugWatch')).to_be_empty()
         expect(page.locator('#debugPins')).to_be_empty()
+        if capture:
+            layout(460, 975)
+            page.screenshot(path=capture)
+            layout(350, 495)
         page.locator('#debugFilter').select_option('17')
         observed = [17]
         assert page.evaluate('window.sent.at(-1)') == dict(type='pinWatch', slot=0, uid=uid, pins=observed)
@@ -220,40 +221,8 @@ def exercise(page, url, run, captured, demo=None, capture=None):
         expect(page.locator('#debugLive')).to_be_hidden()
         expect(page.locator('#debugStart')).to_be_enabled()
         expect(page.locator('#debugStop')).to_be_hidden()
-        # Exercise the original example picker through the controller slot.
-        assert len(captured['armed']['courseExamples']) == 4
-        page.locator('#examples').click()
-        click('#courseDemo',dict(type='firmware',uid=uid,action='courseDemo',slot=0))
-        if demo:
-            # Replay the internal example on the very same panel. A user BIN
-            # must lose the preset addresses even if it matches a demo name.
-            def example(key):
-                page.evaluate('s => window.deliver(s)', demo[key])
-                assert not errors, errors
-            example('armed')
-            transport('#debugStart', 'debugStart', uid)
-            example('reset')
-            expect(page.locator('#debugPoints option')).to_have_count(11)
-            page.locator('#debugPoints').select_option(label='执行 SVC 前')
-            target_pc = demo['before_svc']['debug']['pc']
-            transport('#debugRun', 'runToPC', uid, address=target_pc)
-            example('before_svc')
-            expect(page.locator('#debugAddress')).to_have_value('0x20002000')
-            expect(page.locator('#debugWatch')).to_be_empty()
-            expect(page.locator('#debugPins')).to_be_empty()
-            page.locator('#debugFilter').select_option('17')
-            expect(page.locator('#debugPins')).to_contain_text('流入 2.364 mA')
-            layout(350, 495)
-            if capture:
-                layout(460, 975)
-                page.locator('#debug').evaluate('n => n.scrollTop = 0')
-                page.screenshot(path=capture)
-            transport('#instruction', 'instruction', uid)
-            example('svc')
-            expect(page.locator('#debugMode')).to_contain_text('异常 11')
-            show('reset')
-            expect(page.locator('#debugPreset')).to_be_hidden()
-            expect(page.locator('#debugTarget')).to_have_value('')
+        assert 'courseExamples' not in captured['armed']
+        expect(page.locator('#examples,#choose,#debugPreset')).to_have_count(0)
         show('armed')
         print('Matched capture OK: armed, reset, before_svc, svc, stopped')
         page.set_viewport_size(dict(width=350, height=495))
@@ -275,10 +244,8 @@ def exercise(page, url, run, captured, demo=None, capture=None):
     expect(page.locator('#pinsPick')).to_be_hidden()
     expect(page.locator('#pads')).not_to_contain_text('POWER_')
     deliver(initial, phase='armed', examples=[dict(action='userExample',title='选择示例',hint='仅在示例中显示')])
-    expect(page.locator('#choose')).to_be_hidden()
-    page.locator('#examples').click()
-    expect(page.locator('#choose')).to_contain_text('仅在示例中显示')
-    page.locator('#examples').click()
+    expect(page.locator('#examples,#choose,#exampleInfo,#debugPreset')).to_have_count(0)
+    expect(page.locator('#local')).to_be_visible()
     deliver(initial, phase='armed')
     expect(page.locator('#debugTab')).to_be_visible()
     click('#debugTab', 'snapshot')
@@ -291,17 +258,13 @@ def exercise(page, url, run, captured, demo=None, capture=None):
     transport('#debugStart', 'debugStart')
     deliver(initial)
     assert f"{initial['regs']['PC']:08x}" in body(), body()
-    expect(page.locator('#debugPreset')).to_be_hidden()
     target = frames[labels['before_svc']]['regs']['PC']
-    points = [dict(label='执行 SVC 前', address=target)]
-    deliver(initial, debugPoints=points, file='双灯与混编 · normal.bin')
-    expect(page.locator('#debugPreset')).to_be_visible()
-    page.locator('#debugPoints').select_option(label='执行 SVC 前')
+    deliver(initial, file='second.bin')
+    page.locator('#debugTarget').fill(f'0x{target:08x}')
     transport('#debugRun', 'runToPC', address=target)
-    deliver(frames[labels['before_svc']], debugPoints=points, file='双灯与混编 · normal.bin')
+    deliver(frames[labels['before_svc']], file='second.bin')
     expect(page.locator('#debugPC')).to_contain_text(f'{target:08X}')
     deliver(initial)
-    expect(page.locator('#debugPreset')).to_be_hidden()
     expect(page.locator('#debugTarget')).to_have_value('')
     layout(350, 495)
     transport('#instruction', 'instruction')
@@ -389,11 +352,11 @@ def main():
     options = parser.parse_args()
     if options.readings and not options.eext:
         parser.error('--readings requires the matching --eext package')
-    captured = demo = None
+    captured = None
     if options.readings:
-        captured, demo = captured_packets(options.eext, options.readings)
-    if options.screenshot and not demo:
-        parser.error('--screenshot requires a matched example capture')
+        captured = captured_packets(options.eext, options.readings)
+    if options.screenshot and not captured:
+        parser.error('--screenshot requires a matched capture')
     run = replay()
     with tempfile.TemporaryDirectory() as work, sync_playwright() as pw:
         # Only read the actual iframe and the grip script, never its host bundle.
@@ -412,7 +375,7 @@ def main():
             page = browser.new_page(viewport=dict(width=350, height=495), offline=True)
             page.set_default_timeout(2500)
             expect.set_options(timeout=1500)
-            exercise(page, (directory / 'firmware.html').as_uri(), run, captured, demo, options.screenshot)
+            exercise(page, (directory / 'firmware.html').as_uri(), run, captured, options.screenshot)
             print('F429 plugin panel OK', browser.version, '350x495, 292x315', options.eext or 'source')
         finally:
             browser.close()

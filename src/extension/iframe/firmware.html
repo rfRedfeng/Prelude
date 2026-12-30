@@ -38,21 +38,10 @@ svg{color:var(--blue);flex-shrink:0}
 #targetRow{margin:5px 0;gap:8px;align-items:center;font-size:11px}
 #targetRow span{min-width:0;flex:1;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 #map{height:25px;padding:0 8px;color:#98d2ff;background:#23384a;border-color:#446783}
-#exampleInfo{margin-top:6px;color:#a5d6ff;font-size:11px;line-height:1.6;overflow-wrap:anywhere}
 #fields{margin-bottom:5px}
 #chipRow{min-width:0}
 #pinGuide{flex:none;padding:0;width:22px;height:22px;border-radius:50%;border-color:transparent;color:#a5d6ff;background:none;font:16px/1 "Segoe UI Symbol",sans-serif}
 #pinGuide:hover{background:#23384a}
-#circuitSummary{background:#1c232c;border-radius:5px;padding:5px 8px;margin-bottom:7px;font-size:11px;font-variant-numeric:tabular-nums}
-#circuitState{color:#a5d6ff}
-#circuitState[data-state=running]{color:var(--green)}
-#circuitState[data-state=paused],#circuitState[data-state=stalled],#circuitState[data-state=edited]{color:#ffca76}
-#circuitTime{font-size:11px;color:var(--muted);overflow-wrap:anywhere}
-#meter{color:#a5d6ff;border-color:#446783;background:#23384a;padding:2px 6px}
-#circuitReading{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 7px;margin-top:3px;color:var(--muted)}
-#circuitPath{margin-right:auto;color:var(--fg);overflow-wrap:anywhere}
-#circuitReading b{font:12px Consolas,monospace;color:var(--green);white-space:nowrap}
-#circuitReading span{white-space:nowrap}
 #selectFile button{min-width:0;padding-inline:4px}
 #selectFile #build{flex:1.3}
 #selectFile.folder #local{flex:1}
@@ -77,12 +66,12 @@ svg{color:var(--blue);flex-shrink:0}
 #flashMessage[data-ok=true]{color:var(--green)}
 #flashMessage:empty{display:none}
 body:not(.controller) #flash{display:none}
-.controller header:has(#flash[open]:not([hidden])) :is(#steps,#targetRow,#file,#tip,#firmwareSummary,#exampleInfo){display:none}
+.controller header:has(#flash[open]:not([hidden])) :is(#steps,#targetRow,#file,#tip,#firmwareSummary){display:none}
 .controller header:has(#flash[open]:not([hidden])){overflow:auto;max-height:calc(100vh - 82px);scrollbar-width:thin}
 #selectFile #local{flex:1.3}
-#choose button{min-width:0;padding:4px 2px}
 #local{background:#1377d1;border-color:#248beb;color:white;font-weight:600}
 .controls button{flex:1}
+#tip:empty{display:none}
 #tip{margin-top:7px;line-height:1.5;font-size:11px;color:#bcc8d4}
 nav{display:flex;border-bottom:1px solid var(--line);padding:0 10px;gap:5px}
 nav button{border:0;background:none;border-radius:0;border-bottom:2px solid transparent;color:var(--muted);padding:8px 0 6px;flex:1}
@@ -110,8 +99,6 @@ td,th{border-bottom:1px solid var(--line);padding:4px 1px}
 th{font-weight:400;color:var(--muted)}
 td:last-child,th:last-child{text-align:right}
 #events p{font:11px/1.65 Consolas,"Microsoft YaHei",monospace;color:#bbc9d4;border-bottom:1px solid var(--line);padding:6px 0;margin:0;overflow-wrap:anywhere}
-#serial{display:flex;flex-direction:column;gap:8px}
-#serial label{cursor:pointer}
 input{vertical-align:middle;accent-color:var(--blue)}
 pre{flex:1;min-height:0;margin:0;padding:8px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#191d22;color:#d1e3ee;font:11px/1.65 Consolas,"Microsoft YaHei",monospace;user-select:text;scrollbar-width:thin}
 footer{padding:8px 25px 8px 13px;border-top:1px solid var(--line);display:flex;align-items:center;gap:5px}
@@ -124,9 +111,6 @@ footer button{font-size:11px;padding:3px 7px}
 #device small{display:block;overflow-wrap:anywhere}
 #device input{width:62px;color:inherit;background:#171b20;border:1px solid #58616a;padding:5px;border-radius:3px}
 #device .row{margin:6px 0}
-#choose{padding-top:5px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
-#choose button{font-size:12px}
-#choose small{grid-column:1/-1;color:#9fd6ff}
 #records p{margin:0;white-space:pre-wrap;font:11px/1.6 Consolas,"Microsoft YaHei",monospace;word-break:break-word;border-bottom:1px solid var(--line);padding:7px 0;user-select:text}
 #records p:first-child{color:var(--green)}
 #device .path{color:#95d0ff}
@@ -137,7 +121,8 @@ nav button{padding:8px 1px;flex:1 0 auto}
 #firmware label input{margin:0 2px 0 0}
 #logWindow{font-size:11px;padding:2px 6px;color:#a5d6ff;border-color:#446783;background:#23384a}
 #logCount{flex-shrink:0;max-width:74%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#logTitle{margin-right:auto}
+#logTitle,#logSource{margin-right:auto}
+#firmware #logSource{padding:2px 3px;font-size:11px;max-width:40%}
 #logFooter{display:flex;flex-direction:column;gap:inherit}
 #logControls button{font-size:11px;padding:3px 6px}
 #logNote{line-height:1.4;overflow-wrap:anywhere}
@@ -160,13 +145,13 @@ body.logOnly #idfRows{font-size:13px;padding:10px 12px}
  body.logOnly #logNote{padding:0}
 }
 @media(max-height:520px){
- .controller:has(#firmware:not([hidden])) header :is(#steps,#targetRow,#tip,#exampleInfo,#file,#firmwareSummary){display:none}
+ .controller:has(#firmware:not([hidden])) header :is(#steps,#targetRow,#tip,#file,#firmwareSummary){display:none}
 }
 @media(max-height:410px){
- .controller:has(#firmware:not([hidden])) header :is(#selectFile,#flash,#choose,#transport){display:none}
+ .controller:has(#firmware:not([hidden])) header :is(#selectFile,#flash,#transport){display:none}
 }
 #io small,#routes small{display:block;overflow-wrap:anywhere}#routes{margin-bottom:8px}#routes b{color:#95d0ff}#io td:first-child{max-width:155px;overflow-wrap:anywhere}#idfFile{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-body:not(.controller) :is(nav,#file,#steps,#exampleInfo,header .controls,footer button),body:not(.controller) main>section[role=tabpanel],body.controller #instance,body:not(.analyzer) #scope,body.analyzer #instance{display:none!important}
+body:not(.controller) :is(nav,#file,#steps,header .controls,footer button),body:not(.controller) main>section[role=tabpanel],body.controller #instance,body:not(.analyzer) #scope,body.analyzer #instance{display:none!important}
 .pinRemove{flex:none;font-size:14px;padding:0 3px;color:#bfcedd;border-color:transparent;background:transparent;line-height:17px}
 .pinRemove:hover{color:#fff;background:#505e6a}
 #pinsHint{display:block;margin:6px 0 10px}
@@ -268,23 +253,19 @@ body.sensor #instance{padding:7px 9px}
  .controller header{padding:6px 9px}
  .controller section{padding:6px 9px}
  .controller nav button,.controller footer{padding-top:4px;padding-bottom:4px}
- .controller #steps,.controller #file,.controller #tip,.controller #exampleInfo{margin:4px 0}
+ .controller #steps,.controller #file,.controller #tip{margin:4px 0}
  .controller #tip{font-size:11px}
  .controller .pad{padding:4px 5px}
  .controller footer .muted{display:flex;align-items:center;flex-wrap:wrap;column-gap:4px}
  .controller footer .muted br{display:none}
  .controller #firmware{gap:3px}
- .controller #uart{min-height:68px}
 }
-@media(max-width:315px){.controller #file,.controller #local,.controller #choose,.controller .controls{font-size:11px}.controller .pad{padding:4px 5px}}
+@media(max-width:315px){.controller #file,.controller #local,.controller .controls{font-size:11px}.controller .pad{padding:4px 5px}}
 @media(max-height:345px){.controller #steps{display:none}}
 /* The debugger is another view of this controller's paused simulation. */
 nav{overflow-x:auto;scrollbar-width:thin}
 #debug{user-select:text}
 #debug .debugTools{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:7px;position:sticky;top:-10px;z-index:1;padding:5px 0;background:var(--bg)}
-#debugPreset{display:flex;gap:6px;align-items:center;margin:5px 0}
-#debugPoints{min-width:0;flex:1;font:inherit}
-#choose[data-columns="2"]{grid-template-columns:1fr 1fr}
 @media(max-height:410px){#debug .debugTools{top:-6px}}
 #debugStart,#instruction{background:#1377d1;border-color:#248beb;color:white;font-weight:600;flex:1}
 #debug .row input{font:12px Consolas,monospace;padding:5px;min-width:0;flex:1;color:inherit;background:#171b20;border:1px solid #58616a;border-radius:4px}
@@ -323,7 +304,7 @@ nav{overflow-x:auto;scrollbar-width:thin}
  <div id="file">等待仿真会话</div>
  <div id="firmwareSummary" hidden></div>
  <input id="buildFiles" type="file" webkitdirectory multiple hidden>
- <div class="row controls" id="selectFile"><button id="build" hidden disabled title="选择编译目录，按烧录清单自动加载所需文件">选 build 目录</button><button id="local" disabled>导入固件</button><button id="examples" aria-controls="choose" aria-expanded="false">示例固件 ▾</button></div>
+ <div class="row controls" id="selectFile"><button id="build" hidden disabled title="选择编译目录，按烧录清单自动加载所需文件">选 build 目录</button><button id="local" disabled>导入固件</button></div>
  <details id="flash" hidden>
   <summary id="flashToggle">按地址烧录</summary>
   <fieldset id="flashControls" disabled>
@@ -334,13 +315,11 @@ nav{overflow-x:auto;scrollbar-width:thin}
    <output id="flashMessage" role="status"></output>
   </fieldset>
  </details>
- <div class="row controls" id="choose" hidden></div>
- <div id="exampleInfo" hidden></div>
  <div id="transport" class="controls" hidden><button id="openClock">联算控制条</button><button id="wave">波形</button></div>
  <div id="busAddress" hidden style="color:var(--green);margin-top:5px;font-variant-numeric:tabular-nums"></div>
  <div id="tip"></div>
 </header>
-<nav role="tablist" aria-label="查看仿真数据"><button role="tab" aria-controls="pins" aria-selected="true">引脚</button><button id="debugTab" role="tab" aria-controls="debug" aria-selected="false" hidden>调试</button><button role="tab" aria-controls="firmware" aria-selected="false">固件日志</button><button role="tab" aria-controls="serial" aria-selected="false">串口</button><button role="tab" aria-controls="history" aria-selected="false">操作</button></nav>
+<nav role="tablist" aria-label="查看仿真数据"><button role="tab" aria-controls="pins" aria-selected="true">引脚</button><button id="debugTab" role="tab" aria-controls="debug" aria-selected="false" hidden>调试</button><button role="tab" aria-controls="firmware" aria-selected="false">固件日志</button><button role="tab" aria-controls="history" aria-selected="false">操作</button></nav>
 <main>
 <section id="instance">
  <div id="screen" hidden>
@@ -394,17 +373,6 @@ nav{overflow-x:auto;scrollbar-width:thin}
  </section>
 </section>
 <section id="pins" role="tabpanel">
- <div id="circuitSummary" hidden>
-  <div class="row between">
-   <div class="row"><strong id="circuitState"></strong><time id="circuitTime"></time></div>
-   <button id="meter" title="打开电压电流表，选择测量点或支路">电压电流表</button>
-  </div>
-  <div id="circuitReading" hidden>
-   <strong id="circuitPath"></strong>
-   <span><span id="voltageLabel">压降</span> <b id="circuitVoltage"></b></span>
-   <span>电流 <b id="circuitCurrent"></b></span>
-  </div>
- </div>
  <div id="controlsDC" class="row between"><span>供电 · 直流模型</span><input type="number" id="vdd" aria-label="供电电压" min="3" max="3.6" step="0.05" required> V <button id="setV">应用</button></div>
  <div id="fields" class="row between"><h3>GPIO 引脚</h3><small id="pinPhase"></small></div>
  <div class="measureTools">
@@ -432,7 +400,6 @@ nav{overflow-x:auto;scrollbar-width:thin}
   <div class="line"><b id="debugPC"></b><small id="debugCount"></small></div>
   <div id="debugMode"></div>
   <div id="debugAccess" hidden></div>
-  <div id="debugPreset" hidden><label for="debugPoints">示例停点</label><select id="debugPoints"></select></div>
   <div class="row">
    <label for="debugTarget">目标 PC</label>
    <input id="debugTarget" spellcheck="false" maxlength="10" placeholder="十六进制地址">
@@ -466,7 +433,7 @@ nav{overflow-x:auto;scrollbar-width:thin}
  <div id="flow"></div><details><summary>收发字节 · ✓ 应答，N 未应答</summary><div id="scopeFrames"></div></details>
 </section>
 <section id="firmware" role="tabpanel" hidden>
- <div class="row"><h3 id="logTitle">固件日志</h3><label><input type="checkbox" id="idfFollow" checked> 跟随末尾</label><button id="logWindow" title="在独立窗口中查看该主控的固件日志">独立窗口</button></div>
+ <div class="row"><h3 id="logTitle">串口输出</h3><select id="logSource" aria-label="日志来源" hidden><option value="esp_log">ESP_LOG</option><option value="uart">原始串口</option></select><label><input type="checkbox" id="idfFollow" checked> 跟随末尾</label><button id="logWindow" title="在独立窗口中查看该主控的固件日志">独立窗口</button></div>
  <div class="row between"><small id="idfFile"></small><small id="logCount"></small></div>
  <div class="row">
   <select id="level" aria-label="日志级别"><option value="">全部级别</option><option value="E">E 错误</option><option value="W">W 警告</option><option value="I">I 信息</option><option value="D">D 调试</option><option value="V">V 详细</option></select>
@@ -477,11 +444,6 @@ nav{overflow-x:auto;scrollbar-width:thin}
   <div id="logControls" class="row controls"><button id="txt" disabled>导出 TXT</button><button id="jsonl" disabled>导出 JSONL</button></div>
   <small id="logNote">导出全部保留记录。JSONL 含串口、接线及总线，分享前请检查敏感信息。</small>
  </div>
-</section>
-<section id="serial" role="tabpanel" hidden>
- <div class="row between"><h3 id="uartTitle">串口输出</h3><label><input type="checkbox" id="follow" checked> 跟随末尾</label></div>
- <pre id="uart" tabindex="0">暂无串口输出</pre>
- <small>原始输出 · 最近 65,536 个字符</small>
 </section>
 <section id="history" role="tabpanel" hidden>
  <h3>插件操作记录</h3><small>本次配对的最近 100 条记录 · 本地时间 · 新到旧</small><div id="records"></div>
@@ -510,21 +472,23 @@ function el(tag, text, className='') {
  node.className=className;
  return node;
 }
-let structuredLog=false,idf={lines:[],dropped:0},logKey='';
+let canSelectLog=false,structuredLog=false,rawLog='',espLog,rawSearch='',espSearch='';
+let idf={lines:[],dropped:0},logKey='';
 function scrollFirmware(){
  if (!$('firmware').hidden && $('idfFollow').checked) $('idfRows').scrollTop=$('idfRows').scrollHeight;
 }
 function filterFirmware(){
  const level=structuredLog?$('level').value:'', search=$('filter').value.trim().toLowerCase();
- const lines=idf.lines.filter(line=>(!level||line[0]===level)&&line.toLowerCase().includes(search));
+ const lines=level||search?idf.lines.filter(line=>(!level||line[0]===level)&&line.toLowerCase().includes(search)):idf.lines;
  const rows=$('idfRows');
  const top=rows.scrollTop;
- rows.replaceChildren(...lines.map(line=>{
+ if(!structuredLog)rows.textContent=search?lines.join('\n'):rawLog;
+ else rows.replaceChildren(...lines.map(line=>{
   const entry=el('span',line);
-  if(structuredLog)entry.dataset.level=line[0];
+  entry.dataset.level=line[0];
   return entry;
  }));
- if(!lines.length)rows.textContent=idf.lines.length?'没有符合筛选条件的日志。':structuredLog?'尚未收到 ESP-IDF 文本日志。普通打印请看「串口」。':'尚未收到固件串口输出。';
+ if(!lines.length)rows.textContent=idf.lines.length?'没有符合筛选条件的日志。':structuredLog?'尚未收到 ESP-IDF 文本日志。普通打印请切换到「原始串口」。':'尚未收到固件串口输出。';
  $('logCount').textContent=$('logCount').title=lines.length+' / '+idf.lines.length+' 条'+(structuredLog?' · 固件时间'+(idf.dropped?' · 已移除较早的 '+idf.dropped+' 条':' · 最多 512 条'):' · 串口文本');
  rows.scrollTop=top;
  scrollFirmware();
@@ -535,43 +499,55 @@ window.addEventListener('resize',scrollFirmware);
 $('logWindow').onclick=()=>{if(!logOnly&&ownerUid)command({type:'logWindow',uid:ownerUid})};
 let currentRun='';
 for(const format of ['txt','jsonl']){
- $(format).onclick=()=>command({type:'export',format,startedAt:currentRun});
+ $(format).onclick=()=>command({type:'export',format,startedAt:currentRun,
+  ...(format==='txt'&&canSelectLog&&!structuredLog?{raw:true}:{})});
 }
 function renderFirmware(s){
  currentRun=s.startedAt;
  $('txt').disabled=$('jsonl').disabled=!currentRun;
  const file=s.previous?'上次运行 · '+s.previous.file:s.file||'未绑定固件';
  $('idfFile').textContent=$('idfFile').title=(logOnly&&s.ref?s.ref+' · ':'')+file;
- structuredLog=s.logFormat==='esp_log';
- $('logTitle').textContent=structuredLog?'ESP_LOG':'固件输出';
+ const hasEsp=s.logFormat==='esp_log';
+ if(canSelectLog!==hasEsp){
+  canSelectLog=hasEsp;
+  $('logSource').value='esp_log';
+  $('filter').value=$('level').value=rawSearch=espSearch='';
+ }
+ $('logSource').hidden=!canSelectLog;
+ $('logTitle').hidden=canSelectLog;
+ const data=s.previous??s;
+ rawLog=data.uart??'';
+ espLog=data.firmwareLog??{lines:[],dropped:0};
+ showLog();
+}
+function showLog(){
+ structuredLog=canSelectLog&&$('logSource').value==='esp_log';
  $('level').hidden=!structuredLog;
- $('filter').placeholder=structuredLog?'搜索 TAG 或内容':'搜索固件输出';
- const raw=s.previous?.uart??s.uart??'';
- const log=structuredLog?(s.previous?.firmwareLog??s.firmwareLog??{lines:[],dropped:0}):
-  {lines:raw?raw.replace(/\r/g,'').replace(/\n$/,'').split('\n'):[],dropped:0};
- const key=JSON.stringify([structuredLog,log]);
+ $('filter').placeholder=structuredLog?'搜索 TAG 或内容':'搜索串口输出';
+ const key=structuredLog?'e'+JSON.stringify(espLog):'u'+rawLog;
  if(key===logKey)return;
- idf=log;
  logKey=key;
+ idf=structuredLog?espLog:{lines:rawLog?rawLog.replace(/\r\n?/g,'\n').replace(/\n$/,'').split('\n'):[],dropped:0};
  filterFirmware();
 }
-function scrollSerial(){
- if (!$('serial').hidden && $('follow').checked) $('uart').scrollTop=$('uart').scrollHeight;
-}
-$('follow').onchange=scrollSerial;
+$('logSource').onchange=()=>{
+ if(structuredLog)espSearch=$('filter').value;
+ else rawSearch=$('filter').value;
+ $('filter').value=$('logSource').value==='esp_log'?espSearch:rawSearch;
+ showLog();
+};
 for(const tab of tabs) tab.onclick=()=>{
  for (const item of tabs) {
   item.setAttribute('aria-selected',String(item===tab));
   $(item.getAttribute('aria-controls')).hidden=item!==tab;
  }
- scrollSerial();
  scrollFirmware();
  command('snapshot');
 };
 const phases={
- empty:['待导入','选择本地合并镜像，或打开「示例固件」。'],
+ empty:['待导入','请选择本地固件。'],
  armed:['待开始','点「开始」，暂停与继续也使用运行按钮。'],
- running:['运行中','可查看引脚、固件日志与串口。'],
+ running:['运行中','可查看引脚和固件日志。'],
  paused:['已暂停','单步推进至下次采样变化，或点继续。']
 };
 function phaseLabel(s){
@@ -584,14 +560,6 @@ function phaseLabel(s){
 let phase='empty',seen=Date.now(),last='',busy=false;
 const pinName=(s,io)=>s.terminalNames?.[io]??('IO'+io);
 let ownerUid;
-function showExamples(open){
- if(open)$('flash').open=false;
- $('choose').hidden=!open;
- $('examples').setAttribute('aria-expanded',String(open));
- $('examples').textContent=open?'收起示例 ▴':'示例固件 ▾';
- $('exampleInfo').hidden=open||!$('exampleInfo').textContent;
-}
-$('examples').onclick=()=>showExamples($('choose').hidden);
 // File handles stay inside the chooser. Expose only firmware candidates
 // from this explicit selection and release them when assembly finishes.
 let buildSpec, buildOwner, dismissBuild;
@@ -657,9 +625,8 @@ function sendBuild(files,sources,flash){
   command('snapshot');
  }
  dismissBuild=finish;
- showExamples(false);
  $(flash?'flashWrite':'build').textContent=flash?'正在写入…':'正在读取…';
- $('flashControls').disabled=$('examples').disabled=$('build').disabled=$('local').disabled=true;
+ $('flashControls').disabled=$('build').disabled=$('local').disabled=true;
  command({type:'firmware',uid:ownerUid,action:flash?{build,files,flash:true}:{build,files}});
 }
 
@@ -742,7 +709,6 @@ function showFlash(s,locked){
  $('flashHint').textContent=(s.file?'只勾应用即可更新，保留原引导和分区表。':'首次选择引导程序、分区表和应用，或只在 0x0 选择合并镜像。')+'地址按十六进制填写，仅写入仿真。';
  refreshFlash();
 }
-manual.ontoggle=()=>{if(manual.open)showExamples(false)};
 rows.oninput=()=>{flashMessage();refreshFlash()};
 $('flashAdd').onclick=()=>{
  flashMessage();
@@ -788,7 +754,6 @@ for(const id of controls) $(id).onclick=()=>{
  }
  cancelErase();
  if(id==='map')return command({type:'firmware',uid:ownerUid,action:id});
- showExamples(false);
  busy=true;
  for(const button of controls) $(button).disabled=true;
  if(id==='step')command(id);
@@ -796,7 +761,6 @@ for(const id of controls) $(id).onclick=()=>{
 };
 $('openClock').onclick=()=>command('clock');
 $('wave').onclick=()=>command('analyzer');
-$('meter').onclick=()=>command('meter');
 $('pinGuide').onclick=()=>{if(ownerUid)command({type:'pinGuide',uid:ownerUid})};
 let lastDevices='',lastLog='',lastChannels='';
 let draftRandomUid;
@@ -1354,7 +1318,6 @@ function renderHistory(s){
   lastLog=entries;
   $('records').replaceChildren(...s.log.map(t=>el('p',t)));
  }
- $('uartTitle').textContent=s.previous?'上次运行 · 串口':'原始串口';
 }
 const runActions=['startPrelude','pausePrelude','resumePrelude','stopPrelude'];
 for(const action of runActions)$(action).onclick=()=>command({type:'transport',uid:ownerUid,action});
@@ -1383,10 +1346,7 @@ function guide(s){
  const source=s.boardChip||'自绘器件';
  $('originChip').textContent=s.direct?'本页器件 · '+source:(s.substitute?'替代仿真 · ':'')+'原图 '+source;
  $('originChip').title=$('originChip').textContent+'　'+(s.firmwareHint||'');
- offerExamples(s,locked||running&&s.integrated);
- $('exampleInfo').textContent=s.activeExampleHint||'';
  $('selectFile').hidden=s.integrated&&running;
- showExamples(!locked&&!$('examples').hidden&&!$('choose').hidden&&!(s.integrated&&running));
  $('file').textContent=s.file||s.firmwareHint||'请导入与当前主控匹配的固件';
  $('file').classList.toggle('hint',!s.file);
  $('file').title=$('file').textContent;
@@ -1396,8 +1356,8 @@ function guide(s){
  $('build').disabled=locked||!!dismissBuild;
  $('selectFile').classList.toggle('folder',!$('build').hidden);
  $('local').textContent=s.file?'更换固件':s.imageLabel||'导入固件';
- $('local').title=buildSpec?'可选择单个合并包，或同时选择引导程序、分区表和应用程序':'';
- $('local').disabled=$('examples').disabled=locked||!!dismissBuild;
+ $('local').title=buildSpec?'可选择单个合并包，或同时选择引导程序、分区表和应用程序':s.imageLabel||'';
+ $('local').disabled=locked||!!dismissBuild;
  $('firmwareSummary').hidden=!s.firmwareSummary&&!s.flashFault;
  $('firmwareSummary').textContent=s.flashFault?'本机 Flash 校验失败，请先清除，再导入完整固件。':s.firmwareSummary||'';
  $('firmwareSummary').style.color=s.flashFault?'#ffca76':'';
@@ -1414,45 +1374,13 @@ function guide(s){
  }
  else if(s.acceptance)$('tip').textContent='MCP 验收按指定时间推进。请先停止验收再开始本地运行。';
  else if(s.hostActive&&!s.coupled)$('tip').textContent='联算未启动，请点Prelude 菜单停止并检查绑定。';
- else if(s.playback)$('tip').textContent=s.playback==='pending'?'等待 EDA 原生播放栏响应…':'已联动 EDA 原生播放栏，任一端均可控制启停。';
- else if(s.followHost)$('tip').textContent='已跟随 EDA 播放。用原生播放栏暂停或停止可同时控制两端。此处仅控制 Prelude。';
- else if(s.debugEnabled&&s.paused&&!s.hostActive)$('tip').textContent='当前图页已暂停调试。可执行一条指令，或按时间采样。';
- else if(s.debugEnabled&&s.paused)$('tip').textContent='在「调试」中逐条执行，或点「继续」。';
- else if(s.paused)$('tip').textContent='电路与固件已暂停。点「继续」，或单步采样。';
- else if(!s.file)$('tip').textContent='选本地文件或示例，导入后再点「开始」。';
  else if(!running&&s.controllers?.some(c=>!c.file))$('tip').textContent='还需导入固件 · '+s.controllers.filter(c=>!c.file).map(c=>c.ref).join('、');
- else if(!running)$('tip').textContent='点一次「开始」，Prelude 会同时运行固件和电路仿真。'+(s.debugEnabled?'也可在「调试」中从复位入口单步。':'');
  else if(s.stalled)$('tip').textContent='仿真时间已至少 3 秒没有变化。请确认图页在前台，点Prelude 菜单暂停再继续。';
- else if(s.us===0)$('tip').textContent='Prelude 已启动，等待首个电路采样。';
- else $('tip').textContent='在「引脚」中查看联算读数，双击图上器件可调整输入。';
+ else $('tip').textContent='';
 }
 // Read only the current snapshot. A pin filter is local to this MCU's frame.
 // Branch subscriptions use device identities, never part numbers or net names.
 const unit=(v,suffix)=>Number.isFinite(v)?(Math.abs(v)<0.0005?0:v).toFixed(3)+' '+suffix:'—';
-function showCircuit(s,sampled){
- $('circuitSummary').hidden=!s.integrated;
- if(!s.integrated)return;
- const active=s.coupled&&(s.phase==='running'||s.phase==='paused')&&!s.wiringEdited;
- const state=s.wiringEdited?'edited':!active?'idle':s.stalled?'stalled':s.phase;
- $('circuitState').dataset.state=state;
- $('circuitState').textContent=({edited:'接线已更改',idle:'等待联算',stalled:'联算未推进',paused:'联算已暂停',running:'电路联算中'})[state];
- $('circuitTime').textContent=active&&Number.isFinite(s.us)?(s.us/1000).toFixed(3)+' ms':'';
- $('meter').disabled=false;
- const row=$('circuitReading');
- row.hidden=!active||!sampled;
- if(row.hidden)return;
- // One solved branch, never a sum of unrelated currents. Fall back to a
- // connected package pin on boards without a readable resistor.
- const valid=r=>r.ref&&Number.isFinite(r.drop)&&Number.isFinite(r.ma);
- const load=s.loads?.find(r=>/^R1$/i.test(r.ref)&&valid(r))||s.loads?.find(valid);
- const pin=!load&&s.pins.find(p=>p.connected&&s.terminalNames?.[p.io]&&!s.unmappedPins?.includes(p.io)
-   &&p.quality!=='floating'&&Number.isFinite(p.volts)&&Number.isFinite(p.ma));
- $('circuitPath').textContent=load?[load.ref,load.path].filter(Boolean).join(' '):pin?pinName(s,pin.io):'暂无有效读数';
- $('voltageLabel').textContent=load?'压降':'电压';
- $('circuitVoltage').textContent=unit(load?load.drop:pin?.volts,'V');
- $('circuitCurrent').textContent=unit(load?load.ma:pin?.ma,'mA');
- row.title=load?'所示支路的瞬时值。负电流表示实际方向与箭头相反。':'引脚对地电压。电流为正表示从主控流出。';
-}
 function pinCurrent(p){
  if(!Number.isFinite(p.ma)||!Number.isFinite(p.volts)||p.quality==='floating')return '—';
  const direction=Math.abs(p.ma)<0.0005?'':p.ma>0?'流出 ':'流入 ';
@@ -1644,34 +1572,7 @@ function showMeasurements(s,sampled){
 // Keep the controller, slot, clock and sampled electrical state from the host.
 // No firmware, circuit definitions or expected values are loaded by the iframe.
 const debugHex=(n,width=8)=>n.toString(16).toUpperCase().padStart(width,'0');
-let debugPrevious,debugCurrent,debugOwner,debugSample,debugPointsKey,courseKey,debugMemoryAt;
-function offerExamples(s,locked){
- const choices=[...(s.examples||[]),...(s.courseExamples||[])];
- $('examples').hidden=!choices.length;
- $('choose').dataset.columns=choices.length>4?'3':'2';
- const key=JSON.stringify(choices);
- if(key!==courseKey){
-  courseKey=key;
-  const buttons=choices.map(({action,title})=>{
-   const button=el('button',title);
-   button.id=action;
-   button.onclick=()=>{
-    if(busy||button.disabled)return;
-    showExamples(false);
-    busy=true;
-    command({type:'firmware',uid:ownerUid,action});
-   };
-   return button;
-  });
-  const hints=[...new Set(choices.map(c=>c.hint).filter(Boolean))];
-  $('choose').replaceChildren(...buttons,...hints.map(text=>el('small',text)));
- }
- for(const button of $('choose').querySelectorAll('button'))button.disabled=locked;
-}
-$('debugPoints').onchange=()=>{
- if($('debugPoints').value)$('debugTarget').value=$('debugPoints').value;
-};
-$('debugTarget').oninput=()=>{$('debugPoints').value='';};
+let debugPrevious,debugCurrent,debugOwner,debugSample,debugFile,debugMemoryAt;
 function debugCommand(action){
  if(!debugOwner||ownerUid!==debugOwner||busy)return;
  const request={type:'transport',uid:ownerUid,action};
@@ -1733,7 +1634,7 @@ function showDebug(s){
  $('debugTab').hidden=!enabled;
  if(!enabled){
   if(!$('debug').hidden)tabs[0].click();
-  debugOwner=debugSample=debugPrevious=debugCurrent=debugPointsKey=debugMemoryAt=undefined;
+  debugOwner=debugSample=debugPrevious=debugCurrent=debugFile=debugMemoryAt=undefined;
   return;
  }
  const snapshot=s.paused&&!s.acceptance&&!s.debugEdited?s.debug:undefined;
@@ -1743,14 +1644,9 @@ function showDebug(s){
  if(debugOwner!==ownerUid||selector.options.length!==cores.length)
   selector.replaceChildren(...cores.map(c=>new Option('核 '+c.core,String(c.core))));
  const data=cores.length?{...snapshot,...cores[Number(selector.value)]}:snapshot;
- const points=s.debugPoints||[];
- const pointKey=JSON.stringify([ownerUid,s.file,points]);
- if(pointKey!==debugPointsKey){
-  debugPointsKey=pointKey;
+ if(debugOwner!==ownerUid||debugFile!==s.file){
+  debugFile=s.file;
   $('debugTarget').value='';
-  $('debugPreset').hidden=!points.length;
-  const entries=points.map(p=>new Option(p.label,'0x'+debugHex(p.address)));
-  $('debugPoints').replaceChildren(new Option('选择要观察的位置',''),...entries);
  }
  if(debugOwner!==ownerUid||!data){
   debugPrevious=debugCurrent=debugSample=debugMemoryAt=undefined;
@@ -1811,8 +1707,9 @@ function render(s) {
  const selected=s.panels[slot];
  if(selected!==ownerUid){
   if(!logOnly)clearFlash();
-  $('filter').value=$('level').value='';
+  $('filter').value=$('level').value=rawSearch=espSearch='';
   $('idfFollow').checked=true;
+  logKey='';
   renderFirmware({});
  }
  ownerUid=selected;
@@ -1820,7 +1717,6 @@ function render(s) {
  const source=s.controllers?own:selected&&selected===s.mcuUid?s:undefined;
  $('pinGuide').hidden=!(s.direct&&ownerUid&&source);
  $('pinGuide').disabled=false;
- if(!source)$('circuitSummary').hidden=true;
  if(source&&!s.compact&&!$('firmware').hidden)renderFirmware({...source,startedAt:s.startedAt});
  if(logOnly){
   seen=Date.now();
@@ -1860,10 +1756,9 @@ function render(s) {
  guide(s);
  showDebug(s);
  const sampled=!s.wiringEdited&&(s.phase==='running'||s.phase==='paused')&&(s.us>0||!!s.debug);
- showCircuit(s,sampled);
  if(lastV!==s.vdd){lastV=s.vdd;$('vdd').value=s.vdd;}
  $('setV').onclick=()=>{if($('vdd').reportValidity())command({type:'electrical',uid:selected,value:$('vdd').valueAsNumber})};
- if(!s.compact&&(!$('history').hidden||!$('serial').hidden))renderHistory(s);
+ if(!s.compact&&!$('history').hidden)renderHistory(s);
  showMeasurements(s,sampled);
  $('pinPhase').textContent=sampled?(s.paused?'暂停时刻':'当前采样'):'启动后显示电平';
  $('events').parentElement.hidden=s.standalone;
@@ -1901,25 +1796,18 @@ function render(s) {
   $('events').replaceChildren(...s.trace.slice().reverse().map(line=>el('p',line)));
  }
  }
- if(s.compact||$('serial').hidden)return;
- const serial=(s.previous?.uart??s.uart) || '暂无串口输出';
- if($('uart').textContent!==serial) {
-  $('uart').textContent=serial;
-  scrollSerial();
- }
 }
 const subscription=bus.subscribe('prelude-telemetry-v1',render);
 function poll() {
  if(document.hidden)return;
- command({type:'poll',logs:!$('firmware').hidden||!$('history').hidden||!$('serial').hidden});
+ command({type:'poll',logs:!$('firmware').hidden||!$('history').hidden});
  if(Date.now()-seen>2800&&!busy) {
   if(memoryOpen){memoryRun=undefined;clearMemory('连接已断开，请重新打开器件。');}
   $('status').textContent='未连接';
-  $('circuitSummary').hidden=true;
   $('clock').textContent='—';
   $('tip').textContent='数据已停止更新。请回到仿真图双击器件。工程副本可从原图更新。';
   $('flashControls').disabled=$('build').disabled=true;
-  for(const id of [...controls,...runActions,'examples','openClock','wave','meter','pinGuide','debugStart','instruction','debugStop','debugRead','debugRun']) $(id).disabled=true;
+  for(const id of [...controls,...runActions,'openClock','wave','pinGuide','debugStart','instruction','debugStop','debugRead','debugRun']) $(id).disabled=true;
  }
 }
 const timer=setInterval(()=>{if(phase==='running'||Date.now()-seen>1000)poll();},400);

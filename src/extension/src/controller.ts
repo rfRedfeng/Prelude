@@ -859,7 +859,7 @@ export class Controller {
 			this.prepared = board;
 			const refs = board.controllers.filter(c => !this.firmware.images.has(c.part.uid)).map(c => c.part.ref);
 			if (refs.length)
-				return tell(`已核对 ${board.parts.length} 个器件、${board.wires.length} 组导线。双击主控 ${refs.join('、')}，分别导入 .bin 或选择示例固件。`);
+				return tell(`已核对 ${board.parts.length} 个器件、${board.wires.length} 组导线。双击主控 ${refs.join('、')}，导入对应固件。`);
 			return tell('原图更新完成，已保留匹配的主控固件');
 		}
 		if (!uid && board.controllers.length > 1)

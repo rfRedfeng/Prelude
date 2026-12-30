@@ -62,7 +62,26 @@ export class Targets {
 		target.inspect(bytes);
 	}
 
+	fileLimit(device: Device, name: string) {
+		const target = this.get(device.profile);
+		if (!/\.hex$/i.test(name)) return target.limit;
+		if (!target.decodeHex) throw new Error('该主控不支持 Intel HEX，请选择 ' + target.extensions.join(' / '));
+		// A one-byte data record with CRLF takes 15 bytes of text.
+		return Math.min(32 * 1024 * 1024, 16 * target.limit + 4096);
+	}
+
 	bind(device: Device, name: string, bytes: Uint8Array): Image {
+		if (/\.hex$/i.test(name)) {
+			const target = this.get(device.profile);
+			if (bytes.length > this.fileLimit(device, name)) throw new Error('Intel HEX 文件过大，请检查目标容量或使用 BIN');
+			bytes = target.decodeHex!(bytes, target.limit);
+		}
+		return this.bindImage(device, name, bytes);
+	}
+
+	// Flash snapshots already contain decoded bytes. Keep the original filename
+	// for display without interpreting the persisted data as text a second time.
+	bindImage(device: Device, name: string, bytes: Uint8Array): Image {
 		if (!device.uid) throw new Error('缺少主控 UID');
 		const target = this.get(device.profile);
 		this.inspect(target, bytes);

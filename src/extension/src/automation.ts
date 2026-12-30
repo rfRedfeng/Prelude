@@ -37,7 +37,7 @@ export interface Request {
 	};
 }
 
-// Only original, explicitly chosen .bin bytes cross the bridge. Nothing is
+// Only original, explicitly chosen firmware bytes cross the bridge. Nothing is
 // written into the drawing, preferences or a response.
 export class Upload {
 	private part?: { uid: string; profile: string; name: string; bytes: Uint8Array; offset: number };
@@ -50,9 +50,9 @@ export class Upload {
 	chunk(p: Request['params'], mcu: { uid: string; profile: string }): { next: number; image?: Image } {
 		const { size, offset, hex, name } = p;
 		if (!Number.isInteger(size) || !size || size < 0 || size > 4194304 || !Number.isInteger(offset)
-			|| typeof name !== 'string' || !/^[^/\\\p{Cc}]{1,220}\.bin$/iu.test(name)
+			|| typeof name !== 'string' || !/^[^/\\\p{Cc}]{1,220}\.(?:bin|hex)$/iu.test(name)
 			|| typeof hex !== 'string' || !hex.length || hex.length > 262144 || hex.length > size * 2 || hex.length % 2 || !/^[a-f0-9]+$/i.test(hex)) {
-			throw new Error('需要不超过 4 MiB 的合并 .bin，且数据块格式正确');
+			throw new Error('需要不超过 4 MiB 的 .bin 或 STM32 .hex，且数据块格式正确');
 		}
 		if (offset === 0)
 			this.part = { uid: mcu.uid, profile: mcu.profile, name, bytes: new Uint8Array(size), offset };

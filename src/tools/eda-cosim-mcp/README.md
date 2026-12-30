@@ -97,7 +97,7 @@ python3 -B server.py cosim_result '{"session":"S","frame":"F"}'
 python3 -B server.py cosim_stop '{"session":"S","frame":"F"}'
 ```
 
-仅导入显式指定的本地普通 `.bin`，上限 4 MiB，按最多 128 KiB 分块确认。服务不会把目录路径发给插件，也不会回传固件内容。使用内置示例时用 `"example":"thermal"`、`"example":"pwm"` 或 `"example":"displays"` 替换 `path`，分别对应温控灯、PWM 与仪器、LCD 与 OLED。后两项需要 ESP32-C3，调用前核对[配套工程](../../../examples/README.md)。
+`cosim_firmware` 只读取显式指定的本地普通文件。STM32 的 `path` 可指向 `.bin` 或 Intel HEX `.hex`，ESP 仍使用合并 BIN。输入文件上限为 4 MiB，按最多 128 KiB 分块确认。HEX 需从目标主 Flash 基址包含向量表，详见[导入说明](../../../docs/manual/firmware.md)。服务不会把目录路径发给插件，也不会回传固件内容。使用内置示例时用 `"example":"thermal"`、`"example":"pwm"`、`"example":"displays"` 或 `"example":"buses"` 替换 `path`，分别对应温控灯、PWM 与仪器、LCD 与 OLED、三总线与 OLED。PWM 与双屏需要 ESP32-C3，三总线使用 STM32F429IG，调用前核对[配套工程](../../../examples/README.md)。
 
 多主控从状态的 `controllers` 逐一确认目标，传 `ref` 或 `uid`。两者同时提供时要指向同一颗。若需要导入同名镜像，仍按实例分别上传。待所有主控均有文件后再启动一次。中断上传可用 `cosim_stop` 取消，不会替换已校验的旧固件。
 

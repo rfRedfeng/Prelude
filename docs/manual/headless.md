@@ -4,7 +4,7 @@
 
 ## 按键灯教程
 
-进入仓库的 `src/`，使用 Node.js 24.14 或更新的 24.x。准备 STM32F103 的 `button.bin` 和 `stm32f103.wasm`。现有开发工作区默认查找 `lab/stm32-f1` 及其 `hal` 子目录。新检出可按 `src/README.md` 的资源复建说明准备归档和工具链。
+进入仓库的 `src/`，使用 Node.js 24.14 或更新的 24.x。准备 STM32F103 的 `button.bin` 和 `stm32f103.wasm`。换用 STM32 的 Intel HEX 时，将资源清单中对应主控的 `asset` 和资源 `id` 改为实际 `.hex` 文件名，按原文件重新计算 SHA-256。现有开发工作区默认查找 `lab/stm32-f1` 及其 `hal` 子目录。新检出可按 `src/README.md` 的资源复建说明准备归档和工具链。
 
 ```bash
 node cli/cosim.mjs capabilities
@@ -63,7 +63,7 @@ node src/tools/debug/demo.mjs c6-gpio
 继续使用上面的连接。读取工程数据前确认分享范围。图页操作超时后先检查工程状态，避免重复写入。
 
 1. `cosim_sessions` → `cosim_status` 定位窗口、工程和图框。用 `cosim_bindings` 核对实例与网络，`cosim_preflight` 预检。转换、放置或应用映射会写图，只在获准的工程副本上使用。
-2. 若需恢复内置程序，先确认图页未在运行且有写入授权。给 `cosim_firmware` 指定 `session`、`frame`、主控 `ref` 和 `example`。01、02、03 的值分别为 `thermal`、`pwm`、`displays`，[04 F429 综合实验](buses.md)用 `buses`。固件绑定和开始运行分开操作。
+2. 若需恢复内置程序，先确认图页未在运行且有写入授权。给 `cosim_firmware` 指定 `session`、`frame`、主控 `ref` 和 `example`。01、02、03 的值分别为 `thermal`、`pwm`、`displays`，[04 F429 综合实验](buses.md)用 `buses`。导入自编固件时，用 `path` 替代 `example`。STM32 接受 `.bin` 和 Intel HEX `.hex`，ESP 使用合并 BIN。图页 MCP 输入文件上限为 4 MiB。固件绑定和开始运行分开操作。
 3. 如果 `hostActive` 为真且图页已就绪，检查 `cosim_status` 中的 `hostClock.control`。`prelude` 表示从主控面板或「Prelude → 运行」启动，`eda` 表示由原生播放事件启动。这个字段只记录启动来源。用 `hostClock.phase`、`hostClock.us` 和 `cosim_result` 核对 Prelude 的实际进度。4.1.128 的原生播放栏不会跟随扩展状态通知。若使用了[可选 Windows 助手](troubleshooting.md#顶部播放与联算)，请先停止两端并退出助手，再切换到 MCP 独立验收。
 4. 要由 MCP 独立控制该页，调用 `cosim_start`，用 `cosim_input` 改变输入。`cosim_advance` 的 `us` 是本次推进的**相对增量**。用 `cosim_result` 看日志和电流，必要时用 `cosim_capture`、`cosim_samples` 读取分段电压。
 5. 图页支持 `pageDebug` 且主控有调试能力时，用 `cosim_page_debug` 的 `inspect`、`step`、`runToPC` 检查指定 UID。最后 `cosim_stop`。图页运行、手动调试和 MCP 验收互斥。

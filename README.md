@@ -58,7 +58,7 @@
 1. 在 PowerShell 运行 `Get-FileHash -Algorithm SHA256 .\Prelude-v1.0.0.eext` 核对安装包摘要。备份工程和旧安装包，在「高级 → 扩展管理器」导入并启用 **Prelude 1.0.0**。独立版使用固定 UUID `2e5226685b954c85b44a0765bcf6c44b`。**如果提示替换 SimulIDE，请取消安装**。
 2. 新建一张**空白 SimulIDE 类型仿真页**，在「高级 → Prelude → 帮助」运行「环境自检」。下文将「高级 → Prelude」简称为「Prelude」。
 3. 选择「Prelude → 示例 → 智能温控灯」。插件放置器件、接线并自动绑定固件。双击 U1 或选「Prelude → 图页 → 主控与日志」，打开「固件日志」。双击 SHT31，选择手动输入。
-4. 在主控面板点「开始」，或选择「Prelude → 运行 → 开始」。**点一次就会同时运行固件和电路仿真**。确认「电路联算中」和仿真时钟推进，在「引脚」查看 IO7，在「监视器件」核对 LED 支路电流。暂停、继续和停止也可在主控面板操作。
+4. 在主控面板点「开始」，或选择「Prelude → 运行 → 开始」。**点一次就会同时运行固件和电路仿真**。确认仿真时钟推进，在「引脚」查看 IO7，在「监视器件」核对 LED 支路电流。暂停、继续和停止也可在主控面板操作。
 
 **只需启动一次。** 主控面板和顶部「Prelude → 运行」控制同一轮联算。可以在面板开始，再用菜单暂停、继续和停止。若 EDA 的圆形播放按钮提示安装其他仿真引擎，关闭提示，确认原生仿真已停止，再从主控开始。
 
@@ -66,15 +66,15 @@
 
 ### 选择一个实验
 
-在每张新空白页选择一个示例即可。需要研究原图或保存的布局时，也可单独导入工程。停机后双击 U1，在「示例固件」中核对或恢复对应程序。
+在每张新空白页选择一个示例即可。需要研究原图或保存的布局时，也可单独导入工程。首次导入 `.epro2` 后请核对绑定。若没有程序，停机后双击 U1，从同版配套压缩包的 `firmware/` 目录[导入对应镜像](docs/manual/firmware.md#在已有图页恢复示例)，或用 [Prelude MCP](docs/manual/headless.md) 的 `cosim_firmware` 绑定内置程序。
 
-| Prelude → 示例 | 工程文件 | 示例固件 | 对照教程 |
+| Prelude → 示例 | 工程文件 | 手动导入的同版 BIN | 对照教程 |
 | --- | --- | --- | --- |
-| 智能温控灯 | [Prelude-01.epro2](examples/01-Temperature-LED/Prelude-01.epro2) | 温控灯 | [读日志、测电流、查错线](docs/manual/quickstart.md) |
-| PWM 与虚拟仪器 | [Prelude-02.epro2](examples/02-PWM-Instruments/Prelude-02.epro2) | PWM 与仪器 | [同步观察 PWM 和 I²C](docs/manual/pwm.md) |
-| LCD/OLED 双屏 | [Prelude-03.epro2](examples/03-LCD-OLED/Prelude-03.epro2) | LCD 与 OLED | [核对双屏地址与画面](docs/manual/displays.md) |
-| 三总线与 OLED | [Prelude-04.epro2](examples/04-Bus-Display/Prelude-04.epro2) | 三总线与 OLED | [联调 F429、传感器与外置 Flash](docs/manual/buses.md) |
-| MQTT 温控灯 | 空白页生成 | MQTT · AT | [授权服务并用 MQTTX 控灯](docs/reference/mqtt.md) |
+| 智能温控灯 | [Prelude-01.epro2](examples/01-Temperature-LED/Prelude-01.epro2) | `thermal.bin` | [读日志、测电流、查错线](docs/manual/quickstart.md) |
+| PWM 与虚拟仪器 | [Prelude-02.epro2](examples/02-PWM-Instruments/Prelude-02.epro2) | `pwm-layout-c3.bin` | [同步观察 PWM 和 I²C](docs/manual/pwm.md) |
+| LCD/OLED 双屏 | [Prelude-03.epro2](examples/03-LCD-OLED/Prelude-03.epro2) | `cat-typing-c3.bin` | [核对双屏地址与画面](docs/manual/displays.md) |
+| 三总线与 OLED | [Prelude-04.epro2](examples/04-Bus-Display/Prelude-04.epro2) | `f429-bus-display.bin` | [联调 F429、传感器与外置 Flash](docs/manual/buses.md) |
+| MQTT 温控灯 | 空白页生成 | 菜单自动绑定 AT 固件 | [授权服务并用 MQTTX 控灯](docs/reference/mqtt.md) |
 
 导入 01 先打开普通原理图，保留原图标签再切到配套仿真页。02、03、04 直接打开已有的仿真页。导入的图页无需再次放置示例。
 
@@ -188,27 +188,28 @@ python3 examples/03-LCD-OLED/firmware/build.py
 
 [04 三总线与 OLED](docs/manual/buses.md)使用 STM32F429IG 示例模块和裸机 C 固件。准备 Arm GNU 工具链后，在仓库根目录执行 `bash examples/04-Bus-Display/firmware/build.sh`。停止仿真后可加载 `src/lab/prelude-examples/f429-bus-display.bin`，核对 OLED 各行显示和 BH1750 两个地址的读数。
 
-在 CubeMX 选择目标、时钟和引脚，把启动文件、HAL、外设初始化与应用一起编译链接。裸机程序同样需要匹配目标的向量表和链接脚本。已生成 GNU Arm ELF 时，可在产物目录执行以下命令。
+在 CubeMX 选择目标、时钟和引脚，把启动文件、HAL、外设初始化与应用一起编译链接。裸机程序同样需要匹配目标的向量表和链接脚本。已有 GNU Arm ELF 时，前两条导出命令任选一条，第三条可查看符号地址。
 
 ```bash
 arm-none-eabi-objcopy -O binary app.elf app.bin
+arm-none-eabi-objcopy -O ihex app.elf app.hex
 arm-none-eabi-nm -n app.elf
 ```
 
-把 `app.elf` 换成自己的文件名。给插件导入 `app.bin`，保留 ELF 供调试时查函数地址。F103、F407、F429 实体封装使用 `0x08000000` 主 Flash 布局，检查初始栈顶、Thumb 复位向量和镜像容量。F103 专用模型先用 HSI 8 MHz，F4 教学模型使用软浮点。
+把 `app.elf` 换成自己的文件名。停机后双击 STM32 主控，导入 `app.bin` 或 `app.hex`（Intel HEX），保留 ELF 供调试时查函数地址。HEX 仅支持主 Flash，需从目标基址包含向量表，不支持 Boot 偏移。详见[固件导入说明](docs/manual/firmware.md)。F103、F407、F429 实体封装使用 `0x08000000` 主 Flash 布局，检查初始栈顶、Thumb 复位向量和镜像容量。F103 专用模型先用 HSI 8 MHz，F4 教学模型使用软浮点。
 
 **从 C3 温控灯切换到 F103C8** 时，将 SDA、SCL、灯控从 IO5、IO6、IO7 分别改接 PB7、PB6、PA5。重新核对供电、复位和启动脚，加载[HAL 温控程序](src/kernel/stm32f1/hal/README.md)，用同一组温度输入对比灯态。想验证 USART1、DMA1 或 TIM3 的具体例程，可参考[CubeMX 整机实验](src/tests/upstream/cube/README.md)。
 
 ### 关掉工程后还要重新烧录吗
 
-- **内置示例**　默认关闭「允许外部交互」也可以记住选择。主控显示「已记住内置示例」后，重开同一工程、图页和主控会从当前安装包重新加载程序。核对「已恢复内置示例」和示例名称即可开始。
-- **自己的 BIN**　显示「仅本次会话」时，重开后需要重新导入。要跨次保存，按[允许外部交互图文教程](docs/manual/external-interactions.md)为可信的 Prelude 开启权限，**重新选择固件**，确认「已保存到本机」。停机、保存并重开工程，核对「已恢复本机 Flash」。
+- **内置示例**　从菜单放置时会自动绑定。默认关闭「允许外部交互」也可以记住绑定。重开同一工程、图页和主控后，核对重新加载的固件名称。
+- **自己的固件**　显示「仅本次会话」时，重开后需要重新导入。要跨次保存，按[允许外部交互图文教程](docs/manual/external-interactions.md)为可信的 Prelude 开启权限，**重新选择固件**，确认「已保存到本机」。停机、保存并重开工程，核对「已恢复本机 Flash」。
 
-程序从复位入口执行，RAM、PC 和波形采集不会续跑。工程文件不包含本机保存的固件镜像。另存为新工程、换机、迁移旧扩展或重建主控后，请重新选择内置示例或导入备份的完整 BIN。
+程序从复位入口执行，RAM、PC 和波形采集不会续跑。工程文件不包含本机保存的固件镜像。另存为新工程、换机、迁移旧扩展或重建主控后，请先检查绑定。若未恢复，可导入备份的完整镜像，或用 MCP 重新绑定内置程序。
 
 ## 看日志和单步调试
 
-双击目标主控，在「固件日志」点「独立窗口」。每颗主控有自己的输出，可以关闭主控面板，保留日志窗口，同时观察电路。C3 / S3 的 ESP_LOG 可按级别、TAG 或内容过滤，普通打印可到「串口」查看。停机前按需导出 TXT 或 JSONL。导出包含保留的完整记录，分享前先检查串口与接线信息。
+双击目标主控，在「固件日志」点「独立窗口」。每颗主控有自己的输出，可以关闭主控面板，保留日志窗口，同时观察电路。C3 / S3 的 ESP_LOG 可按级别、TAG 或内容过滤，普通打印在同页切换到「原始串口」查看。STM32 在「固件日志」直接显示串口输出。停机前按需导出 TXT 或 JSONL。导出包含保留的完整记录，分享前先检查串口与接线信息。
 
 **一次实际的排查过程**　下面是 F103C8 整机模型执行 CubeMX 温控程序时，Prelude MCP 读到的固件输出和电路测量值。
 

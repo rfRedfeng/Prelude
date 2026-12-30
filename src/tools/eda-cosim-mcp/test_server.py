@@ -189,6 +189,8 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             ("cosim_input", {**self.frame, "ref": "X", "name": "x", "value": float("nan")}),
             ("cosim_firmware", {**self.frame, "path": "a.txt"}),
             ("cosim_firmware", {**self.frame, "path": "//remote/f.bin"}),
+            ("cosim_firmware", {**self.frame, "path": r"\\remote\f.hex"}),
+            ("cosim_firmware", {**self.frame, "path": "f.hex.txt"}),
             ("cosim_firmware", {**self.frame, "hex": "00"}),
             ("cosim_firmware", {**self.frame, "example": "thermal", "path": "f.bin"}),
             ("cosim_firmware", {**self.frame, "example": "unknown"}),
@@ -251,14 +253,40 @@ class Tests(unittest.IsolatedAsyncioTestCase):
                 await self.client.call("cosim_firmware", args)
             self.assertNotIn("abab", str(caught.exception))
 
+    async def test_intel_hex_transfers_original_bytes(self):
+        raw = b":020000040800F2\r\n:0400000001020304F2\r\n:00000001FF\r\n"
+        received = bytearray()
+        with tempfile.TemporaryDirectory() as folder, patch.object(server, "CHUNK", 13):
+            path = Path(folder) / "主控.HeX"
+            path.write_bytes(raw)
+
+            def accept(q):
+                params = q["params"]
+                self.assertNotIn("path", params)
+                self.assertEqual(params["name"], path.name)
+                self.assertEqual(params["uid"], "chip-a")
+                self.assertEqual(params["offset"], len(received))
+                self.assertEqual(params["size"], len(raw))
+                block = bytes.fromhex(params["hex"])
+                self.assertLessEqual(len(block), server.CHUNK)
+                received.extend(block)
+                return {"id": q["id"], "ok": True, "data": {"uid": "chip-a", "next": len(received)}}
+
+            self.host.reply = accept
+            receipt = await self.client.call("cosim_firmware", {**self.frame, "uid": "chip-a", "path": str(path)})
+            self.assertEqual(received, raw)
+            self.assertEqual(receipt, {"frame": "f", "uid": "chip-a", "name": path.name,
+                                       "size": len(raw), "next": len(raw)})
+
     async def test_file_limits(self):
         with tempfile.TemporaryDirectory() as folder:
-            file = Path(folder) / "test.bin"
-            for size in (0, server.MAX_IMAGE + 1):
-                with file.open("wb") as fp:
-                    fp.truncate(size)
-                with self.assertRaises(server.ToolError):
-                    await self.client.call("cosim_firmware", {**self.frame, "path": str(file)})
+            for name in ("test.bin", "test.hex"):
+                file = Path(folder) / name
+                for size in (0, server.MAX_IMAGE + 1):
+                    with file.open("wb") as fp:
+                        fp.truncate(size)
+                    with self.assertRaises(server.ToolError):
+                        await self.client.call("cosim_firmware", {**self.frame, "path": str(file)})
             self.spawn.assert_not_awaited()
 
     async def test_cli_and_example_receipt(self):

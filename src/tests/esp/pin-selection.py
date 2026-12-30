@@ -145,14 +145,14 @@ def exercise(page, work, slot, screenshots):
     assert not page.evaluate('commands.length')
 
 
-def circuit_summary(page, work, slot):
+def controller_controls(page, work, slot):
     page.goto((work / f'panel-{slot}.html').as_uri())
     data = snapshot(slot, [])
     data.update(direct=True, standalone=False, phase='armed', hostActive=False, coupled=False, us=0,
                 loads=[dict(ref='R1', drop=None, ma=None), dict(ref='R2', drop=-1.25, ma=-0.25, path='2 → 1')])
     if slot:
         data['controllers'][0]['file'] = 'other.bin'
-    guide, readings = page.locator('#pinGuide'), page.locator('#circuitReading')
+    guide = page.locator('#pinGuide')
 
     def send(**values):
         data.update(values)
@@ -160,43 +160,36 @@ def circuit_summary(page, work, slot):
 
     send()
     assert guide.is_visible() and guide.get_attribute('title') == '引脚与接线'
-    assert readings.is_hidden() and '点一次「开始」' in page.locator('#tip').inner_text()
+    assert page.locator('#local').is_visible()
+    assert page.locator('#circuitSummary,#circuitReading,#meter,#examples,#choose,#exampleInfo').count() == 0
     guide.click()
     page.locator('#startPrelude').click()
     send(phase='running', coupled=True, hostActive=True)
-    assert readings.is_hidden()
-    send(us=123456)
-    page.locator('#meter').click()
+    send(us=123456, playback='linked')
     uid = f'U{slot + 1}'
     assert page.evaluate('panelActions') == [
         dict(type='pinGuide', slot=slot, uid=uid),
-        dict(type='transport', slot=slot, uid=uid, action='startPrelude'), 'meter']
-    assert page.locator('#circuitTime').inner_text() == '123.456 ms'
-    assert all(t in readings.inner_text() for t in ['R2 2 → 1', '-1.250 V', '-0.250 mA'])
+        dict(type='transport', slot=slot, uid=uid, action='startPrelude')]
+    assert page.locator('#clock').inner_text() == '123.456 ms'
+    assert page.locator('#tip').is_hidden()
+    assert page.locator('#pads .pad').count() == 0
     for width, height in [(292, 365), (350, 495), (350, 530)]:
         page.set_viewport_size(dict(width=width, height=height))
         assert page.evaluate("""() => document.documentElement.scrollWidth<=innerWidth+1 &&
-            [...document.querySelectorAll('#circuitSummary,#circuitReading,#pinGuide,#meter')].every(n=>
+            [...document.querySelectorAll('#runActions,#pinGuide')].every(n=>
               n.scrollWidth<=n.clientWidth+1 && n.getBoundingClientRect().right<=innerWidth+1)""")
     send(stalled=True)
-    assert '未推进' in page.locator('#circuitState').inner_text()
+    assert '未推进' in page.locator('#status').inner_text()
     send(stalled=False, phase='paused', paused=True, loads=[dict(ref='R1', drop=0, ma=0, path='1 → 2')])
-    assert '暂停' in page.locator('#circuitState').inner_text()
-    assert '0.000 mA' in readings.inner_text()
-    send(loads=[])
-    assert 'IO4' in readings.inner_text() and '0.021 V' in readings.inner_text()
-    chip = data['controllers'][slot] if slot else data
-    for pin in chip['pins']:
-        pin.update(quality='floating')
-    send()
-    assert '暂无有效读数' in readings.inner_text() and not re.search(r'\d', readings.inner_text())
-    send(wiringEdited=True)
-    assert readings.is_hidden() and not page.locator('#circuitTime').inner_text()
+    assert '暂停' in page.locator('#status').inner_text()
+    assert page.locator('#resumePrelude').is_enabled()
+    assert page.locator('#pinsWatch').inner_text() == ''
+    assert page.locator('#circuitTime,#circuitPath,#circuitReading').count() == 0
     send(direct=False)
     assert guide.is_hidden()
     data['panels'][slot] = None
     send(direct=True)
-    assert guide.is_hidden() and page.locator('#circuitSummary').is_hidden()
+    assert guide.is_hidden()
 
 
 def log_example(page, work, screenshots):
@@ -241,7 +234,7 @@ def main():
             page.add_init_script(script=bus)
             for slot in (0, 1):
                 exercise(page, work, slot, args.screenshots)
-                circuit_summary(page, work, slot)
+                controller_controls(page, work, slot)
             if args.screenshots:
                 log_example(page, work, args.screenshots)
             assert not errors, errors

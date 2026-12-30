@@ -48,7 +48,9 @@ TOOLS = {
     "cosim_apply": ("按器件 UID 提交全部绑定。pins 由模型脚号映射至原脚号，remember 指定保存模板的 UID。可在停机的配对页切换主控，换芯或改脚后必须按新目标重新导入固件。",
                     obj({**FRAME, "bindings": {"type": "object", "additionalProperties": CHOICE},
                          "remember": {"type": "array", "items": TEXT}}, [*FRAME, "bindings"])),
-    "cosim_firmware": ("只导入固件，不启动。多主控时指定 ref 位号或 uid，来源为 cosim_status.controllers。传本机 .bin 文件路径 path 或内置示例 example=thermal、pwm、displays 或 buses，二选一。",
+    "cosim_firmware": ("只导入固件，不启动。多主控时指定 ref 位号或 uid，来源为 cosim_status.controllers。"
+                       "用 path 指定本机 .bin 或 STM32 的 Intel HEX (.hex) 文件，原文件不超过 4 MiB。"
+                       "也可用 example 选择内置示例 thermal、pwm、displays 或 buses。path 和 example 二选一。",
                        {**obj({**FRAME, "ref": TEXT, "uid": TEXT, "path": TEXT, "example": {"type": "string", "enum": ["thermal", "pwm", "displays", "buses"]}}, list(FRAME)),
                         "oneOf": [{"required": ["path"]}, {"required": ["example"]}]}),
     "cosim_start": ("启动由 advance 手动推进的验收会话。", obj(FRAME)),

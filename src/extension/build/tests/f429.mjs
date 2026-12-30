@@ -1,8 +1,8 @@
 // Synthetic symbol using the source library handle, without a fabricated LCSC number.
-import { device as original, target as course } from '../../../kernel/stm32f4/target.ts';
+import { device as original, target as originalTarget } from '../../../kernel/stm32f4/target.ts';
 import { fixture } from './fixture.mjs';
 
-export function f429Lamp(device = original, target = course, a = 'PB0', b = 'PB1') {
+export function f429Lamp(device = original, target = originalTarget, a = 'PB0', b = 'PB1') {
 	const page = fixture();
 	page.parts = page.parts.filter(p => ['U9', 'R1', 'D7', 'R2', 'D3'].includes(p.pos[0]));
 	page.components = Object.fromEntries(page.parts.map(p => [p.uid, page.components[p.uid]]));
@@ -14,7 +14,7 @@ export function f429Lamp(device = original, target = course, a = 'PB0', b = 'PB1
 	mcu.props.FootprintName = device.match.footprint;
 	mcu.pinInfoMap = {};
 	page.wires = [];
-	// Match the course circuit: both 510 Ω branches light on a low output.
+	// Both 510 Ω branches in this fixture light on a low output.
 	for (const [led, resistor, cathode, anode, y] of [[d0, r0, 'A', 'L1', 220], [d1, r1, 'B', 'L2', 320]]) {
 		page.wires.push([[150, y, 230, y], cathode], [[270, y, 330, y], anode], [[370, y, 370, y + 10], '3V3']);
 		led.pos = [led.pos[0], 250, y, [['1', 'K', 230, y], ['2', 'A', 270, y]]];

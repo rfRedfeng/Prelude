@@ -81,6 +81,8 @@ def check(package, profile, version, manifest):
         code = z.read("dist/index.js")
         require(b"prelude-control-v1" in code and UUID.encode() in code, "入口或打包身份不符")
         require("dist/sim.wasm" not in names, "不得装入原仿真扩展")
+        require({n for n in names if n.startswith("dist/f429-")} == {"dist/f429-bus-display.bin"},
+                "F429 只分发三总线与 OLED 工程固件，请清理旧练习及其符号和停点")
         require(b"addSimulationEnginePullEventListener" in code and b"prelude-playback" in code, "缺少仿真启停联动")
         require(b"replaceHeaderMenus" in code, "缺少顶部 Prelude 菜单同步")
         require(b"SESSION_STATE" in code and b"sch_SimulationEngine" in code, "缺少联算状态回传")

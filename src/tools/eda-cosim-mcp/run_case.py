@@ -37,7 +37,7 @@ def options(argv):
     target.add_argument("--source", help="转换当前相同的原理图到已打开的空白或配对页")
     target.add_argument("--frame", help="只使用当前配对页或已搭好的课堂页图框")
     parser.add_argument("--case", type=Path, default=DEFAULT_CASE, help="温控用例 JSON，默认 thermal-led.json")
-    parser.add_argument("--firmware", help="替换内置示例的本地合并 .bin，仍按本用例的 THERMO 串口格式验收")
+    parser.add_argument("--firmware", help="用本机 .bin 或 STM32 的 Intel HEX (.hex) 替换内置示例，仍按本用例的 THERMO 串口格式验收")
     args = parser.parse_args(argv)
     require(all(s.strip() for s in (args.session, args.project, args.source or args.frame or "")), "会话、工程和图页不能为空")
     return args

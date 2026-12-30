@@ -23,6 +23,8 @@ node examples/verify.mjs out/marketplace/Prelude-v1.0.0.eext
 
 ## Windows 工具与教程归档
 
+示例归档从同一次构建的独立 EEXT 中取出 `dist/thermal.bin`、`dist/pwm-layout-c3.bin`、`dist/cat-typing-c3.bin` 和 `dist/f429-bus-display.bin`，在归档根目录的 `firmware/` 中保留原名，便于在已有工程中手动加载。其余示例工程与源文件从同一提交归档。
+
 Windows 联动压缩包放入同一提交的 `tools/prelude-playback.ps1`、`tools/prelude-session.ps1`、[联动说明](../tools/联动说明.md)、`NOTICE` 和 `LICENSE`，保留 `tools` 目录，并放入同批次 `Prelude-v1.0.0.eext`。用户只需将其中的 EEXT 导入扩展管理器。脚本自愿运行，不导入原版扩展，不修改权限。静态教程按[站点构建步骤](manual/publishing.md)构建，压缩包内以 `Prelude/` 为根目录。用本机静态服务器访问 `/Prelude/`。全部归档加入校验清单。
 
 ## 标签、草稿与发布

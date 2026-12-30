@@ -93,7 +93,7 @@ export function stm32Package(base: Definition, cpu: Target, spec: Part, labels: 
 		power: numbers(/^(VDD|VBAT|NRST|VDDA|VREF\+|PDR_ON)$/),
 		ground: numbers(/^(VSS|VSSA|VREF-|BOOT0|BYPASS_REG)$/),
 		supplyHint: '教学接线中各 VDD、VBAT、NRST、VDDA、VREF+、PDR_ON 接 3V3，VSS、VSSA、VREF-、BOOT0、BYPASS_REG 接地。仅核对封装上存在的脚',
-		hint: name + ' · 0x08000000 主 Flash BIN ≤ ' + flashKiB + ' KiB · 主 SRAM ' + ramKiB
+		hint: name + ' · 0x08000000 主 Flash ≤ ' + flashKiB + ' KiB · 主 SRAM ' + ramKiB
 			+ ' KiB · ' + (spec.family === 'F103' ? 'HSI 8 MHz，GPIO / I²C1 教学子集' : '整数教学子集，HSE 25 MHz，无 FPU 和 CCM'),
 		inspect(bytes) {
 			if (bytes.length < 10 || bytes.length > limit) throw Error(name + ' 镜像长度无效');

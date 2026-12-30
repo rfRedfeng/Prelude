@@ -95,8 +95,8 @@ export interface Run {
 	connections: ReturnType<typeof describeConnections>;
 }
 
-export function exportLog(run: Run, data: ReturnType<typeof capture>, stopped: boolean, format: 'txt' | 'jsonl') {
-	const esp = data.logFormat === 'esp_log';
+export function exportLog(run: Run, data: ReturnType<typeof capture>, stopped: boolean, format: 'txt' | 'jsonl', raw = false) {
+	const esp = data.logFormat === 'esp_log' && !(raw && format === 'txt');
 	const { lines, dropped } = data.firmwareLog;
 	const prefix = run.controller ? `${run.controller.ref.replace(/[^\w-]/g, '_')}-` : '';
 	const name = `${esp ? 'esp' : 'firmware'}-log-${prefix}${run.startedAt.replace(/\D/g, '')}.${format}`;

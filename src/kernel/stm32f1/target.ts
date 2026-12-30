@@ -1,3 +1,4 @@
+import { stm32Firmware } from '../stm32-image.ts';
 import { stm32Parts } from '../stm32.ts';
 import type { Target, Definition } from '../sdk.ts';
 
@@ -44,7 +45,7 @@ export const target: Target = {
 	// The fixture straps VBAT, NRST and BOOT0. No oscillator or reset model.
 	power: [1, 7, 9, 24, 36, 48],
 	ground: [8, 23, 35, 44, 47],
-	extensions: ['.bin'],
+	...stm32Firmware(),
 	hint: 'STM32F103C8 · 主 Flash 0x08000000 · 64 KiB · HSI / GPIO 实验',
 	limit: part.flashKiB * 1024, sramBytes: part.ramKiB * 1024,
 	supplyHint: '实验要求 VBAT、NRST、VDDA、各 VDD 直连 3V3，BOOT0、VSSA、各 VSS 接地',

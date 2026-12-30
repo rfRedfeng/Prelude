@@ -122,13 +122,13 @@ export function experiment({ circuit, assets }, root = defaultRoot) {
     const keys = ['uid', 'target', 'engine', 'asset'];
     fields(row, at, keys);
     for (const key of keys) text(row[key], at + '.' + key);
-    if (!row.asset.endsWith('.bin')) fail('format', at + '.asset', '主控固件需使用 .bin 资源标识');
+    if (!/\.(?:bin|hex)$/i.test(row.asset)) fail('format', at + '.asset', '主控固件需使用 .bin 或 STM32 .hex 资源标识');
   }
   for (const [i, entry] of assets.resources.entries()) {
     const at = 'assets.resources[' + i + ']';
     fields(entry, at, ['id', 'sha256']);
     text(entry.id, at + '.id');
-    if (!/\.(bin|rom|wasm)$/.test(entry.id)) fail('format', at + '.id', '不支持的资源类型');
+    if (!/\.(bin|hex|rom|wasm)$/i.test(entry.id)) fail('format', at + '.id', '不支持的资源类型');
   }
   let verified;
   try {

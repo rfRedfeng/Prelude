@@ -1,20 +1,20 @@
 # Prelude 示例工程
 
-安装 [Prelude](../docs/manual/quickstart.md) 后即可体验四个配套工程。每个 `.epro2` 都带有仿真页及工程库，配套的 ESP32-C3 和 STM32F429IG 固件已放在扩展里，无需安装开发工具。
+安装 [Prelude](../docs/manual/quickstart.md) 后即可体验四个配套工程。在空白仿真页从「高级 → Prelude → 示例」放置下表对应电路，会自动绑定配套程序，无需安装开发工具。需要保留原有布局时可分别导入 `.epro2`，每份都带有仿真页及工程库。
 
-| 工程文件 | 在 U1 的「示例固件」中选择 | 实验步骤 |
-| --- | --- | --- |
-| [Prelude-01.epro2](01-Temperature-LED/Prelude-01.epro2) | 温控灯 | [设置温度，观察回差，排查错接线](01-Temperature-LED/README.md) |
-| [Prelude-02.epro2](02-PWM-Instruments/Prelude-02.epro2) | PWM 与仪器 | [测 PWM 周期和 I²C 应答](02-PWM-Instruments/README.md) |
-| [Prelude-03.epro2](03-LCD-OLED/Prelude-03.epro2) | LCD 与 OLED | [检查两块屏幕的总线和画面](03-LCD-OLED/README.md) |
-| [Prelude-04.epro2](04-Bus-Display/Prelude-04.epro2) | 三总线与 OLED | [综合读数、SPI Flash 和可选 MQTT 上报](04-Bus-Display/README.md) |
+| 工程文件 | 「Prelude → 示例」菜单项 | 配套压缩包 `firmware/` 中的文件 | 实验步骤 |
+| --- | --- | --- | --- |
+| [Prelude-01.epro2](01-Temperature-LED/Prelude-01.epro2) | 智能温控灯 | `thermal.bin` | [设置温度，观察回差，排查错接线](01-Temperature-LED/README.md) |
+| [Prelude-02.epro2](02-PWM-Instruments/Prelude-02.epro2) | PWM 与虚拟仪器 | `pwm-layout-c3.bin` | [测 PWM 周期和 I²C 应答](02-PWM-Instruments/README.md) |
+| [Prelude-03.epro2](03-LCD-OLED/Prelude-03.epro2) | LCD/OLED 双屏 | `cat-typing-c3.bin` | [检查两块屏幕的总线和画面](03-LCD-OLED/README.md) |
+| [Prelude-04.epro2](04-Bus-Display/Prelude-04.epro2) | 三总线与 OLED | `f429-bus-display.bin` | [综合读数、SPI Flash 和可选 MQTT 上报](04-Bus-Display/README.md) |
 
 ## 启动、保存和重开
 
-1. 将每份文件分别导入嘉立创 EDA 专业版的新工程。01 首次打开时先打开普通原理图，保留该标签页，再切到配套仿真页。02、03 和 04 直接打开已有的仿真页。也可在空白仿真页用「高级 → Prelude → 示例」选择对应电路。
-2. 停机时双击仿真页上的 U1，按表选择内置固件，切到「固件日志」。选择「高级 → Prelude → 运行 → 开始」。01～03 使用 ESP32-C3，04 使用 STM32F429IG。接线和程序不同，请按工程选固件。
+1. 已从菜单放置示例时直接到第 2 步。若使用工程文件，将每份文件分别导入嘉立创 EDA 专业版的新工程。01 首次打开时先打开普通原理图，保留该标签页，再切到配套仿真页。02、03 和 04 直接打开已有的仿真页。已有电路的页面无需重复放置。
+2. 停机时双击仿真页上的 U1，核对固件。首次导入工程后若未绑定，请[导入上表中的完整 BIN 或用 MCP 指定对应程序](../docs/manual/firmware.md#在已有图页恢复示例)。切到「固件日志」。选择「高级 → Prelude → 运行 → 开始」。01～03 使用 ESP32-C3，04 使用 STM32F429IG。接线和程序不同，请按工程选固件。
 3. 结束时先导出需要的波形或日志，停止后保存工程。重开同一工程和图页，检查 U1 的固件名称和本机 Flash 状态，再从复位开始运行。Flash 不保存上次的程序计数器或波形。
-4. 本机 Flash 按工程、图框、源页、器件标识及硬件配置区分，镜像不会写入工程包。迁移、换机、从旧扩展升级或本机存储不可用时，重新选择内置固件。自编译的程序请另存完整镜像，在目标工程重新导入。详见[固件与恢复](../docs/manual/firmware.md)。
+4. 本机 Flash 按工程、图框、源页、器件标识及硬件配置区分，镜像不会写入工程包。迁移、换机、从旧扩展升级或本机存储不可用时，按第 2 步恢复绑定。自编译的程序请另存完整镜像，在目标工程重新导入。详见[固件与恢复](../docs/manual/firmware.md)。
 
 ## 修改固件
 
@@ -26,7 +26,7 @@ python examples/02-PWM-Instruments/firmware/build.py
 python examples/03-LCD-OLED/firmware/build.py
 ```
 
-在对应的 `firmware/build/` 中选用 `temperature-led-c3.bin`、`pwm-layout-c3.bin` 或 `cat-typing-c3.bin`。这些文件已合并引导程序、分区表和应用。停止仿真，双击 U1 选「导入固件」，导入对应合并镜像后再次开始。要恢复发布版，重新选择内置示例即可。
+在对应的 `firmware/build/` 中选用 `temperature-led-c3.bin`、`pwm-layout-c3.bin` 或 `cat-typing-c3.bin`。这些文件已合并引导程序、分区表和应用。停止仿真，双击 U1 选「导入固件」，导入对应合并镜像后再次开始。恢复发布版时导入原始镜像或用 MCP 切回内置程序。
 
 04 使用 Arm GCC 13.2.1 和 objcopy 2.42，[编译说明](04-Bus-Display/README.md#修改编译及验收)给出了构建命令和产物位置。
 

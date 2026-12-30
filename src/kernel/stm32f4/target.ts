@@ -1,3 +1,4 @@
+import { stm32Firmware } from '../stm32-image.ts';
 import { stm32Parts } from '../stm32.ts';
 import type { Target, Definition } from '../sdk.ts';
 
@@ -42,9 +43,8 @@ export const target: Target = {
 		[r, (r.charCodeAt(1) - 65) * 16 + Number(r.slice(2))])),
 	power: pins(/^(VDD[0-9]*|VBAT|NRST|VDDA|VREFP|PDR_ON)$/),
 	ground: pins(/^(VSS[0-9]*|VSSA|GND|BOOT0|BYPASS_REG)$/),
-	extensions: ['.bin'],
-	imageLabel: '导入主 Flash .bin',
-	hint: 'STM32F429IG · 0x08000000 主 Flash BIN ≤ 1 MiB · 整数指令教学子集 · HSE 25 MHz。请自行核对编译目标',
+	...stm32Firmware(),
+	hint: 'STM32F429IG · 0x08000000 主 Flash ≤ 1 MiB · 整数指令子集 · HSE 25 MHz。请自行核对编译目标',
 	limit: part.flashKiB * 1024, sramBytes: part.ramKiB * 1024,
 	supplyHint: '教学接线要求 VDD、VBAT、NRST、VDDA、VREF+、PDR_ON 直连 3V3，VSS、VSSA、BOOT0、BYPASS_REG 接地',
 	inspect(bytes) {

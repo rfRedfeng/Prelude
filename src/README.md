@@ -19,7 +19,7 @@ npm --prefix src/extension run typecheck
 
 ## 固件与模型
 
-安装扩展即可体验四个示例。开发者改动应用时可按[固件开发指南](../docs/固件开发指南.md)重新编译。F103 的命令行按键灯还需按[主控说明](kernel/README.md)和 [HAL 构建](kernel/stm32f1/hal/README.md)准备开发资源，详见[命令行与 MCP](../docs/manual/headless.md)。内部 `bash tools/marketplace.sh compat` 另外需要[调试固件](tools/debug/README.md)中的 `f103cb`、`f411ce`、`classic`、`c6`、`soc-f407`、`cube-led` 和 `p4rev3` 七个 BIN。正式包的 99 项资源不含这些测试固件。可选 C3 NVS 持久化测试在缺少 `src/lab/esp-flash-core/c3-nvs.bin` 时跳过。
+安装扩展即可体验四个示例。开发者改动应用时可按[固件开发指南](../docs/固件开发指南.md)重新编译。F103 的命令行按键灯还需按[主控说明](kernel/README.md)和 [HAL 构建](kernel/stm32f1/hal/README.md)准备开发资源，详见[命令行与 MCP](../docs/manual/headless.md)。内部 `bash tools/marketplace.sh compat` 另外需要[调试固件](tools/debug/README.md)中的 `f103cb`、`f411ce`、`classic`、`c6`、`soc-f407`、`cube-led` 和 `p4rev3` 七个 BIN。正式包有 94 项固定输入和 86 项运行资源，不含这些测试固件及四份旧 F429 课程固件。可选 C3 NVS 持久化测试在缺少 `src/lab/esp-flash-core/c3-nvs.bin` 时跳过。
 
 ## 从同版安装包恢复固定输入
 
@@ -33,7 +33,7 @@ python3 src/tools/prelude/prepare.py --verify-eext out/marketplace/Prelude-v1.0.
 cmp ../Prelude-v1.0.0.eext out/marketplace/Prelude-v1.0.0.eext
 ```
 
-`--verify-eext` 只检查 99 项固定输入是否在包中，`cmp` 才比较整个包。已有同名文件但内容不符时，恢复程序会停止。保留旧工作目录，换用同版干净检出。旧的集成测试包缺新输入，不能用它复原独立版。
+`--verify-eext` 只检查 94 项固定输入是否在包中，`cmp` 才比较整个包。已有同名文件但内容不符时，恢复程序会停止。保留旧工作目录，换用同版干净检出。旧的集成测试包缺新输入，不能用它复原独立版。
 
 ## 从上游源码和公开对象重建
 

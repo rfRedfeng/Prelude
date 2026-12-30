@@ -3,7 +3,7 @@ import test from 'node:test';
 import { device, target } from '../../../kernel/stm32f4/target.ts';
 import { bindingModels } from '../../src/bindings.ts';
 import { convert } from '../../src/board.ts';
-import { exampleImage, exampleOptions, isExampleAction, mqttExample } from '../../src/firmware-examples.ts';
+import { bundledActions, exampleImage, isBundledExample, isExampleAction, mqttExample } from '../../src/firmware-examples.ts';
 import { FirmwareLog } from '../../src/firmware-log.ts';
 import { targets } from '../../src/firmware.ts';
 import { defaultMqttConfig, MqttBridge, validateMqttConfig } from '../../src/mqtt/index.ts';
@@ -14,20 +14,20 @@ import { sensorWiring } from '../../src/signals/wiring.ts';
 import { fixture, symbols } from './fixture.mjs';
 import { OfflineBroker } from './mqtt-broker.mjs';
 
-test('主控模型与接线映射不预选实验，只有插件示例目录声明实验资源和端口', () => {
+test('主控模型与接线映射不预选实验，固件目录按目标选择兼容镜像', () => {
 	for (const model of bindingModels().filter(m => m.category === 'mcu')) {
 		assert.equal('example' in model, false);
 		assert.equal('thermal' in targets.get(model.id), false);
 	}
-	assert.deepEqual(exampleOptions('esp32c3', true).thermalPins, [5, 6, 7]);
-	assert.deepEqual(exampleOptions('esp32s3', true).thermalPins, [8, 9, 38]);
-	const first = exampleOptions('stm32f103c8', true);
-	first.thermalPins.length = 0;
-	assert.deepEqual(exampleOptions('stm32f103c8', true).thermalPins, [23, 22, 5]);
-	assert.equal(exampleImage('thermalDemo', 'stm32f103c8', true).asset, 'thermal-stm32f103.bin');
-	assert.equal(exampleOptions('esp32c3', false).thermalPins, undefined);
-	assert.equal(exampleOptions('esp32c3', false).serialHint, undefined);
-	assert.equal(exampleOptions(target.id, true).thermalDemo, false);
+	for (const [chip, file] of [
+		['esp32c3', 'thermal.bin'],
+		['esp32s3', 'thermal-s3.bin'],
+		['stm32f103c8', 'thermal-stm32f103.bin'],
+	]) {
+		const image = exampleImage(bundledActions.thermal, chip, true);
+		assert.equal(image.asset, file);
+		assert.equal(image.example, 'thermal');
+	}
 	assert.throws(() => exampleImage('thermalDemo', target.id, true), /主控/);
 	assert.throws(() => exampleImage('mappingDemo', 'esp32c3', false), /逐位/);
 	assert.throws(() => exampleImage('textDemo', 'esp32s3', true), /ESP32-C3/);
@@ -91,6 +91,10 @@ test('导出按主控实例取程序和时间基准，非 ESP 原始输出不冒
 	const esp = exportLog(run, capture(sim), false, 'txt');
 	assert.match(esp.name, /^esp-log-/);
 	assert.match(esp.content, /ESP_LOG 1 lines/);
+	primary.append('printf only\r\n');
+	assert.doesNotMatch(exportLog(run, capture(sim), false, 'txt').content, /printf only/);
+	assert.ok(exportLog(run, capture(sim), false, 'txt', true).content.endsWith(primary.raw));
+	assert.equal(exportLog(run, capture(sim), false, 'jsonl', true).content, exportLog(run, capture(sim), false, 'jsonl').content);
 	assert.throws(() => capture(sim, 'absent'), /主控实例/);
 });
 
@@ -126,28 +130,22 @@ test('MQTT 不继承课堂主题，AT 能留空，透传和映射须明确选择
 	assert.throws(() => serialCommand(custom, 'T=26.5'), /不匹配/);
 });
 
-test('三份工程使用相同的示例名称、接线提示和固件目标约束', () => {
-	const expected = [
-		['thermalDemo', 'thermal', '温控灯', 'thermal.bin', 'IO5'],
-		['pwmDemo', 'pwm', 'PWM 与仪器', 'pwm-layout-c3.bin', 'IO6'],
-		['displaysDemo', 'displays', 'LCD 与 OLED', 'cat-typing-c3.bin', '0x3C'],
-	];
-	for (const [action, id, title, file, hint] of expected) {
+test('四份工程按 MCP 标识绑定正式固件，拒绝不兼容的目标与无效标识', () => {
+	for (const [id, chip, title, file] of [
+		['thermal', 'esp32c3', '温控灯示例', 'thermal.bin'],
+		['pwm', 'esp32c3', 'PWM 与仪器', 'pwm-layout-c3.bin'],
+		['displays', 'esp32c3', 'LCD 与 OLED', 'cat-typing-c3.bin'],
+		['buses', 'stm32f429ig', '三总线与 OLED', 'f429-bus-display.bin'],
+	]) {
+		const action = bundledActions[id];
+		assert.equal(isBundledExample(id), true);
 		assert.equal(isExampleAction(action), true);
-		const menu = exampleOptions('esp32c3', true, {}, id);
-		const button = menu.examples.find(item => item.action === action);
-		assert.equal(button.title, title);
-		assert.equal(button.hint, menu.activeExampleHint);
-		assert.ok(button.hint.includes(hint));
-		const { asset, example } = exampleImage(action, 'esp32c3', true);
-		assert.equal(asset, file);
-		assert.equal(example, id);
-		assert.throws(() => exampleImage(action, 'esp32c3', false), /逐位/);
-		if (id !== 'thermal') {
-			assert.throws(() => exampleImage(action, 'esp32s3', true), /ESP32-C3/);
-			assert.equal(exampleOptions('esp32s3', true, {}, id).activeExampleHint, undefined);
-		}
+		assert.deepEqual(exampleImage(action, chip, true), { title, asset: file, example: id });
+		assert.throws(() => exampleImage(action, chip, false));
+		assert.throws(() => exampleImage(action, chip === 'esp32c3' ? 'stm32f429ig' : 'esp32c3', true));
 	}
+	for (const invalid of ['toString', 'constructor', '../app.bin', 'normal'])
+		assert.equal(isBundledExample(invalid), false);
 });
 
 test('切换到同 UID 的新工程后，旧工程迟到的 Flash 失败不能污染当前绑定', async () => {

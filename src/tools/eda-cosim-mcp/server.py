@@ -36,12 +36,14 @@ CODE = """return await new Promise(resolve=>{
 
 def image(filename):
     path = Path(filename)
-    require(path.suffix.lower() == ".bin" and not filename.replace("\\", "/").startswith("//"),
-            "请指定本机 .bin 文件")
+    require(path.suffix.lower() in (".bin", ".hex") and not filename.replace("\\", "/").startswith("//"),
+            "请指定本机 .bin 或 .hex 文件")
     require(1 <= len(path.stem) <= 220 and not any(ord(c) < 32 or c in "\\:" for c in path.name),
             "固件名称含不支持的字符或过长")
     try:
-        require(not path.is_symlink() and path.is_file(), "仅支持本机普通 .bin 文件")
+        require(not path.is_symlink() and path.is_file(), "仅支持本机普通 .bin 或 .hex 文件")
+        # The extension parses Intel HEX for the selected controller. Offsets
+        # and size always refer to the original file bytes, including CRLF.
         with path.open("rb") as stream:
             info = os.fstat(stream.fileno())
             require(stat.S_ISREG(info.st_mode) and 0 < info.st_size <= MAX_IMAGE, "固件须为 1 字节至 4 MiB")
@@ -49,7 +51,7 @@ def image(filename):
             require(len(data) == info.st_size, "固件在读取期间发生变化")
             return path.name, data
     except (OSError, ValueError):
-        raise ToolError("本地 .bin 读取失败") from None
+        raise ToolError("本地 .bin 或 .hex 文件读取失败") from None
 
 
 class Client:
