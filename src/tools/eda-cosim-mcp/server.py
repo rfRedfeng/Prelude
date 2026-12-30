@@ -15,7 +15,7 @@ from contracts import (
 
 EXTENSION = "da6f02cde1cd4384abe56140588973b1"
 PROTOCOL = "2025-06-18"
-VERSION = "0.0.1"
+VERSION = "1.0.0"
 INFO = {"name": "eda-cosim", "version": VERSION}
 CHUNK = 128 * 1024
 MAX_IMAGE = 4 * 1024 * 1024

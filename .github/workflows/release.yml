@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Check plugin and MCP versions
+      - name: Check plugin, CLI and MCP versions
         run: test "$GITHUB_REF_NAME" = "$(python3 src/tools/version.py)"
       - name: Create draft for the verified tag
         env:

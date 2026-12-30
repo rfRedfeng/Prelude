@@ -10,7 +10,6 @@ export COSIM_PAGE="$PWD/examples/baseline/plugin/lamps.json"
 export COSIM_THERMAL_PAGE="$PWD/examples/baseline/plugin/thermal.json"
 version=$(python3 tools/version.py)
 dist="$PWD/extension/build/dist"
-if [[ "${COSIM_DEBUG:-0}" == 1 ]]; then dist="$dist/debug"; fi
 export COSIM_EEXT="$dist/local-simulide-cosim_$version.eext"
 (cd extension && npm run typecheck && npm run build)
 node --test --test-isolation=none tests/lceda/package.test.mjs tests/f429/plugin.mjs

@@ -34,13 +34,12 @@ async function main() {
 		throw new Error('构建类型改变，请先重新编译');
 	if (fs.existsSync(path.join(rootDir, 'dist/stm32f429.wasm')) !== (process.env.COSIM_F429 === '1'))
 		throw new Error('F429 构建选项改变，请先重新编译');
-	const debugging = process.env.COSIM_DEBUG === '1';
 	if (fork) {
 		const wasm = fs.readFileSync(path.join(rootDir, 'dist/c3.wasm'));
 		const hasDebug = WebAssembly.Module.exports(new WebAssembly.Module(Uint8Array.from(wasm))).some(e => e.name === 'debug_reg');
-		if (hasDebug !== debugging) throw new Error('调试构建选项改变，请先重新编译');
+		if (!hasDebug) throw new Error('调试构建选项改变，请先重新编译');
 	}
-	const outputPath = path.join(__dirname, 'dist', debugging ? 'debug' : '', `${fork ? 'local-simulide-cosim' : extensionName}_v${extensionVersion}.eext`);
+	const outputPath = path.join(__dirname, 'dist', `${fork ? 'local-simulide-cosim' : extensionName}_v${extensionVersion}.eext`);
 	fs.ensureDirSync(path.dirname(outputPath));
 
 	const kernel = fs.existsSync(path.join(rootDir, 'dist/sim.wasm'));
@@ -83,7 +82,7 @@ async function main() {
 		Object.assign(extensionConfig, {
 			uuid: installed.uuid,
 			name: installed.name,
-			displayName: `Prelude ${extensionVersion}${debugging ? ' · 调试开发版' : ''}`,
+			displayName: `Prelude ${extensionVersion}`,
 			description: '嘉立创 EDA 嵌入式软硬件协同仿真插件 · 基于 SimulIDE 1.10.1 修改的非官方版本。顶部按钮统一控制电气求解与固件。',
 			activationEvents: { onStartupFinished: true },
 			license: 'AGPL-3.0-or-later',

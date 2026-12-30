@@ -9,4 +9,4 @@
 | 选择模型 | [功能清单](功能支持清单.md) · [STM32 封装](manual/stm32.md) · [传感器总线](manual/sensor-buses.md) · [信号发生器](manual/generator.md) |
 | 批量验收 | [入门](manual/headless.md) · [CLI](reference/cli/README.md) · [MCP](reference/mcp/README.md) · [报告](reference/verification/README.md) |
 | 开发与维护 | [架构与替换点](architecture.md) · [构建](../src/README.md) · [器件开发](manual/developer.md) · [文档站](manual/publishing.md) |
-| 发布 | [贡献流程](../CONTRIBUTING.md) · [版本与发布](releases.md) · [许可](../licenses/README.md) · [历史候选验证](验证状态.md) |
+| 发布 | [贡献流程](../CONTRIBUTING.md) · [版本与发布](releases.md) · [许可](../licenses/README.md) · [验证状态](验证状态.md) |

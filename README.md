@@ -6,7 +6,7 @@
   <a href="LICENSE"><img alt="自有源码 Apache-2.0" src="https://img.shields.io/badge/source-Apache--2.0-136e82"></a>
   <a href="src/README.md"><img alt="Node 24" src="https://img.shields.io/badge/Node.js-24.x-397646"></a>
   <a href=".github/workflows/ci.yml"><img alt="持续集成" src="https://img.shields.io/badge/CI-GitHub_Actions-225db4"></a>
-  <a href="docs/releases.md"><img alt="插件版本管理" src="https://img.shields.io/badge/EEXT-Releases-5842a1"></a>
+  <a href="docs/releases.md"><img alt="Prelude V1.0.0" src="https://img.shields.io/badge/EEXT-v1.0.0-5842a1"></a>
   <p><a href="docs/安装指南.md">安装</a> · <a href="examples/README.md">示例工程</a> · <a href="docs/manual/index.md">使用手册</a> · <a href="docs/architecture.md">架构</a> · <a href="CONTRIBUTING.md">参与开发</a></p>
 </div>
 
@@ -21,15 +21,15 @@
 | ![示波器和逻辑分析仪采样](docs/assets/instruments.gif) | ![固件逐字写入 LCD，并在 OLED 显示图案](docs/assets/displays.gif) |
 | 拨动开关，测量 PWM 周期，查看 I²C 应答。 | 在同一条总线上查看两个地址对应的画面。 |
 
-动图取自早期集成版实录。当前开发版按主控实例加载固件。仿真结论限于已建模的器件、固件和观测窗口，板级时序与实物可靠性仍需另验。
+动图取自早期版本实录。V1.0.0按主控实例加载固件。仿真结论限于已建模的器件、固件和观测窗口，板级时序与实物可靠性仍需另验。
 
 ## 选择使用方式
 
-- **已有插件**　备份原插件和工程，按[安装指南](docs/安装指南.md)导入 EEXT。打开 [01 温控灯](examples/01-Temperature-LED/README.md)，[编译固件](docs/固件开发指南.md)，双击主控绑定镜像，开始仿真。集成包沿用 SimulIDE 身份，可能替换现有安装。
+- **已有插件**　备份原插件和工程，按[安装指南](docs/安装指南.md)导入 EEXT。打开 [01 温控灯](examples/01-Temperature-LED/README.md)，[编译固件](docs/固件开发指南.md)，双击主控绑定镜像，开始仿真。插件沿用 SimulIDE 身份，可能替换现有安装。
 - **使用自己的原理图**　[确认器件与引脚](docs/manual/conversion.md) → [观察电压与协议](docs/manual/measure.md) → [核对支持范围](docs/功能支持清单.md)。
 - **命令行或 AI 复测**　[CLI](docs/reference/cli/README.md) 和 [MCP](docs/reference/mcp/README.md) 可以独立运行。按[按键灯教程](docs/manual/headless.md)对比正确接线和断线的首处偏差。
 
-插件安装包通过 [GitHub Releases](https://github.com/rfRedfeng/Prelude/releases) 单独交付。当前为本地开发版本，尚未发布。源码检出不含完整运行资源，见[构建说明](src/README.md)。
+V1.0.0 只需安装一个 `Prelude-v1.0.0.eext`，包含仿真、测量和指令级调试。安装包与 SHA256SUMS 通过 [GitHub Releases](https://github.com/rfRedfeng/Prelude/releases) 管理。可用范围见[验证状态](docs/验证状态.md)。源码检出不含完整运行资源，见[构建说明](src/README.md)。
 
 ## 开始开发
 

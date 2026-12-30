@@ -7,6 +7,7 @@
 ## 从源码验证
 
 ```bash
+node cli/cosim.mjs --version
 node cli/cosim.mjs capabilities
 node --test --test-isolation=none tests/registry/*.test.mjs tests/circuit/*.test.mjs
 npm --prefix extension ci --ignore-scripts
@@ -27,7 +28,7 @@ python3 tools/version.py
 bash tools/prelude/build.sh
 ```
 
-产物在 `extension/build/dist/`。单独设置 `COSIM_DEBUG=1` 运行同一脚本可生成调试开发版，输出在 `dist/debug/`，需另备 `lab/debug-engines/` 和 [调试资源](kernel/debug-assets.json)。[资源装配](extension/config/runtime.ts)负责校验。两种集成包共享扩展身份，使用独立测试环境。
+产物在 `extension/build/dist/`。[资源装配](extension/config/runtime.ts)同时校验基础引擎和 [调试资源](kernel/debug-assets.json)。在仓库根目录运行 `python3 tools/release.py` 生成 `out/releases/v1.0.0/Prelude-v1.0.0.eext` 和 `SHA256SUMS`。
 
 若已安装 Arm GNU 工具链，可对刚构建的包复验 STM32 封装、镜像和引脚。
 
@@ -35,4 +36,4 @@ bash tools/prelude/build.sh
 COSIM_EEXT="$PWD/extension/build/dist/local-simulide-cosim_$(python3 tools/version.py).eext" bash tests/stm32/variants.sh
 ```
 
-历史参赛快照的摘要只适用于对应提交，当前开发构建见[发布流程](../docs/releases.md)。
+标签与 Release 草稿见[发布流程](../docs/releases.md)。

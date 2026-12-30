@@ -10,7 +10,6 @@ import { fixture, pin, snapshot, symbols } from './fixture.mjs';
 import { OfflineBroker } from './mqtt-broker.mjs';
 import { dividerPage, powerOnlyPage, sharedOutputPage } from './standalone-pages.mjs';
 
-const debugBuild = process.env.COSIM_DEBUG === '1';
 const config = JSON.parse(readFileSync('extension.json'));
 const fork = !!process.env.COSIM_TEST_INTEGRATED;
 async function bindImage(h, action = 'local') {
@@ -46,7 +45,7 @@ async function pickMeter(h, id) {
 }
 const f429 = process.env.COSIM_F429 === '1';
 const courseImages = ['corrupt', 'normal', 'one-output', 'sensor'];
-const zip = await JSZip.loadAsync(readFileSync(`build/dist/${process.env.COSIM_DEBUG === '1' ? 'debug/' : ''}${fork ? 'local-simulide-cosim' : config.name}_v${config.version}.eext`), { checkCRC32: true });
+const zip = await JSZip.loadAsync(readFileSync(`build/dist/${fork ? 'local-simulide-cosim' : config.name}_v${config.version}.eext`), { checkCRC32: true });
 const bundle = await zip.file('dist/index.js').async('string');
 const demo = await zip.file('dist/leds.bin').async('uint8array');
 const wrap = fields => Object.fromEntries(Object.entries(fields).map(([k, v]) => [`getState_${k}`, () => v]));
@@ -55,7 +54,7 @@ test('普通包和集成包都沿用项目版本号', async () => {
 	const manifest = JSON.parse(await zip.file('extension.json').async('string'));
 	assert.equal(manifest.version, config.version);
 	if (fork)
-		assert.equal(manifest.displayName, `Prelude ${config.version}${debugBuild ? ' · 调试开发版' : ''}`);
+		assert.equal(manifest.displayName, `Prelude ${config.version}`);
 });
 
 function host(page) {
@@ -219,9 +218,9 @@ test('包内全部菜单具备入口、许可完整、无工程快照或额外�
 			'dist/stm32f103.wasm', 'dist/stm32f1-density.wasm', 'dist/thermal-s3.bin', 'dist/thermal-stm32f103.bin', 'dist/thermal.bin');
 	if (fork && f429)
 		allowed.push('dist/stm32f429.wasm', 'dist/stm32f4-density.wasm', ...courseImages.map(name => `dist/f429-${name}.bin`));
-	assert.equal(bundle.includes('f411ce'), debugBuild);
-	assert.equal(bundle.includes('esp32s31'), debugBuild);
-	if (debugBuild) {
+	assert.equal(bundle.includes('f411ce'), fork);
+	assert.equal(bundle.includes('esp32s31'), fork);
+	if (fork) {
 		const pins = { ...JSON.parse(readFileSync('../kernel/families/assets.json')), ...JSON.parse(readFileSync('../kernel/machine/assets.json')) };
 		for (const [name, digest] of Object.entries(pins)) {
 			const file = 'dist/' + name;
@@ -2561,12 +2560,12 @@ if (fork) {
 		await h.api().stop();
 	});
 
-	if (debugBuild) for (const [key, chip, pc] of [
+	for (const [key, chip, pc] of [
 		['f103cb', 'stm32f103cb', 0x0800000a], ['f411ce', 'stm32f411ce', 0x0800000a],
 		['classic', 'esp32', 0x4000fda0], ['c6', 'esp32c6', 0x40001680],
 		['soc-f407', 'stm32f407.soc', 0x0800000a], ['cube-led', 'stm32f103c8.soc', 0x08000284],
 		['p4rev3', 'esp32p4rev3', 0x4fc00b10],
-	]) test('调试开发版 · ' + chip + ' 转接、绑定本地固件、图页单步', async () => {
+	]) test('调试 · ' + chip + ' 转接、绑定本地固件、图页单步', async () => {
 		const { h, sdk, board } = await paired(thermalPage());
 		h.doc = { documentType: 9, tabId: 'sim@project' };
 		const request = rpcFor(h, sdk);
@@ -2594,7 +2593,7 @@ if (fork) {
 		await h.api().stop();
 	});
 
-	if (debugBuild) test('调试开发版 · C3 面板、图页 MCP 与顶部运行互斥，停机后回到复位', async () => {
+	test('调试 · C3 面板、图页 MCP 与顶部运行互斥，停机后回到复位', async () => {
 		const { h, sdk, board, writes } = await paired(thermalPage());
 		h.doc = { documentType: 9, tabId: 'sim@project' };
 		const request = rpcFor(h, sdk);
@@ -2660,8 +2659,8 @@ if (fork) {
 		assert.equal(h.readings.terminalNames[23], 'PB7');
 		assert.equal(h.readings.terminalNames[22], 'PB6');
 		assert.equal(h.readings.terminalNames[5], 'PA5');
-		assert.equal(!!h.readings.debugEnabled, debugBuild);
-		if (debugBuild) {
+		assert.ok(h.readings.debugEnabled);
+		{
 			await request('start');
 			const inspect = await request('page_debug', { uid, op: 'inspect', address: 0x20000000 });
 			assert.equal(inspect.debug.memory.bytes.length, 16);
@@ -2731,7 +2730,7 @@ if (fork) {
 		assert.equal(h.readings.substitute, true);
 		assert.deepEqual(h.readings.thermalPins, [8, 9, 38]);
 		assert.match(h.readings.firmwareHint, /ESP32-S3/);
-		if (debugBuild) {
+		{
 			assert.ok(h.readings.debugEnabled);
 			await request('start');
 			const inspect = await request('page_debug', { uid, core: 1, op: 'inspect' });

@@ -1,6 +1,6 @@
 # V01 信号发生器
 
-含 V01 的集成开发包在 Prelude 仿真器件库的「仪器仪表」中提供信号发生器。它与独立求解中的 `prelude.signal-generator.v1` 使用同一个组件模型。
+插件在 Prelude 仿真器件库的「仪器仪表」中提供信号发生器。它与独立求解中的 `prelude.signal-generator.v1` 使用同一个组件模型。
 
 ## 在插件里接线
 

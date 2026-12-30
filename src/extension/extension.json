@@ -3,7 +3,7 @@
 	"uuid": "889827918f67494fa4564ff756e49388",
 	"displayName": "Prelude",
 	"description": "在嘉立创 EDA 原理图上运行 ESP32 与 STM32 固件，观察引脚、总线、仪器和屏幕",
-	"version": "0.0.1",
+	"version": "1.0.0",
 	"publisher": "Prelude",
 	"engines": {
 		"eda": "^4.1.0"

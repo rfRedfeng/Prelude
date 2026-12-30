@@ -20,7 +20,7 @@ import { mqttSource } from './mqtt-fixture.mjs';
 if (process.env.COSIM_TEST_INTEGRATED && process.env.COSIM_TEST_PTY === '1') {
 	test('系统 PTY · 包内 C3 → UART1 → COM 面板 → 本机桥 → 独立串口程序双向控灯', { timeout: 15000 }, async (t) => {
 		const { version } = JSON.parse(readFileSync('extension.json'));
-		const zip = await JSZip.loadAsync(readFileSync(`build/dist/${process.env.COSIM_DEBUG === '1' ? 'debug/' : ''}local-simulide-cosim_v${version}.eext`), { checkCRC32: true });
+		const zip = await JSZip.loadAsync(readFileSync(`build/dist/local-simulide-cosim_v${version}.eext`), { checkCRC32: true });
 		const asset = name => zip.file(`dist/${name}`).async('uint8array');
 		const board = compileBindings(mqttSource(), { MQ1: { profile: comProfile, pins: { 1: '1', 2: '2', 3: '3', 4: '4' } } });
 		board.pinSimulation = true;

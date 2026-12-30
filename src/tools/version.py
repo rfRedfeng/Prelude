@@ -15,7 +15,8 @@ def main():
     parser.add_argument("action", nargs="?", default="show", choices=("show", *LEVELS, "tag"))
     action = parser.parse_args().action
     manifest = ROOT / "extension/extension.json"
-    bridges = {
+    clients = {
+        ROOT / "cli/version.mjs": rb"^export const version = '([^']+)';\r?$",
         ROOT / "tools/eda-cosim-mcp/server.py": rb'^VERSION = "([^"]+)"\r?$',
         ROOT / "tools/cosim-mcp/server.mjs": rb"^const VERSION = '([^']+)';\r?$",
     }
@@ -25,11 +26,11 @@ def main():
         parser.error("extension.json 需要三段数字版本号")
     originals = {manifest: original}
     spans = {}
-    for path, pattern in bridges.items():
+    for path, pattern in clients.items():
         originals[path] = path.read_bytes()
         matches = list(re.finditer(pattern, originals[path], re.M))
         if len(matches) != 1 or matches[0][1] != current.encode():
-            parser.error(f"MCP 与插件版本不一致，请检查 {path.name} 的 VERSION")
+            parser.error(f"CLI 或 MCP 与插件版本不一致，请检查 {path.name} 的 VERSION")
         spans[path] = matches[0].span(1)
     if action == "show":
         print(f"v{current}")

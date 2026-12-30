@@ -40,7 +40,7 @@ const esp = JSON.parse(readFileSync(new URL('kernel/families/esp.json', root)));
 const keys = Object.keys(table);
 const size = family => keys.filter(key => key.startsWith(family)).length;
 const doc = [
-  '# Prelude 调试开发版 · 型号清单', '',
+  '# Prelude 调试 · 型号清单', '',
   '[返回教程](README.md) · 在终端运行 `node tools/debug/demo.mjs f411ce`，把最后一项换成下表的参数。', '',
   '## 目标与验证范围', '',
   '每行对应一个调试配置。STM32 以型号前缀区分 Flash、主 SRAM 和一套选定封装。' +

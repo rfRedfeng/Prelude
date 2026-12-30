@@ -1,6 +1,6 @@
-# Prelude 0.0.1 · 整机仿真与调试开发版
+# Prelude · 整机仿真与指令调试
 
-解压 `Prelude-Engines.zip` 后，进入 `Prelude-Engines` 目录。想在嘉立创 EDA 里搭建温控灯，请先看[安装与操作](#在嘉立创-eda-里操作)。想验证自己的固件，先用下列示例核对模型、接线与计时。独立 MCP 和插件共用调试接口，无需在固件内加入调试代码。**开发版和参赛包共用扩展 ID**，试用独立 MCP 时无需安装插件。
+想在嘉立创 EDA 里搭建温控灯，请先看[安装与操作](#在嘉立创-eda-里操作)。想验证自己的固件，先用下列示例核对模型、接线与计时。独立 MCP 和插件共用调试接口，无需在固件内加入调试代码。试用独立 MCP 时无需安装插件。
 
 [上游整机与 CubeMX、ESP-IDF 示例](上游整机.md)　·　[常规调试型号](型号清单.md)　·　[接入 MCP](#给-ai-客户端接入独立-mcp)
 
@@ -15,7 +15,7 @@
 
 ## 第一次试用建议从 S3 开始
 
-解压开发包，在含有本说明、`tools` 和 `lab` 的目录打开终端。使用 Node.js 24，已测 24.14.0。下列演示只访问包内数据，自动启动和关闭一个本地 MCP 进程，无需 EDA、npm 安装、账号或开发服务器。
+按下文[重建](#重建)准备好示例资源，在 `src/` 打开终端。使用 Node.js 24，已测 24.14.0。下列演示只访问本地数据，自动启动和关闭一个本地 MCP 进程，无需 EDA、npm 安装、账号或开发服务器。
 
 ```sh
 node tools/debug/demo.mjs s3
@@ -93,8 +93,8 @@ node tools/debug/demo.mjs s31
 
 ### 安装与回退
 
-1. 使用独立 Windows 用户配置，保存工程副本并备好原安装包。参考环境为嘉立创 EDA 专业版 4.1.128，扩展清单声明 `^4.1.0`。本地集成版共用扩展 ID `da6f02cde1cd4384abe56140588973b1`，导入会替换同 ID 扩展。
-2. 打开「高级 → 扩展管理器 → 导入」，选择 `plugin/Prelude-Engines.eext`，核对「Prelude 0.0.1 · 调试开发版」，启用并重启客户端。打开 SimulIDE 仿真页，从「高级 → 嵌入式仿真」进入。在扩展管理器的「配置」中勾选「显示在顶部菜单」后，可从顶部直接进入。本包的电路 JSON 供独立 MCP 读取，不能作为 EDA 工程导入。
+1. 使用独立 Windows 用户配置，保存工程副本并备好原安装包。参考环境为嘉立创 EDA 专业版 4.1.128，扩展清单声明 `^4.1.0`。插件共用扩展 ID `da6f02cde1cd4384abe56140588973b1`，导入会替换同 ID 扩展。
+2. 打开「高级 → 扩展管理器 → 导入」，选择 `Prelude-v1.0.0.eext`，核对「Prelude 1.0.0」，启用并重启客户端。打开 SimulIDE 仿真页，从「高级 → 嵌入式仿真」进入。在扩展管理器的「配置」中勾选「显示在顶部菜单」后，可从顶部直接进入。本包的电路 JSON 供独立 MCP 读取，不能作为 EDA 工程导入。
 3. 要回退时停止仿真、结束调试，重新导入原安装包并重启。保留工程副本和固件源文件，避免依赖当前机器上的缓存。
 
 ### 从空白页搭建温控灯
@@ -147,7 +147,7 @@ node tools/debug/demo.mjs s31
 ```toml
 [mcp_servers.prelude_debug]
 command = "node"
-args = ["D:/Prelude-Engines/tools/cosim-mcp/server.mjs", "--resources", "D:/Prelude-Engines/lab/debug-engines"]
+args = ["D:/Prelude/src/tools/cosim-mcp/server.mjs", "--resources", "D:/Prelude/src/lab/debug-engines"]
 ```
 
 进入同一 MCP 连接后，读取 `lab/debug-engines/s3.json` 和 `s3.assets.json`，把解析出的两个对象分别作为 `circuit` 和 `assets` 传入 `cosim_debug_start`。资源目录由启动者指定，工具参数只接受资源标识和摘要。返回 `sessionId` 和 `controllers`，从中取实际 UID、核数、PC 对齐要求、RAM 区间及能力。调试接口接受十进制整数地址。可以参考 `tools/debug/demo.mjs` 的完整调用。
@@ -166,7 +166,7 @@ args = ["D:/Prelude-Engines/tools/cosim-mcp/server.mjs", "--resources", "D:/Prel
 
 ## 从 MCP 操作当前 EDA 图页
 
-Python 3.10 以上使用 `python tools/eda-cosim-mcp/server.py --stdio`。客户端可执行文件不在默认目录时设置 `LCEDA_PRO_EXE`。可先用 `python tools/eda-cosim-mcp/server.py --list` 在离线状态核对工具。图页调试依赖装有对应开发包的专业版和官方桥接能力。
+Python 3.10 以上使用 `python tools/eda-cosim-mcp/server.py --stdio`。客户端可执行文件不在默认目录时设置 `LCEDA_PRO_EXE`。可先用 `python tools/eda-cosim-mcp/server.py --list` 在离线状态核对工具。图页调试依赖装有对应插件的专业版和官方桥接能力。
 
 1. 依次用 `cosim_sessions`、`cosim_status` 查出 session、frame、主控 uid，确认 `capabilities.pageDebug` 和该主控的 `debug`。核对图页和固件后用 `cosim_start` 启动独立会话。先停止顶部运行和手动调试。
 2. 发送 `cosim_page_debug`，参数为 `{"session":"S","frame":"F","uid":"U","op":"inspect","core":0}`。将标识换成实际值。可传 `address` 读取 16 字节。将 op 换成 `step` 单步，或用 `runToPC` 和整数地址在 1000 步内查找停点。
@@ -180,35 +180,23 @@ Python 3.10 以上使用 `python tools/eda-cosim-mcp/server.py --stdio`。客户
 
 ## 重建
 
-在开发包根目录使用 Bash、Python 3.12、Node.js 24 和 npm。先运行 `(cd extension && npm ci --ignore-scripts --no-audit --no-fund)`，再运行 `COSIM_DEBUG=1 bash tools/prelude/build.sh`。调试扩展单独输出到 `extension/build/dist/debug/`，使用包内核对过摘要的 Wasm。标准构建仍用原内核。
-
-需要重编固件或引擎时，建议在解压副本中操作。开发包保留运行所需的引擎、ROM 和固件，上游源码归档、开发工具链和离线编译缓存需另备。
+在仓库的 `src/` 下按[构建说明](../../README.md)准备编译环境和经授权的引擎、ROM、固件与归档。调试能力默认随插件一起构建。
 
 - **重编示例固件**。CubeMX 工程见 `tests/upstream/cube/README.md`，ESP-IDF 项目见 `tests/upstream/esp/README.md`。两份说明分别列出所用 SDK、编译步骤及回归命令。
 - **重编常规引擎**。在完整开发环境执行 `bash tools/debug/build.sh`，重建 C3、S3、F103 及常规调试引擎、242 份 STM32 GPIO 程序和 ESP 启动示例。准备 Rust 1.101.0、wasm32-unknown-unknown 目标、GNU Arm Embedded 工具链、esp-rom-elfs 20260528 目录（可设 `ESP_ROM_DIR`）、`lab/c3-core/core.tar.gz` 和 `lab/stm32-f1/hal/core.tgz`。P4 rev3 启动示例可复用随包文件，或执行 `bash tests/upstream/esp/build.sh p4rev3-hello` 生成。F429 专用模型复用课堂内核。
 - **重编 STM32 上游整机**。按 `tests/upstream/alternate/README.md` 准备固定归档 `lab/upstream/alternate/stm32.tgz`，备好 Rust 的离线依赖、wasm32-unknown-unknown 目标与 wasm-bindgen 0.2.126（可设 `WASM_BINDGEN` 指定可执行文件）。在已安装扩展构建依赖的环境运行 `python3 kernel/machine/build.py`。若还需刷新演示清单，先按 ESP-IDF 说明生成八项本地测试数据，再执行 `node tools/debug/machines.mjs`。该命令会更新 `lab/debug-engines/` 中的示例。
 
-独立 MCP 测试使用真实 stdio 进程。离线界面与模拟宿主测试不能替代 Windows 原生客户端验收。本指南的命令行结果不涵盖原生客户端或实物板卡，客户端实测范围以对应版本的验收记录为准。第三方材料与外发限制见 `licenses/README.md`。本开发包仅供本地验证，请勿公开上传。
+独立 MCP 测试使用真实 stdio 进程。离线界面与模拟宿主测试不能替代 Windows 原生客户端验收。本指南的命令行结果不涵盖原生客户端或实物板卡，客户端实测范围以对应版本的验收记录为准。第三方材料与外发限制见[许可说明](../../../licenses/README.md)。
 
-## 从包内源码复验
+## 从源码复验
 
-使用 Node.js 24、npm、Python 3、Bash，解压后在包根目录执行。首次安装依赖需要可用的 npm 源或完整的本机缓存。此步骤仅用于重建插件，安装现成的 EEXT 无需这些工具。
-
-```bash
-sha256sum -c --quiet checksums.sha256
-(cd extension && npm ci --ignore-scripts --no-audit --no-fund)
-COSIM_DEBUG=1 bash tools/prelude/build.sh
-cmp plugin/Prelude-Engines.eext extension/build/dist/debug/*.eext
-node tools/debug/demo.mjs cube-thermal
-```
-
-模拟宿主测试需要指定图纸和构建类型。在同一个终端里继续执行。
+完成构建后，在 `src/` 下运行模拟宿主测试。
 
 ```bash
-export COSIM_DEBUG=1 COSIM_TEST_INTEGRATED=1 COSIM_F429=1
+export COSIM_TEST_INTEGRATED=1 COSIM_F429=1
 export COSIM_SIMULIDE_DIR="$PWD/lab/sheet" COSIM_F429_DIR="$PWD/lab/stm32-f4"
 export COSIM_PAGE="$PWD/examples/baseline/plugin/lamps.json"
 export COSIM_THERMAL_PAGE="$PWD/examples/baseline/plugin/thermal.json"
-export COSIM_EEXT="$PWD/plugin/Prelude-Engines.eext"
-(cd extension && node --test --test-isolation=none build/tests/*.test.mjs)
+export COSIM_EEXT="$PWD/extension/build/dist/local-simulide-cosim_$(python3 tools/version.py).eext"
+(cd extension && node --test --test-isolation=none build/tests/package.test.mjs)
 ```

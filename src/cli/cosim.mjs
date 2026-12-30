@@ -3,9 +3,13 @@ import { capabilities, diagnostic, execute, load, validate } from './index.mjs';
 import { fail } from './input.mjs';
 
 export async function main([command, ...args]) {
+  if (command === '--version' && !args.length) {
+    const { version } = await import('./version.mjs');
+    return { version };
+  }
   if (command === 'capabilities' && !args.length) return capabilities();
   if (!['validate', 'run', 'verify'].includes(command))
-    fail('argument', 'command', '用法 cosim capabilities | validate | run | verify');
+    fail('argument', 'command', '用法 cosim --version | capabilities | validate | run | verify');
   const allowed = ['--circuit', '--assets', '--resources'];
   if (command !== 'validate') allowed.push('--case');
   if (command === 'verify') allowed.push('--out');

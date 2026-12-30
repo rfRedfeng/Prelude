@@ -3,7 +3,7 @@ import { createReadStream, createWriteStream } from 'node:fs';
 import { createTools, catalog } from './tools.mjs';
 
 // Synchronized by tools/version.py without loading the editor manifest.
-const VERSION = '0.0.1';
+const VERSION = '1.0.0';
 const versions = ['2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25'];
 const maxLine = 1024 * 1024;
 const error = (id, code, message) => ({ jsonrpc: '2.0', id, error: { code, message } });

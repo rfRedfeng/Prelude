@@ -48,7 +48,7 @@ test('会话设置按器件保存，改身份不复用旧凭据，外联需逐�
 
 if (process.env.COSIM_TEST_INTEGRATED) {
 	const { version } = JSON.parse(readFileSync('extension.json'));
-	const zip = await JSZip.loadAsync(readFileSync(`build/dist/${process.env.COSIM_DEBUG === '1' ? 'debug/' : ''}local-simulide-cosim_v${version}.eext`), { checkCRC32: true });
+	const zip = await JSZip.loadAsync(readFileSync(`build/dist/local-simulide-cosim_v${version}.eext`), { checkCRC32: true });
 	const asset = name => zip.file(`dist/${name}`).async('uint8array');
 	const script = (await zip.file('iframe/analyzer.html').async('string')).split('<script id="decoders">')[1].split('</script>')[0];
 	const decode = compileFunction(`${script}\nreturn decode;`)();
