@@ -1,0 +1,8 @@
+{
+  "circuit": "circuit.json",
+  "case": "check.case.json",
+  "assets": "generator-exti.assets.json",
+  "disconnect": [
+    { "uid": "FG1", "pin": "OUT", "expect": { "timeUs": 200, "kind": "interrupts", "uid": "U1", "irq": 8, "actual": 0 } }
+  ]
+}

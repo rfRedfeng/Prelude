@@ -7,10 +7,11 @@ lab = here.parents[2] / 'lab'
 out = lab / 'stm32-f1' / 'hal'
 parser = argparse.ArgumentParser()
 parser.add_argument('--debug-dir', type=Path)
+parser.add_argument('--output-dir', type=Path)
 parser.add_argument('--variants', action='store_true')
 args = parser.parse_args()
 debug = args.debug_dir
-dest = debug.resolve() if debug else out
+dest = (debug or args.output_dir or out).resolve()
 stage = dest / ('build-f103' if debug else 'build')
 (stage / 'cpu').mkdir(parents=True, exist_ok=True)
 archive = out / 'core.tgz'

@@ -1,0 +1,12 @@
+{
+  "circuit": "circuit.json",
+  "case": "check.case.json",
+  "assets": "sensor-buses.assets.json",
+  "disconnect": [
+    { "uid": "LX1", "pin": "SDA", "expect": { "timeUs": 90000, "kind": "memory", "uid": "U1", "address": 536871008, "actual": 4294967295 } },
+    { "uid": "BP1", "pin": "SDA", "expect": { "timeUs": 10000, "kind": "memory", "uid": "U1", "address": 536870920, "actual": 4294967295 } },
+    { "uid": "TH1", "pin": "DATA", "expect": { "timeUs": 1450000, "kind": "reads", "uid": "TH1", "actual": 0 } },
+    { "uid": "GY1", "pin": "CS", "expect": { "timeUs": 90000, "kind": "memory", "uid": "U1", "address": 536870936, "actual": 0 } },
+    { "uid": "FL1", "pin": "CS", "expect": { "timeUs": 90000, "kind": "memory", "uid": "U1", "address": 536870952, "actual": 0 } }
+  ]
+}

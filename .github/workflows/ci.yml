@@ -26,3 +26,29 @@ jobs:
       - run: node src/tools/prelude/stm32.mjs && git diff --exit-code -- docs/manual/stm32.md
       - run: npm --prefix src/extension ci --ignore-scripts
       - run: npm --prefix src/extension run typecheck
+  acceptance:
+    name: Firmware and sensors
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Prepare Arm GCC and WebAssembly target
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi binutils-arm-none-eabi
+          rustup target add wasm32-unknown-unknown
+      - name: Rebuild engines and firmware and check fault controls
+        run: bash tools/accept.sh
+      - name: Save verification summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: prelude-acceptance
+          path: out/acceptance/report.json
+          if-no-files-found: warn
+          retention-days: 7

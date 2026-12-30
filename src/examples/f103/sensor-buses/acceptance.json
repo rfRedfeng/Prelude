@@ -1,0 +1,8 @@
+{
+  "circuit": "circuit.json",
+  "case": "check.case.json",
+  "assets": "f103-sensor-buses.assets.json",
+  "disconnect": [
+    { "uid": "LX1", "pin": "SDA", "expect": { "timeUs": 250000, "kind": "current", "uid": "D1", "actual": 0 } }
+  ]
+}
