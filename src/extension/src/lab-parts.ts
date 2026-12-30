@@ -11,7 +11,8 @@ import { oled, lcd } from '../../core/devices/displays.ts';
 import sensor from '../../sensor-sdk/examples/sht31.binding.json' with { type: 'json' };
 import { compactDisplaySize, displayGeometry, glassY, legacyDisplaySize, pinLength, pinPitch } from './display-layout.ts';
 import { body, comProfile, definition, mqttProfile, registry } from './registry.ts';
-import { c3Module, pinEngines } from './signals/esp-profiles.ts';
+import { c3Module, pinEngines, s3Adapter } from './signals/esp-profiles.ts';
+import { targets } from './firmware.ts';
 
 // The system monitor lets the editor export the component and run ERC.
 // All pins, including the monitor pin, belong to the same electrical board.
@@ -58,6 +59,7 @@ interface SymbolSpec {
 	height: number;
 	left: number[];
 	right: number[];
+	pitch?: number;
 	compact?: boolean;
 	glass?: { width: number; height: number; color: string };
 }
@@ -98,7 +100,7 @@ function nativeSymbol(spec: SymbolSpec, def: Definition) {
 		const i = (right ? spec.right : spec.left).indexOf(+number);
 		const sign = right ? 1 : -1;
 		const x = sign * (w + pinLength);
-		const y = spec.glass ? glassY + (0.5 - i) * pinPitch : h - 30 - 20 * i;
+		const y = spec.glass ? glassY + (0.5 - i) * pinPitch : h - 30 - (spec.pitch ?? 20) * i;
 		if (i === -1 || y <= -h)
 			throw new Error(`${spec.name} 缺少端子 ${label}`);
 		const n = 10 + Number(number) * 4;
@@ -119,9 +121,14 @@ function nativeSymbol(spec: SymbolSpec, def: Definition) {
 
 function part(spec: SymbolSpec) {
 	const def = definition(spec.model);
+	// The debug catalogue can contain hundreds of virtual profiles. Only
+	// materialise the symbol when the SDK requests a preview or a placement.
+	let symbol: ReturnType<typeof nativeSymbol> | undefined;
+	const render = () => symbol ??= nativeSymbol(spec, def);
 	return {
 		...spec,
-		...nativeSymbol(spec, def),
+		get pins() { return render().pins; },
+		get source() { return render().source; },
 		attributes: (system?: string): Record<string, string> => ({
 			...(system ? monitorProperties(system) : {}),
 			'Value': spec.name,
@@ -134,8 +141,8 @@ function part(spec: SymbolSpec) {
 
 export const labC3 = part({
 	name: 'ESP32-C3',
-	title: 'ESP32-C3 · 固件主控',
-	category: '主控',
+	title: `${c3Module.match.mpn} · 19 针完整模组 · GPIO / I²C / UART · ${c3Module.match.lcsc}`,
+	category: '主控 · 完整封装',
 	prefix: 'U',
 	model: c3Module.id,
 	width: 55,
@@ -147,7 +154,7 @@ export const labC3 = part({
 });
 export const labSht = part({
 	name: 'SHT31',
-	title: 'SHT31 · 温湿度传感器',
+	title: `${sensor.match.mpn} · I²C 温湿度 · DFN-8 含 EP · ${sensor.match.lcsc}`,
 	category: '传感器',
 	prefix: 'TH',
 	model: sensor.id,
@@ -160,27 +167,27 @@ export const labSht = part({
 });
 const sensorParts = pinEngines ? [
 	part({
-		name: 'BH1750', title: 'BH1750 · 光照传感器', prefix: 'LX', category: '传感器',
+		name: 'BH1750', title: 'BH1750 · I²C 光照传感器 · 示例模块', prefix: 'LX', category: '传感器',
 		model: bh1750.definition.id, width: 45, height: 48, left: [3, 4, 5], right: [1, 2],
 		deviceId: '2e832e81e2a74c988b201236006204d2', symbolId: '276e1ee1f3ab43ffb7b8af0aa41cbcda',
 	}),
 	part({
-		name: 'BMP280', title: 'BMP280 · 气压与温度传感器', prefix: 'BP', category: '传感器',
+		name: 'BMP280', title: 'BMP280 · I²C 气压与温度传感器 · 示例模块', prefix: 'BP', category: '传感器',
 		model: bmp280.definition.id, width: 45, height: 48, left: [3, 4, 5], right: [1, 2, 6],
 		deviceId: 'ba4d3d3cc54a4a3b9de2468357065e3b', symbolId: '7cc069f9878048e5b5b8b3d49cfcdc15',
 	}),
 	part({
-		name: 'DHT11', title: 'DHT11 · 单线温湿度传感器', prefix: 'TH', category: '传感器',
+		name: 'DHT11', title: 'DHT11 · 单线温湿度传感器 · 示例模块', prefix: 'TH', category: '传感器',
 		model: dht11.definition.id, width: 45, height: 34, left: [2], right: [1, 3],
 		deviceId: 'acad370716df4ea281d3cac01823132d', symbolId: '3a8cebc10fe34003874283b819bc7223',
 	}),
 	part({
-		name: 'L3GD20', title: 'L3GD20 · SPI 三轴陀螺仪', prefix: 'GY', category: '传感器',
+		name: 'L3GD20', title: 'L3GD20 · SPI 三轴陀螺仪 · 示例模块', prefix: 'GY', category: '传感器',
 		model: l3gd20.definition.id, width: 45, height: 50, left: [3, 4, 5], right: [1, 2, 6],
 		deviceId: 'b36e9c64eb904c94800ed173d0afba60', symbolId: '01b8c623f9af4b4ea41bfd83d36e4d53',
 	}),
 	part({
-		name: 'W25Q32JV', title: 'W25Q32JV · SPI Flash 4 MiB', prefix: 'FL', category: '存储器',
+		name: 'W25Q32JV', title: 'W25Q32JV · SPI Flash 4 MiB · 示例模块', prefix: 'FL', category: '存储器',
 		model: w25q32.definition.id, width: 45, height: 52, left: [3, 4, 5, 6], right: [1, 2, 7, 8],
 		deviceId: 'a95c87a8e88c4439ace1b220e72efdc6', symbolId: '1ab8f3e9164d4231975c9b95cfc913cb',
 	}),
@@ -248,12 +255,12 @@ export const labGenerator = pinEngines ? part({
 }) : undefined;
 const mcuModules = [
 	{
-		model: 'st.stm32f103c8.virtual.v1', name: 'STM32F103C8', title: 'STM32F103C8 · 课堂接线模块',
+		model: 'st.stm32f103c8.virtual.v1', name: 'STM32F103C8', title: 'STM32F103C8 · 示例模块 · GPIO 与三总线',
 		deviceId: '7ccb8036a1234819b026e5b3c8412702', symbolId: '3e9efe1778f94ecc9db07c0ca8a17978',
 		power: ['VDD', 'NRST', 'GND'], indicators: ['PA0', 'PA1', 'PA2', 'PA3'],
 	},
 	{
-		model: moduleId, name: 'STM32F429IG', title: 'STM32F429IG · 课堂接线模块',
+		model: moduleId, name: 'STM32F429IG', title: 'STM32F429IG · 示例模块 · 三总线与串口 TX',
 		deviceId: '12fbbab6baba456782ec0ef0c7125842', symbolId: 'cde7e2fc224449f299a90cd164461cdb',
 		power: ['VDD', 'NRST', 'GND', 'PA9'], indicators: [],
 	},
@@ -261,16 +268,60 @@ const mcuModules = [
 	const def = definition(spec.model);
 	const ports = (roles: string[]) => roles.map(role => Number(def.pins.find(pin => pin.role === role)!.number));
 	return part({
-		...spec, prefix: 'U', category: '主控', width: 52, height: 102, compact: true,
+		...spec, prefix: 'U', category: '主控 · 示例模块', width: 52, height: 102, compact: true,
 		left: ports([...power, ...indicators]),
 		right: ports(['PB6', 'PB7', 'PB8', 'PB9', 'PB12', 'PB13', 'PB14', 'PB15']),
 	});
 });
 
-export const labParts = [labC3, ...mcuModules, labSht, ...(labGenerator ? [labMqtt, labCom, labGenerator] : []), ...sensorParts, ...displayParts];
-export function hasLabController(items: ISCH_PrimitiveComponent[]) {
-	return items.some(p => {
-		const profile = p.getState_OtherProperty()?.[labKey];
-		return [labC3, ...mcuModules].some(part => part.model === profile);
+// Fixed namespaces separate physical packages, ESP adapters, STM32 GPIO
+// adapters and SVD-based machines. Encode the complete target key so IDs are
+// independent of catalogue order, locale, titles and installed peer models.
+function catalogueIds(group: '1' | '2' | '3' | '4', target: string) {
+	const key = target.replace(/^stm32/, '');
+	if (!/^[a-z0-9.]{1,12}$/.test(key))
+		throw new Error(`无法编码主控型号 ${target}`);
+	const suffix = Array.from(key, c => c.charCodeAt(0).toString(16)).join('').padEnd(24, '0');
+	return { deviceId: '70726cd' + group + suffix, symbolId: '70726c5' + group + suffix };
+}
+
+function controllerSymbol(def: Definition) {
+	const target = targets.get(def.id);
+	const { mpn, footprint, lcsc } = def.match;
+	const isPackage = footprint !== 'virtual';
+	const esp = target.id.startsWith('esp32');
+	const machine = target.id.endsWith('.soc');
+	const category = isPackage ? '主控 · 完整封装' : esp ? '主控 · ESP 虚拟转接'
+		: machine ? '主控 · STM32 整机调试' : '主控 · STM32 GPIO 调试';
+	const model = mpn.split(' · ')[0];
+	const name = isPackage ? mpn : esp ? model : model + (machine ? ' · 整机' : ' · GPIO');
+	const purpose = isPackage ? `${footprint} 完整封装 · ${lcsc}`
+		: esp ? (def.id === s3Adapter.id ? '虚拟转接 · GPIO / I²C / UART' : '虚拟转接 · IO2 / IO4 / IO5 调试')
+			: machine ? 'SVD 虚拟端口调试' : '虚拟转接 · A/B/C 端口调试';
+	// Package pin numbers follow the registered pinout, not GPIO offsets.
+	// Fill the right column from bottom to top on physical LQFP symbols.
+	const pins = def.pins.map(pin => Number(pin.number));
+	const half = Math.ceil(pins.length / 2);
+	const pitch = half > 20 ? 14 : 20;
+	const right = pins.slice(half);
+	return part({
+		...catalogueIds(isPackage ? '1' : esp ? '2' : machine ? '3' : '4', target.id),
+		name, title: `${name} · ${purpose}`, model: def.id, category, prefix: 'U',
+		width: Math.max(75, name.length * 4), height: Math.ceil((30 + pitch * half) / 10) * 5,
+		left: pins.slice(0, half), right: isPackage ? right.reverse() : right, pitch,
 	});
+}
+
+const controllers = registry.entries('device')
+	.filter(([id, def]) => def.category === 'mcu' && (id === s3Adapter.id
+		|| /^st\.stm32.*\.lqfp\d+\.v1$/.test(id) || id.endsWith('.debug.virtual.v1')))
+	.map(([, def]) => controllerSymbol(def));
+const controllerModels = new Set([labC3, ...mcuModules, ...controllers].map(s => s.model));
+
+export const labParts = [
+	labC3, ...mcuModules, labSht, ...(labGenerator ? [labMqtt, labCom, labGenerator] : []),
+	...sensorParts, ...displayParts, ...controllers,
+];
+export function hasLabController(items: ISCH_PrimitiveComponent[]) {
+	return items.some(p => controllerModels.has(String(p.getState_OtherProperty()?.[labKey] ?? '')));
 }

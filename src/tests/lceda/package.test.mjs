@@ -32,25 +32,26 @@ async function windowHtml(path) {
 	return html;
 }
 
-test('同一候选包使用集成扩展身份、菜单及启动入口', async (t) => {
+test('同一候选包使用独立扩展身份、菜单及启动入口', async (t) => {
 	t.diagnostic(`SHA-256 ${sha256(bytes)}`);
 	const manifest = JSON.parse(await resource('extension.json', 'string'));
 	const { version } = JSON.parse(await source('extension/extension.json'));
-	assert.equal(manifest.name, 'simulation-with-simulide');
-	assert.equal(manifest.uuid, 'da6f02cde1cd4384abe56140588973b1');
+	assert.equal(manifest.name, 'maplen-prelude');
+	assert.equal(manifest.uuid, '2e5226685b954c85b44a0765bcf6c44b');
 	assert.equal(manifest.version, version);
-	assert.equal(manifest.displayName, `Prelude ${version}`);
+	assert.equal(manifest.displayName, 'Prelude');
 	assert.equal(manifest.activationEvents.onStartupFinished, true);
 	assert.equal(manifest.entry, './dist/index');
 	await resource('dist/index.js');
 	const sim = manifest.headerMenus.simulationSchematicSimulIDE[0].menuItems;
-	assert.deepEqual(sim.map(item => item.title), ['示例', '仪器', '图页']);
-	assert.deepEqual(sim[0].menuItems.map(item => item.title), ['智能温控灯', 'MQTT 温控灯']);
-	assert.deepEqual(sim[1].menuItems.map(item => item.title), ['示波器', '逻辑分析仪', '电压电流表']);
+	assert.deepEqual(sim.map(item => item.title), ['运行', '示例', '仪器', '图页', '帮助']);
+	assert.deepEqual(sim[1].menuItems.map(item => item.title), ['智能温控灯', 'PWM 与虚拟仪器', 'LCD/OLED 双屏', '三总线与 OLED', 'MQTT 温控灯']);
+	assert.deepEqual(sim[2].menuItems.map(item => item.title), ['示波器', '逻辑分析仪', '电压电流表']);
 	const menu = Object.values(manifest.headerMenus).flat().flatMap(group => group.menuItems).flatMap(item => item.menuItems ?? item);
 	for (const id of ['convertSheet', 'placeTemperatureLab', 'placeMqttLab', 'placeScope', 'placeLogic', 'multimeter', 'mapDevices', 'stop'])
 		assert.ok(menu.some(item => item.registerFn === id), `缺少菜单 ${id}`);
-	for (const name of ['UPSTREAM-LICENSE', 'UPSTREAM-copyright.txt']) await resource(`dist/${name}`);
+	assert.equal(archive.file('dist/sim.wasm'), null);
+	for (const name of ['README.md', 'CHANGELOG.md', 'NOTICE', 'dist/resources.json']) await resource(name);
 });
 
 test('F103 引擎和温控镜像符合当前构建的固定摘要，随附许可', async () => {

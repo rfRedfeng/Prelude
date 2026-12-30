@@ -11,7 +11,7 @@
   "resources": [
     {
       "id": "temperature-led-s3.bin",
-      "sha256": "c5647373ca9de03b1f2b38400cbfbd5bea78d6ce36610f70267dd440cabd05e9"
+      "sha256": "9daa16ab5d61bfccc3f17c8fda1a7c497d0640a6b960703e57dae2b6a66d4db2"
     },
     {
       "id": "s3.wasm",

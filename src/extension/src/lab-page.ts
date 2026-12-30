@@ -29,10 +29,10 @@ export function assertLabItems(items: ISCH_PrimitiveComponent[]) {
 		const props = p.getState_OtherProperty();
 		return props?.CosimDraft || props?.CosimPageV2 || props?.CosimUID;
 	})) {
-		throw new Error('工程副本或草稿不能作为独立课堂图启动，请从原图核对绑定');
+		throw new Error('工程副本或草稿不能作为独立示例图启动，请从原图核对绑定');
 	}
 	if (!hasLabController(items))
-		throw new Error('请从 EDA-Cosim 器件库放置主控');
+		throw new Error('请从 Prelude 器件库放置主控');
 }
 
 export function labBindings(board: Board) {

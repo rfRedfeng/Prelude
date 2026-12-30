@@ -268,7 +268,7 @@ test('传感器端口按支路方向测量，高阻释放和悬空均不伪造�
 
 if (process.env.COSIM_TEST_INTEGRATED) {
 	const { version } = JSON.parse(readFileSync('extension.json'));
-	const zip = await JSZip.loadAsync(readFileSync(`build/dist/local-simulide-cosim_v${version}.eext`), { checkCRC32: true });
+	const zip = await JSZip.loadAsync(readFileSync(process.env.COSIM_EEXT ?? `build/dist/compat/Prelude-v${version}.eext`), { checkCRC32: true });
 	const asset = name => zip.file(`dist/${name}`).async('uint8array');
 	const bytes = await asset('sensor.bin');
 

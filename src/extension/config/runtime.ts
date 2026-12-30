@@ -1,20 +1,17 @@
 import type { Plugin } from 'esbuild';
+import { exampleLayouts } from './example-layouts.mjs';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
 const base = fileURLToPath(new URL('../../lab/spice-mcu/', import.meta.url));
 const parts = resolve(process.env.COSIM_PART_DIR || resolve(base, '../single-package-experiment/up'));
-const kernel = process.env.COSIM_SIMULIDE_DIR && resolve(process.env.COSIM_SIMULIDE_DIR);
-const original = process.env.COSIM_SIMULIDE_ENTRY;
 const diagnostics = resolve(base, '../debug-engines');
 const pins = JSON.parse(readFileSync(new URL('../../kernel/debug-assets.json', import.meta.url), 'utf8'));
-const f429 = process.env.COSIM_F429 === '1';
+const f429 = true;
 const emu = resolve(process.env.ESP_EMU_DIR || resolve(base, 'emu'));
-const demo = resolve(process.env.COSIM_DEMO_BIN || resolve(base, 'leds.bin'));
-
 function verified(path: string, hash: string) {
 	const bytes = readFileSync(path);
 	if (createHash('sha256').update(bytes).digest('hex') !== hash)
@@ -22,62 +19,13 @@ function verified(path: string, hash: string) {
 	return bytes;
 }
 
-// Local opt-in SimulIDE fork only. Keep the upstream ordinary-circuit
-// handlers, timers and update semantics. The host router owns registration
-// and both paths load the same verified engine asset from this package.
-function ordinaryEngine(source: string) {
-	const block = (from: string, until: string) => {
-		const i = source.indexOf(from);
-		const j = source.indexOf(until, i);
-		if (i < 0 || j <= i)
-			throw new Error('SimulIDE 入口结构不匹配');
-		return source.slice(i, j);
-	};
-	return [
-		'import factory from \'simulide-kernel\';',
-		block('const DEBUG', 'function resolveUrl'),
-		`async function ensureSimulideLoaded() {
-			if (cachedModule) return cachedModule;
-			const file = await eda.sys_FileSystem.getExtensionFile('dist/sim.wasm');
-			if (!file) throw new Error('SimulIDE Wasm 缺失');
-			cachedModule = await factory({ wasmBinary: new Uint8Array(await file.arrayBuffer()), locateFile: path => path });
-			return cachedModule;
-		}`,
-		block('function extractCircuitPayload', 'export function activate'),
-		'export default async function dispatch(eventType: SimEventType, props: any) {',
-		block('switch (eventType)', '});\n\t\t\tbreak;'),
-		'}',
-	].join('\n');
-}
-
 export const runtime: Plugin = {
 	name: 'embedded-esp',
 	setup(build) {
-		build.initialOptions.define = { ...build.initialOptions.define, COSIM_PIN_ENGINES: String(!!original), COSIM_F429: String(f429), COSIM_DEBUG: String(!!original) };
-		if (!original) {
-			build.onResolve({ filter: /\/kernel\/families\/index\.ts$/ }, () => ({ path: 'disabled', namespace: 'debug-families' }));
-			build.onLoad({ filter: /.*/, namespace: 'debug-families' }, () => ({ contents: 'export const installFamilies = undefined' }));
-		}
-		if (f429 && !original)
-			throw new Error('F429 联测需要本地集成入口');
-		// With the course package disabled, don't resolve its dependency graph
-		// or let top-level initializers leak into the original bundles.
-		if (!f429) {
-			build.onResolve({ filter: /\/stm32f4\/index\.ts$/ }, () => ({ path: 'disabled', namespace: 'f429' }));
-			build.onLoad({ filter: /.*/, namespace: 'f429' }, () => ({ contents: 'export const installF429 = undefined' }));
-		}
-		if (original && !kernel)
-			throw new Error('集成入口必须同时配置电气内核');
-		build.onResolve({ filter: /^simulide-original$/ }, () => ({ path: 'simulide-original', namespace: 'upstream' }));
-		build.onLoad({ filter: /.*/, namespace: 'upstream' }, () => ({
-			contents: original ? ordinaryEngine(verified(original, '92569a6a31eb41fc72ea563e1f7d208d001523f4de73fc54997790529c9f0a22').toString()) : 'export default undefined',
-			loader: 'ts',
-		}));
-		build.onResolve({ filter: /^simulide-kernel$/ }, () => ({ path: 'simulide-kernel', namespace: 'simulide' }));
-		build.onLoad({ filter: /.*/, namespace: 'simulide' }, () => ({
-			contents: kernel ? verified(resolve(kernel, 'sim.mjs'), 'd0f88b3441d8aafe8b0da5344f7a2a20e8c423ffdeee7b786ea2a4d98d6836f7') : 'export default undefined',
-			loader: 'js',
-		}));
+		build.initialOptions.define = { ...build.initialOptions.define, COSIM_PIN_ENGINES: 'true', COSIM_F429: String(f429),
+			COSIM_DEBUG: 'true', PRELUDE_COMPAT: String(process.env.PRELUDE_PROFILE === 'compat') };
+		if (process.env.COSIM_SIMULIDE_ENTRY || process.env.COSIM_SIMULIDE_ROLLBACK || process.env.COSIM_SIMULIDE_DIR)
+			throw new Error('独立构建不读取原扩展。请移除 COSIM_SIMULIDE_* 环境变量');
 		build.onResolve({ filter: /^esp-protocol$/ }, () => ({ path: resolve(parts, 'vendor/esp_cosim_pb.js') }));
 		build.onLoad({ filter: /esp_cosim_pb\.js$/ }, ({ path }) => ({
 			contents: verified(path, 'd9f682c98831989316d09790c242d7134b5f8f9a070d819acfc807a8f378a055'),
@@ -88,17 +36,15 @@ export const runtime: Plugin = {
 			contents: verified(path, '693a81d2bd32d68bef108ff2b5e833950abfc5da4cc9feefecb94ac69130506d'),
 			loader: 'js',
 		}));
-		build.onEnd((result) => {
+		build.onEnd(async (result) => {
 			if (result.errors.length)
 				return;
 			const wasm = verified(resolve(emu, 'esp_emu_bg.wasm'), 'aa821b374753aa967163956c3554309bb265621bc3eace8a94631058f7c67a94');
 			const license = verified(resolve(emu, 'LICENSE'), '2479c504896f5ab5ec061a0faf44ddb18411694ec69bb6294c01cc0d619db3ed');
-			const image = original
-				? verified(resolve(base, '../c3-core/lamps/leds.bin'), 'fad43fd7c070e5ce347748c798113fd931cc3944521c96cc9f84e0bbbbd0ef1c')
-				: verified(demo, '987fa6da30caee3c70b5b4b931c1698420fa242387860ccc73a4746a883e0e24');
+			const image = verified(resolve(base, '../c3-core/lamps/leds.bin'), 'fad43fd7c070e5ce347748c798113fd931cc3944521c96cc9f84e0bbbbd0ef1c');
 			const dir = build.initialOptions.outdir!;
 			mkdirSync(dir, { recursive: true });
-			if (original) {
+			{
 				const assets: Record<string, string> = JSON.parse(readFileSync(new URL('../../kernel/families/assets.json', import.meta.url), 'utf8'));
 				Object.assign(assets, JSON.parse(readFileSync(new URL('../../kernel/machine/assets.json', import.meta.url), 'utf8')));
 				for (const name of ['STM32-EMU-LICENSE.txt', 'PAKO-LICENSE.txt'])
@@ -108,10 +54,15 @@ export const runtime: Plugin = {
 				writeFileSync(resolve(dir, 'ST-PIN-LICENSE.txt'), readFileSync(new URL('../../kernel/families/ST-PIN-LICENSE.txt', import.meta.url)));
 				const c3 = resolve(base, '../c3-core');
 				const uart = resolve(process.env.COSIM_UART_DIR || resolve(base, '../mqtt-thermal'));
-				writeFileSync(resolve(dir, 'mqtt-at.bin'), verified(resolve(uart, 'at.bin'), '0648157f6208a8246842f3649cf6e1cf3d8aa86abbcf30b8343568156520bbd2'));
-				writeFileSync(resolve(dir, 'mqtt-map.bin'), verified(resolve(uart, 'map.bin'), 'de0edf8e3d3eaaffb20d1c48cc73a04112ccdd9d9f732be7f75599f211b016d2'));
-				writeFileSync(resolve(dir, 'mqtt-text.bin'), verified(resolve(uart, 'text.bin'), 'afd95e1e8596419f335f3c720da17d93dbe5e39b21d28b5c5ddb89dced1c540a'));
-				writeFileSync(resolve(dir, 'thermal.bin'), verified(resolve(base, '../thermal-led/temperature-led-c3.bin'), 'ddea1d6b7f900463cd5049976aaa96253bf3e5c2df3baf07dcbb092bd3f1575d'));
+				writeFileSync(resolve(dir, 'mqtt-at.bin'), verified(resolve(uart, 'at.bin'), '4e5966f5aa3e261700019311118632f45819529492cae32aff5609a026faf309'));
+				writeFileSync(resolve(dir, 'mqtt-map.bin'), verified(resolve(uart, 'map.bin'), '633feb065378c91a09e3956b6005331a6cd14a7325379ab7efa079f9a8a3d332'));
+				writeFileSync(resolve(dir, 'mqtt-text.bin'), verified(resolve(uart, 'text.bin'), '579d628a8a91bab376be177e0e3f9aa96f01f6c4d4a8db9ce74aa16caefe1273'));
+				const lock = readFileSync(new URL('../../REBUILD-INPUTS.sha256', import.meta.url), 'utf8').split('\n');
+				for (const file of ['thermal.bin', 'pwm-layout-c3.bin', 'cat-typing-c3.bin', 'f429-bus-display.bin']) {
+					const digest = lock.find(row => row.endsWith('  lab/prelude-examples/' + file))?.slice(0, 64);
+					if (!digest) throw Error('缺少示例摘要 ' + file);
+					writeFileSync(resolve(dir, file), verified(resolve(base, '../prelude-examples', file), digest));
+				}
 				writeFileSync(resolve(dir, 'c3.wasm'), verified(resolve(diagnostics, 'c3.wasm'), pins['c3.wasm']));
 				writeFileSync(resolve(dir, 'c3.rom'), verified(resolve(c3, 'c3.rom'), '19ac22e08707df926fb0cf4c54795d4067b983fae8635f396ded173a6d78fc3c'));
 				writeFileSync(resolve(dir, 's3.rom'), verified(resolve(base, '../c3-core/s3.rom'), 'c0ce0f338d1de1bdc6efbef1591779a2a42c1ab7d759d3c6ae8ae63a7dd34cfd'));
@@ -140,10 +91,10 @@ export const runtime: Plugin = {
 					};
 					for (const [id, hash] of Object.entries(demos)) {
 						writeFileSync(resolve(dir, 'f429-' + id + '.bin'), verified(resolve(course, id + '.bin'), hash));
-						if (id === 'sensor') continue;
+						if (id !== 'normal') continue;
 						// The three versions differ in behavior but preserve symbol layout.
 						const symbols = verified(resolve(course, id + '.nm'), '8b64048163cd4ddba512dcaf645b3d08f8118fa9649a615609495f4955099089');
-						if (id !== 'normal') continue;
+						writeFileSync(resolve(dir, 'f429-normal.nm'), symbols);
 						const table = new Map(symbols.toString().trim().split(/\r?\n/).map(line => {
 							const [pc, , name] = line.split(/\s+/);
 							return [name, Number.parseInt(pc, 16)] as const;
@@ -160,48 +111,48 @@ export const runtime: Plugin = {
 					writeFileSync(resolve(dir, 'STM32F429-LICENSE'), verified(resolve(course, 'STM32-LICENSE'), 'c8083e4da584b3b47dcccee6f07af76bdcac9b355cf356190abb7c9654519397'));
 					writeFileSync(resolve(dir, 'STM32F429-NOTICE.txt'), 'STM32F1-emulator 1ac029b74482a3dd74ccddd6b42fd2a18dc96741 (MIT). Modified integer Thumb interpreter for STM32F407 and STM32F429 teaching. MMIO, privilege and exception adaptations. No FPU or CCM.');
 				}
-				writeFileSync(resolve(dir, 'thermal-s3.bin'), verified(resolve(base, '../thermal-s3/temperature-led-s3.bin'), 'c5647373ca9de03b1f2b38400cbfbd5bea78d6ce36610f70267dd440cabd05e9'));
+				writeFileSync(resolve(dir, 'thermal-s3.bin'), verified(resolve(base, '../thermal-s3/temperature-led-s3.bin'), '9daa16ab5d61bfccc3f17c8fda1a7c497d0640a6b960703e57dae2b6a66d4db2'));
 				writeFileSync(resolve(dir, 'C3-LICENSE'), verified(resolve(c3, 'build/LICENSE'), '9de2fd8155bb09da4f50be6e5eb0688bfbcc4808e9a94f7713145a321d52a396'));
-				writeFileSync(resolve(dir, 'C3-NOTICE.txt'), 'Modified esp32sim https://github.com/mikroverk/esp32sim/tree/60e94fc398c7435fa393fff00d0f5fc1f31202f5 (MIT). C3 and S3 MMIO yielding, S3 dual-core scheduling, pin-level I2C0 and UART1 (8N1). ESP32-C3 rev3 and ESP32-S3 rev0 ROM ELFs from https://github.com/espressif/esp-rom-elfs (Espressif Systems, Apache 2.0, see ESP-EMU-LICENSE). Local testing only.');
-				writeFileSync(resolve(dir, 'SIM-UPSTREAM.ts'), readFileSync(original));
-				writeFileSync(resolve(dir, 'SIM-LOCAL.txt'), 'EDA-Cosim local integration. 2026-12-27. Modified startup, session routing and Wasm loading. Based on EasyEDA eext-simulation-with-simulide 21e770e7198a491dd9719a148c9c96e61ac1e776. For local testing only. Not an official distribution.');
-			}
-			if (kernel) {
-				writeFileSync(resolve(dir, 'sim.wasm'), verified(resolve(kernel, 'sim.wasm'), '34f4572a8ad303b7867baa4125493afca9b227cba6038d5993ce31dcb82401f2'));
-				writeFileSync(resolve(dir, 'SIM-LICENSE'), verified(resolve(kernel, 'SIM-LICENSE'), 'e9df4c4e4e64b8168a71c3c67668dcffabbe8fca11d4ac4a7d5482562cd1679c'));
-				writeFileSync(resolve(dir, 'SIM-NOTICE.txt'), 'Private lab build. Includes unmodified SimulIDE Wasm (AGPL-3.0), EasyEDA & JLC Technology Group. Source: https://github.com/easyeda/eext-simulation-with-simulide/tree/21e770e7198a491dd9719a148c9c96e61ac1e776/simulide_to_wasm\n');
+				writeFileSync(resolve(dir, 'C3-NOTICE.txt'), 'Modified esp32sim https://github.com/mikroverk/esp32sim/tree/60e94fc398c7435fa393fff00d0f5fc1f31202f5 (MIT). C3 and S3 MMIO yielding, S3 dual-core scheduling, pin-level I2C0 and UART1 (8N1). ESP32-C3 rev3 and ESP32-S3 rev0 ROM ELFs from https://github.com/espressif/esp-rom-elfs (Espressif Systems, Apache 2.0, see ESP-EMU-LICENSE).');
+				const inputs = resolve(dir, 'inputs');
+				mkdirSync(inputs, { recursive: true });
+				writeFileSync(resolve(inputs, 'esp_emu.js'), verified(resolve(emu, 'esp_emu.js'), '693a81d2bd32d68bef108ff2b5e833950abfc5da4cc9feefecb94ac69130506d'));
+				writeFileSync(resolve(inputs, 'esp_cosim_pb.js'), verified(resolve(parts, 'vendor/esp_cosim_pb.js'), 'd9f682c98831989316d09790c242d7134b5f8f9a070d819acfc807a8f378a055'));
 			}
 			// The desktop host loads isolated files, so encode each window's
 			// slot in its template just like the firmware inspector.
-			for (const [source, name] of [['firmware', 'panel'], ['displays', 'display']]) {
-				if (name === 'display' && !original) continue;
-				const template = readFileSync(new URL(`../iframe/${source}.html`, import.meta.url), 'utf8');
-				if (!template.includes('const slot=0;')) throw new Error(`缺少窗口编号模板 ${source}`);
-				if (name === 'panel') {
-					if (!template.includes('const logOnly=false;'))
-						throw new Error('缺少独立日志模板');
-					const log = template.replace('const logOnly=false;', 'const logOnly=true;');
-					for (let slot = 0; slot < 16; slot++)
-						writeFileSync(resolve(dir, `log-${slot}.html`), log.replace('const slot=0;', `const slot=${slot};`));
+			{
+				const template = readFileSync(new URL('../iframe/firmware.html', import.meta.url), 'utf8');
+				if (!template.includes('const slot=0;') || !template.includes('const logOnly=false;'))
+					throw new Error('缺少器件面板或独立日志模板');
+				const log = template.replace('const logOnly=false;', 'const logOnly=true;');
+				for (let slot = 0; slot < 16; slot++) {
+					const index = `const slot=${slot};`;
+					writeFileSync(resolve(dir, `log-${slot}.html`), log.replace('const slot=0;', index));
+					if (slot) writeFileSync(resolve(dir, `panel-${slot}.html`), template.replace('const slot=0;', index));
 				}
-				for (let slot = 1; slot < 16; slot++)
-					writeFileSync(resolve(dir, `${name}-${slot}.html`), template.replace('const slot=0;', `const slot=${slot};`));
 			}
-			if (original) {
+			{
 				for (const name of ['mqtt', 'com']) {
 					const template = readFileSync(new URL(`../iframe/${name}.html`, import.meta.url), 'utf8');
 					for (let slot = 0; slot < 16; slot++)
 						writeFileSync(resolve(dir, `${name}-${slot}.html`), template.replace('const slot=0;', `const slot=${slot};`));
 				}
 			}
+			writeFileSync(resolve(dir, 'example-layouts.json'), JSON.stringify(await exampleLayouts()));
 			writeFileSync(resolve(dir, 'cpu.wasm'), wasm);
 			writeFileSync(resolve(dir, 'sht31.wasm'), verified(resolve(parts, 'sht31.wasm'), 'b1f4a6ef721268c8d3de248ee7cf4546917f603d8620a58cc40c6325656a4552'));
-			writeFileSync(resolve(dir, 'sensor.bin'), original
-				? verified(resolve(base, '../c3-core/demo/environment.bin'), 'f7a12f8df162086fede3b3702e00f25f6cfd3bde8961ed51bbe471bf67681209')
-				: verified(resolve(parts, '_sensor_fw.bin'), '9a142df815c46926e6c3a5fbe09f053a5944d9f29e1c52829af83878b580887c'));
+			writeFileSync(resolve(dir, 'sensor.bin'), verified(resolve(base, '../c3-core/demo/environment.bin'), '6b45a33e137e6640a91c9242870fe3db4d26a2eb0d61ae4f53daac14c5564ec8'));
 			writeFileSync(resolve(dir, 'leds.bin'), image);
 			writeFileSync(resolve(dir, 'ESP-EMU-LICENSE'), license);
 			writeFileSync(resolve(dir, 'NOTICE.txt'), 'Includes esp-emulator CPU, SHT31, protocol bindings and sensor demo firmware v1.2.0 (https://github.com/espressif/esp-emulator), Apache-2.0, and a local teaching image.\n');
+			const assets = readdirSync(dir).filter(id => id === 'example-layouts.json' || /[.](bin|wasm|rom)$/.test(id)).sort().map(id => ({
+				id, sha256: createHash('sha256').update(readFileSync(resolve(dir, id))).digest('hex'),
+			}));
+			const manifest = JSON.parse(readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
+			writeFileSync(resolve(dir, 'resources.json'), JSON.stringify({
+				version: manifest.version, profile: process.env.PRELUDE_PROFILE ?? 'development', assets,
+			}));
 		});
 	},
 };

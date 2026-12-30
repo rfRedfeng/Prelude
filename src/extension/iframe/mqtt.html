@@ -235,7 +235,7 @@ footer small{flex:1}
 const slot=0;
 const $=id=>document.getElementById(id);
 const bus=eda.sys_MessageBus;
-const publish=message=>bus.publish('esp-cosim-control-v51',{...message,slot});
+const publish=message=>bus.publish('prelude-control-v1',{...message,slot});
 const command=(action,data={})=>publish({type:'mqtt',action,...data});
 installGrip((width,height)=>publish({type:'resize',width,height}),false);
 const loopback='ws://127.0.0.1:58083/mqtt';
@@ -531,7 +531,7 @@ function render(next){
  text('topicNote',c.mode==='at'?'AT 模式以主控固件的发布、订阅指令为准。':c.mode==='mapping'?'连接器自动订阅下行主题，控制值可填 1 或 0。':'透传模式下，下行文本会附加 CRLF 后发给主控。');
  controls();
 }
-const subscription=bus.subscribe('esp-cosim-telemetry-v51-mqtt-'+slot,render);
+const subscription=bus.subscribe('prelude-telemetry-v1-mqtt-'+slot,render);
 function poll(){
  if(document.hidden)return;
  controls();

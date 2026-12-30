@@ -1,19 +1,36 @@
 :root {
-  --vp-c-brand-1: #08695f;
-  --vp-c-brand-2: #087d70;
-  --vp-c-brand-3: #09665d;
-  --vp-c-brand-soft: #087d7018;
-  --vp-home-hero-name-color: var(--vp-c-brand-1);
+  --vp-c-brand-1: #0b6083;
+  --vp-c-brand-2: #0c7195;
+  --vp-c-brand-3: #104a76;
+  --vp-c-brand-soft: #117ea818;
+  --vp-home-hero-name-color: #102e52;
+  --vp-c-text-1: #102745;
 }
-
 .dark {
-  --vp-c-brand-1: #73d7c5;
-  --vp-c-brand-2: #50c3b0;
-  --vp-c-brand-3: #08796d;
-  --vp-c-brand-soft: #50c3b024;
+  --vp-c-brand-1: #8be7fa;
+  --vp-c-brand-2: #65d3f9;
+  --vp-c-brand-3: #0b6288;
+  --vp-c-brand-soft: #65d3f922;
+  --vp-home-hero-name-color: #caf6ff;
+  --vp-c-text-1: #ebf6ff;
 }
-
-.vp-doc img {
-  max-width: 100%;
+.vp-doc img { max-width: 100%; height: auto; border-radius: 10px; }
+.VPHome .VPHero .image { order: 2; }
+.VPHome .VPHero .image-container {
+  width: 100%;
   height: auto;
+  transform: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+}
+.VPHome .VPHero .tagline { line-height: 1.6; font-size: 19px; }
+.VPHome .VPHomeFeatures .title { color: var(--vp-c-brand-1); font-size: 18px; }
+@media (min-width: 960px) {
+  .VPHome .VPHero .image { margin: 0; align-self: center; }
+  .VPHome .VPHero .image-container { justify-content: flex-end; }
+}
+@media (max-width: 959px) {
+  .VPHome .VPHero .image { margin: 36px 0 0; }
 }

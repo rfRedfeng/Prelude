@@ -1,10 +1,26 @@
-# Prelude 嘉立创扩展
+# Prelude
 
-[安装](../../docs/安装指南.md) · [图页转换](../../docs/manual/conversion.md) · [测量](../../docs/manual/measure.md) · [构建](../README.md) · [组件开发](../../docs/manual/developer.md)
+在嘉立创 EDA 专业版的原理图上运行 ESP32、STM32 固件。接入虚拟传感器，观察串口、引脚、支路电流和 I²C 信号，用示波器与逻辑分析仪同步排查问题。
 
-- [入口和菜单](src/index.ts)接入专业版事件。[图页控制器](src/controller.ts)处理会话、固件与仪器。
-- [商城匹配](src/catalogue.ts)与[绑定校验](src/bindings.ts)决定原图实例如何接入模型。
-- [处理器装配](src/processor-packages.ts)和[器件适配](src/registry.ts)消费共享组件。窗口在 `iframe/`，不负责推进时钟。
-- [构建资源](config/runtime.ts)按摘要核对输入。[打包](build/packaged.ts)校验随附的引擎与许可。安装前备份同 ID 的原版。
+## 第一次运行
 
-本目录的 npm 包版本属于 SDK。Prelude 产品版本见 [extension.json](extension.json)，由[版本工具](../tools/version.py)同步 CLI 和Prelude MCP。
+1. 在专业版桌面端 4.1.x 的「高级 → 扩展管理器」导入并启用 Prelude。若出现替换其他扩展的提示，取消安装。无需另装 SimulIDE 引擎扩展。
+2. 下载[同版示例工程](https://github.com/rfRedfeng/Prelude/tree/main/examples)，导入 Prelude-01.epro2，先打开普通原理图并保留标签，切换到工程的 SimulIDE 类型仿真图页。用「Prelude → 帮助 → 环境自检」核对资源。
+3. 双击主控或选择「Prelude → 图页 → 主控与日志」，选择示例固件「温控灯」，再点主控面板的「开始」。双击 SHT31 将温度从 22.5 调到 30 再回到 28 °C，观察 THERMO 日志、IO7 和 LED 支路电流。
+4. 用同一方法打开 02、03 工程并选择 PWM 或双屏固件。也可打开 04 体验 F429、SPI Flash、DHT11、OLED 和 MQTT。四例均已内置固件，无需编译。停止后可更换固件、保存、重开并核对绑定。
+
+只需启动一次，固件、引脚电压、支路电流、传感器和仪器一起运行。未接线时双击器件可先看端子说明。主控的「ⓘ」可查引脚，「电压电流表」可选支路。
+
+EDA 顶部播放由客户端管理。客户端若要求安装其他引擎，关闭提示，在主控面板点「开始」即可。宿主已发送启动事件时，Prelude 在已识别的图页跟随顶部启停。顶部「Prelude → 运行」和主控共用时钟。主控暂停后，菜单提供继续、停止和单步。4.1.128 的原生引擎不会跟随面板启停。若由原生播放键启动，请从同一排按钮暂停或停止，确保两端一起动作。支持范围见[兼容性清单](https://github.com/rfRedfeng/Prelude/blob/main/docs/manual/compatibility.md)。仿真结果需要实物复核。
+
+## 在空白仿真页开始
+
+选择「Prelude → 示例」中的智能温控灯、PWM 与虚拟仪器、LCD/OLED 双屏、三总线与 OLED 或 MQTT 温控灯。扩展在空图页放置器件、布线并绑定对应固件。检查图纸后从「运行」开始。重复放置前请解除当前会话并另建空白页。F429 示例模块只引出实验所需的端子，完整封装请按具体型号选择。
+
+双击传感器可分别设置每次随机增减的幅度，查看 VDD 供电估算和信号脚电流。双击 OLED 或 LCD 查看实时画面。双击 W25Q32JV 打开「存储数据」，可按地址查看当前内容及最近编程快照。
+
+## 帮助与隐私
+
+[分步教程](https://rfredfeng.github.io/Prelude/) · [教程源码](https://github.com/rfRedfeng/Prelude/tree/main/docs/manual) · [报告问题](https://github.com/rfRedfeng/Prelude/issues)
+
+关闭「允许外部交互」时，内置示例在扩展配置中记录选择，重开时加载包内固件。自选 BIN 仅在授权且本机存储可用时跨会话保存。参阅[权限图解](https://rfredfeng.github.io/Prelude/external-interactions.html)。可选 MQTT 连接会向用户指定的服务传输消息。使用外部 AI 工具前请确认工程访问范围。诊断报告由用户手动导出，提交问题前请检查附带材料。项目代码采用 Apache-2.0，随附资源分别适用包内 NOTICE 和 licenses 所列条款。

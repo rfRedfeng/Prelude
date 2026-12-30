@@ -14,6 +14,8 @@ import { Acceptance } from './acceptance.ts';
 import { authorizedSource, status, Upload } from './automation.ts';
 import { Draft } from './draft.ts';
 import { completeImages, selectProcessor } from './firmware-bank.ts';
+import type { ExampleAction } from './firmware-examples.ts';
+import { bundledActions, isBundledExample } from './firmware-examples.ts';
 import { targets } from './firmware.ts';
 import { labBindings } from './lab-page.ts';
 import { observations, sramReading } from './readings.ts';
@@ -37,7 +39,7 @@ export interface Workspace {
 	configure: (view: Draft | NativePage) => BindingPanel;
 	convert: (manual: boolean) => Promise<void>;
 	open: (uid: string) => Promise<boolean | undefined>;
-	thermal: (part: Part) => Promise<Image | undefined>;
+	example: (action: ExampleAction, part: Part) => Promise<Image | undefined>;
 	asset: (name: string) => Promise<Uint8Array>;
 	bind: (part: Part, image?: Image) => void | Promise<void>;
 }
@@ -80,6 +82,7 @@ export class RemoteCoordinator {
 			hostActive: w.host,
 			hostClock: w.host && ready
 				? {
+						control: w.view && !(w.view instanceof Draft) && w.view.followHost ? 'eda' : 'prelude',
 						phase: !w.playback ? 'inactive' : w.paused ? 'paused' : w.stalled ? 'stalled' : w.playback.cpu.cycles() === 0 ? 'starting' : 'running',
 						us: w.playback ? w.playback.cpu.cycles() / w.playback.cpu.cycles_per_us() : 0,
 					}
@@ -110,9 +113,9 @@ export class RemoteCoordinator {
 				await w.bind(mcu, image);
 			return { frame: p.frame, ref: mcu.ref, uid: mcu.uid, next, name: p.name };
 		}
-		if (p.example !== 'thermal' || p.hex != null)
+		if (!isBundledExample(p.example) || p.hex != null)
 			throw new Error('不支持该示例');
-		const image = await w.thermal(mcu);
+		const image = await w.example(bundledActions[p.example], mcu);
 		if (!image || !await view.active())
 			throw new Error('无法加载示例或图页已切换');
 		this.upload.clear();
@@ -185,7 +188,7 @@ export class RemoteCoordinator {
 			return this.instrument(w, view, q);
 		if (w.host && (q.method === 'result' || q.method === 'input')) {
 			if (!w.playback || view instanceof Draft || !view.ownsOutput)
-				throw new Error('顶部会话已打开，固件还未运行');
+				throw new Error('Prelude 会话已打开，固件还未运行');
 			if (q.method === 'input') {
 				const part = w.playback.board.sensors.find(s => s.ref === p.ref);
 				if (!part || !p.name || !Number.isFinite(p.value))
@@ -195,6 +198,7 @@ export class RemoteCoordinator {
 			return {
 				mode: 'playback',
 				clock: 'native',
+				control: view.followHost ? 'eda' : 'prelude',
 				paused: w.paused,
 				startedAt: this.history.run?.startedAt,
 				...observations(w.playback),
@@ -205,7 +209,7 @@ export class RemoteCoordinator {
 			throw new Error('请先停止正在运行的仿真');
 		if (q.method === 'apply') {
 			if (!(view instanceof Draft) && view.map.direct)
-				throw new Error('课堂页使用库器件的实际引脚，请在图上更换器件或接线');
+				throw new Error('示例页使用库器件的实际引脚，请在图上更换器件或接线');
 			await w.configure(view).commit(p.bindings!, p.remember);
 			return this.state();
 		}

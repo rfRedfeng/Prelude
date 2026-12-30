@@ -14,32 +14,6 @@ export function multiLineStrToArray(str: string): Array<string> {
 }
 
 /**
- * 检查 UUID 是否合法
- */
-export function testUuid(uuid?: string): uuid is string {
-	const regExp = /^[a-z0-9]{32}$/;
-	if (uuid && uuid !== '00000000000000000000000000000000') {
-		return regExp.test(uuid.trim());
-	}
-	else {
-		return false;
-	}
-}
-
-/**
- * 获取正确的 UUID
- */
-export function fixUuid(uuid?: string): string {
-	uuid = uuid?.trim() || undefined;
-	if (testUuid(uuid)) {
-		return uuid.trim();
-	}
-	else {
-		return crypto.randomUUID().replaceAll('-', '');
-	}
-}
-
-/**
  * 获取要打包的文件列表
  */
 export function getPackageFileList(rootDir: string): Array<string> {
@@ -69,7 +43,7 @@ export function getPackageFileList(rootDir: string): Array<string> {
  * 打包扩展为 eext 文件
  */
 export async function packageExtension(rootDir: string, outputPath: string, manifest?: string): Promise<void> {
-	const fileList = getPackageFileList(rootDir);
+	const fileList = getPackageFileList(rootDir).sort();
 
 	const zip = new JSZip();
 	// Some desktop builds open extension iframes from an isolated URL.
@@ -108,8 +82,15 @@ export async function packageExtension(rootDir: string, outputPath: string, mani
 	}
 
 	// Identical release inputs must produce identical archives across rebuilds.
-	if (process.env.COSIM_F429 === '1')
-		zip.forEach((_, entry) => { entry.date = new Date(Date.UTC(2026, 11, 30)); });
+	const repo = path.resolve(rootDir, '../..');
+	zip.file('NOTICE', fs.readFileSync(path.join(repo, 'NOTICE')));
+	const licenses = path.join(repo, 'licenses');
+	for (const name of fs.readdirSync(licenses, { recursive: true, encoding: 'utf8' }).sort()) {
+		const file = path.join(licenses, name);
+		if (!fs.lstatSync(file).isFile() || /AGPL|SimulIDE|README[.]md/i.test(name)) continue;
+		zip.file('licenses/' + name.split(path.sep).join('/'), fs.readFileSync(file));
+	}
+	zip.forEach((_, entry) => { entry.date = new Date(Date.UTC(2026, 11, 30)); });
 	const nodeStream = zip.generateNodeStream({ type: 'nodebuffer', streamFiles: true, compression: 'DEFLATE', compressionOptions: { level: 9 } });
 	const writeStream = fs.createWriteStream(outputPath);
 

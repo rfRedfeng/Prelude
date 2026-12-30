@@ -1,55 +1,66 @@
 {
-	"name": "esp-cosim",
-	"uuid": "889827918f67494fa4564ff756e49388",
+	"name": "maplen-prelude",
+	"uuid": "2e5226685b954c85b44a0765bcf6c44b",
 	"displayName": "Prelude",
-	"description": "在嘉立创 EDA 原理图上运行 ESP32 与 STM32 固件，观察引脚、总线、仪器和屏幕",
+	"description": "在原理图上运行 ESP32 和 STM32 固件，调试传感器、波形与显示屏。内置温控灯、PWM、双屏和三总线 OLED 示例固件。",
 	"version": "1.0.0",
-	"publisher": "Prelude",
+	"publisher": "Maplen",
 	"engines": {
 		"eda": "^4.1.0"
 	},
 	"license": "Apache-2.0",
 	"repository": {
-		"type": "extension-store",
-		"url": ""
+		"type": "git",
+		"url": "https://github.com/rfRedfeng/Prelude"
 	},
-	"categories": "Schematic",
+	"categories": [
+		"Schematic"
+	],
 	"keywords": [
-		"Tool",
-		"Simulation"
+		"Simulation",
+		"ESP32",
+		"STM32",
+		"Firmware"
 	],
 	"images": {
 		"logo": "./images/logo.png"
 	},
-	"homepage": "",
-	"bugs": "",
-	"activationEvents": {},
+	"homepage": "https://github.com/rfRedfeng/Prelude/tree/main/docs/manual",
+	"bugs": "https://github.com/rfRedfeng/Prelude/issues",
+	"activationEvents": {
+		"onStartupFinished": true
+	},
 	"entry": "./dist/index",
 	"dependentExtensions": {},
 	"headerMenus": {
 		"sch": [
 			{
-				"id": "espCosimMenu",
-				"title": "嵌入式仿真",
+				"id": "preludeSource",
+				"title": "Prelude",
 				"menuItems": [
 					{
-						"id": "convertSheet",
+						"id": "prelude_convertSheetSource",
 						"title": "更新/转换到仿真",
 						"registerFn": "convertSheet"
 					},
 					{
-						"id": "stageSheet",
+						"id": "prelude_stageSheetSource",
 						"title": "转换并手动绑定器件",
 						"registerFn": "stageSheet"
 					},
 					{
-						"id": "openPanel",
-						"title": "原理图数据与导出",
-						"registerFn": "openPanel"
+						"id": "prelude_selfCheckSource",
+						"title": "环境自检",
+						"registerFn": "selfCheck"
 					},
 					{
-						"id": "about",
-						"title": "关于",
+						"id": "prelude_diagnoseSource",
+						"title": "导出诊断报告",
+						"registerFn": "diagnose"
+					},
+					{
+						"id": "prelude_aboutSource",
+						"title": "关于 Prelude",
 						"registerFn": "about"
 					}
 				]
@@ -57,38 +68,133 @@
 		],
 		"simulationSchematicSimulIDE": [
 			{
-				"id": "espSimPage",
-				"title": "嵌入式仿真",
+				"id": "preludeSimulation",
+				"title": "Prelude",
 				"menuItems": [
 					{
-						"id": "nativerunLocal",
-						"title": "绑定本地固件",
-						"registerFn": "runLocal"
+						"id": "preludeRun",
+						"title": "运行",
+						"menuItems": [
+							{
+								"id": "prelude_startPrelude",
+								"title": "开始",
+								"registerFn": "startPrelude"
+							},
+							{
+								"id": "prelude_pausePrelude",
+								"title": "暂停",
+								"registerFn": "pausePrelude"
+							},
+							{
+								"id": "prelude_resumePrelude",
+								"title": "继续",
+								"registerFn": "resumePrelude"
+							},
+							{
+								"id": "prelude_stopPrelude",
+								"title": "停止",
+								"registerFn": "stopPrelude"
+							},
+							{
+								"id": "prelude_step",
+								"title": "单步采样",
+								"registerFn": "step"
+							}
+						]
 					},
 					{
-						"id": "mapDevices",
-						"title": "器件与引脚映射",
-						"registerFn": "mapDevices"
+						"id": "preludeExamples",
+						"title": "示例",
+						"menuItems": [
+							{
+								"id": "prelude_placeTemperatureLab",
+								"title": "智能温控灯",
+								"registerFn": "placeTemperatureLab"
+							},
+							{
+								"id": "prelude_placePwmLab",
+								"title": "PWM 与虚拟仪器",
+								"registerFn": "placePwmLab"
+							},
+							{
+								"id": "prelude_placeDisplayLab",
+								"title": "LCD/OLED 双屏",
+								"registerFn": "placeDisplayLab"
+							},
+							{
+								"id": "prelude_placeBusLab",
+								"title": "三总线与 OLED",
+								"registerFn": "placeBusLab"
+							},
+							{
+								"id": "prelude_placeMqttLab",
+								"title": "MQTT 温控灯",
+								"registerFn": "placeMqttLab"
+							}
+						]
 					},
 					{
-						"id": "nativeAnalyzer",
-						"title": "逻辑分析仪",
-						"registerFn": "analyzer"
+						"id": "preludeMeters",
+						"title": "仪器",
+						"menuItems": [
+							{
+								"id": "prelude_placeScope",
+								"title": "示波器",
+								"registerFn": "placeScope"
+							},
+							{
+								"id": "prelude_placeLogic",
+								"title": "逻辑分析仪",
+								"registerFn": "placeLogic"
+							},
+							{
+								"id": "prelude_multimeter",
+								"title": "电压电流表",
+								"registerFn": "multimeter"
+							}
+						]
 					},
 					{
-						"id": "nativestep",
-						"title": "单步到下一次采样变化",
-						"registerFn": "step"
+						"id": "preludePage",
+						"title": "图页",
+						"menuItems": [
+							{
+								"id": "prelude_trace",
+								"title": "主控与日志",
+								"registerFn": "trace"
+							},
+							{
+								"id": "prelude_mapDevices",
+								"title": "器件与引脚映射",
+								"registerFn": "mapDevices"
+							},
+							{
+								"id": "prelude_stop",
+								"title": "解除图页绑定",
+								"registerFn": "stop"
+							}
+						]
 					},
 					{
-						"id": "nativetrace",
-						"title": "主控固件与日志",
-						"registerFn": "trace"
-					},
-					{
-						"id": "nativestop",
-						"title": "解除图页绑定",
-						"registerFn": "stop"
+						"id": "preludeHelp",
+						"title": "帮助",
+						"menuItems": [
+							{
+								"id": "prelude_selfCheck",
+								"title": "环境自检",
+								"registerFn": "selfCheck"
+							},
+							{
+								"id": "prelude_diagnose",
+								"title": "导出诊断报告",
+								"registerFn": "diagnose"
+							},
+							{
+								"id": "prelude_about",
+								"title": "关于 Prelude",
+								"registerFn": "about"
+							}
+						]
 					}
 				]
 			}

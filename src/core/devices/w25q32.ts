@@ -20,9 +20,16 @@ export const w25q32: PinModule = {
 		const sectors = new Map<number, Uint8Array>();
 		let command = -1, bytes = 0, address = 0, reads = 0, programs = 0, erases = 0;
 		let wel = false, blocked = false, due = Infinity, operation: (() => void) | undefined;
+		let lastProgramAddress: number | undefined, lastEraseAddress: number | undefined;
+		let erasedProgram: Uint8Array | undefined;
 		const page = new Map<number, number>();
 		const jedec = [0xef, 0x40, 0x16];
 		const readByte = (a: number) => sectors.get(a >> 12)?.[a & (sectorSize - 1)] ?? 255;
+
+		function currentPage(start: number) {
+			const offset = start & (sectorSize - 1);
+			return sectors.get(start >> 12)?.subarray(offset, offset + pageSize);
+		}
 
 		function complete(now: number) {
 			if (now < due) return;
@@ -78,12 +85,19 @@ export const w25q32: PinModule = {
 						let sector = sectors.get(block);
 						if (!sector) sectors.set(block, sector = new Uint8Array(sectorSize).fill(255));
 						for (const [index, byte] of data) sector[offset + index] &= byte;
+						lastProgramAddress = block * sectorSize + offset;
+						erasedProgram = undefined;
 						programs++;
 					});
 				}
 				if (command === 0x20 && bytes === 4) {
 					const block = address >> 12;
 					schedule(now, 45000, () => {
+						// The latest programmed page remains live until its sector
+						// is erased. Preserve only that page, once, before deleting it.
+						if (!erasedProgram && lastProgramAddress !== undefined && (lastProgramAddress >> 12) === block)
+							erasedProgram = currentPage(lastProgramAddress)?.slice();
+						lastEraseAddress = block * sectorSize;
 						sectors.delete(block);
 						erases++;
 					});
@@ -94,6 +108,19 @@ export const w25q32: PinModule = {
 			channel,
 			get reads() { return reads; },
 			get next() { return due; },
+			inspectPage(start, lastProgram = false) {
+				if (!Number.isSafeInteger(start) || start < 0 || start > capacity - pageSize || start % pageSize !== 0)
+					return;
+				const selected = lastProgram ? lastProgramAddress : start;
+				if (selected === undefined) return;
+				const data = (lastProgram ? erasedProgram : undefined) ?? currentPage(selected);
+				return {
+					address: selected,
+					bytes: data ? Array.from(data) : Array<number>(pageSize).fill(255),
+					...(lastProgramAddress === undefined ? {} : { lastProgramAddress }),
+					...(lastEraseAddress === undefined ? {} : { lastEraseAddress }),
+				};
+			},
 			snapshot: () => ({ capacity, programs, erases, busy: due !== Infinity, writeEnabled: wel }),
 			observe(now) { complete(now); return false; },
 		};

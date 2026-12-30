@@ -85,6 +85,7 @@ static void uart_byte(unsigned byte) {
     while (!(UART(0) & PIN(7))) {}
     UART(4) = byte;
 }
+#ifndef PRELUDE_BUS_DISPLAY
 static void uart_number(unsigned value) {
     if (value == BUS_ERROR) { uart_byte('-'); return; }
     if (value >= 10) uart_number(value / 10);
@@ -97,6 +98,7 @@ static void report_light(unsigned first, unsigned second) {
     uart_number(second);
     uart_byte('\n');
 }
+#endif
 #endif
 static uint32_t raw20(const uint8_t *b) { return (b[0] << 12) | (b[1] << 4) | (b[2] >> 4); }
 static void read_pressure(void) {
@@ -114,6 +116,7 @@ static void read_pressure(void) {
         RESULT(4) = (int32_t)(raw20(data + 3) - 262144) / 512;
     }
 }
+#ifndef PRELUDE_BUS_DISPLAY
 static void oled_bar(unsigned lux_reading) {
     // SSD1306 page 0, 24 columns. One lit column represents 25 lx.
     if (!i2c_start() || !i2c_send(0x78) || !i2c_send(0) || !i2c_send(0xaf)
@@ -124,6 +127,7 @@ static void oled_bar(unsigned lux_reading) {
             if (!i2c_send(lux_reading != BUS_ERROR && col < lux_reading / 25 ? 0xff : 0)) break;
     i2c_stop();
 }
+#endif
 static uint8_t spi(unsigned byte) {
     unsigned value = 0;
     for (unsigned bit = 128; bit; bit >>= 1) {
@@ -241,6 +245,9 @@ static void show_checks(void) {
     PA(16) = ((15 ^ mask) << 16) | mask;
 }
 #endif
+#ifdef PRELUDE_BUS_DISPLAY
+#include "dashboard.h"
+#endif
 void reset(void) {
 #ifdef PRELUDE_F103
     REG(0x40021018u) |= PIN(2) | PIN(3);
@@ -262,6 +269,9 @@ void reset(void) {
     RESULT(31) = 0;
     REG(0xe000e014u) = TICKS_PER_MS - 1; REG(0xe000e018u) = 0; REG(0xe000e010u) = 7;
     wait_ms(2);
+#ifdef PRELUDE_BUS_DISPLAY
+    run_dashboard();
+#else
     i2c_write(0x23, 0x20, -1); i2c_write(0x5c, 0x20, -1);
     read_pressure();
     read_gyro();
@@ -291,6 +301,7 @@ void reset(void) {
     show_checks();
 #endif
     for (;;) __asm__ volatile ("wfi");
+#endif
 }
 extern const uint32_t stack_top;
 __attribute__((section(".vectors"), used)) const uintptr_t vectors[] = {

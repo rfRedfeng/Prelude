@@ -45,10 +45,15 @@ function sensor(command: SensorCommand, ctx: AdjustmentContext): AdjustmentResul
 			variations.delete(uid);
 		}
 		else if (validVariation(fields, command.config)) {
+			// Editing the amplitude must not jump back to the last manual value.
+			if (device && variations.has(uid)) {
+				for (const [index, field] of fields.entries())
+					field.value = device.inputs[index].value;
+			}
 			variations.set(uid, command.config);
 		}
 		else {
-			return { kind: 'error', message: '请检查随机范围、周期和种子' };
+			return { kind: 'error', message: '请检查上下限、每次波动幅度和周期' };
 		}
 		ctx.record(part.ref + (command.config ? ' · 定时随机' : ' · 切换手动'));
 	}

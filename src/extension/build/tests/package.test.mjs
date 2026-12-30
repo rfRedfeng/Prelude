@@ -11,7 +11,9 @@ import { OfflineBroker } from './mqtt-broker.mjs';
 import { dividerPage, powerOnlyPage, sharedOutputPage } from './standalone-pages.mjs';
 
 const config = JSON.parse(readFileSync('extension.json'));
-const fork = !!process.env.COSIM_TEST_INTEGRATED;
+const profile = process.env.PRELUDE_PROFILE ?? 'marketplace';
+const compat = profile === 'compat';
+const fork = true;
 async function bindImage(h, action = 'local') {
 	const mcu = { uid: h.readings.mcuUid };
 	const slot = h.readings.panels.indexOf(mcu.uid);
@@ -43,18 +45,111 @@ async function pickMeter(h, id) {
 	await h.mouse('selected');
 	await h.mouse('selected');
 }
-const f429 = process.env.COSIM_F429 === '1';
+const f429 = true;
 const courseImages = ['corrupt', 'normal', 'one-output', 'sensor'];
-const zip = await JSZip.loadAsync(readFileSync(`build/dist/${fork ? 'local-simulide-cosim' : config.name}_v${config.version}.eext`), { checkCRC32: true });
+const zip = await JSZip.loadAsync(readFileSync(`build/dist/${profile}/Prelude-v${config.version}.eext`), { checkCRC32: true });
 const bundle = await zip.file('dist/index.js').async('string');
 const demo = await zip.file('dist/leds.bin').async('uint8array');
 const wrap = fields => Object.fromEntries(Object.entries(fields).map(([k, v]) => [`getState_${k}`, () => v]));
 
-test('普通包和集成包都沿用项目版本号', async () => {
+test('独立安装包沿用项目版本号', async () => {
 	const manifest = JSON.parse(await zip.file('extension.json').async('string'));
 	assert.equal(manifest.version, config.version);
 	if (fork)
-		assert.equal(manifest.displayName, `Prelude ${config.version}`);
+		assert.equal(manifest.displayName, 'Prelude');
+});
+
+test('多面板全部入口与成包文件、窗口编号和独立日志模式一致', async (t) => {
+	const { openMonitor, openLog } = await import('../../src/monitor.ts');
+	const original = globalThis.eda;
+	t.after(() => { globalThis.eda = original; });
+	let slot, path;
+	globalThis.eda = {
+		sys_Window: { getViewportSize: () => ({ width: 1366, height: 768 }) },
+		sys_MessageBus: { subscribe: () => ({ cancel() {} }), publish() {} },
+		sys_IFrame: {
+			isIFrameAlreadyExist: () => false,
+			openIFrame: (uri) => { path = uri; return true; },
+			closeIFrame: () => true,
+		},
+	};
+	async function check(expected) {
+		assert.equal(path, expected);
+		const html = await zip.file(expected.slice(1)).async('string');
+		assert.ok(html.includes(`const slot=${slot};`), expected);
+		if (/firmware|panel-|log-/.test(expected))
+			assert.ok(html.includes(`const logOnly=${expected.includes('log-')};`), expected);
+	}
+	for (slot = 0; slot < 16; slot++) {
+		await openMonitor(slot, 'U1');
+		await check(slot ? `/dist/panel-${slot}.html` : '/iframe/firmware.html');
+		await openLog(slot, 'U1');
+		await check(`/dist/log-${slot}.html`);
+		for (const type of ['com', 'mqtt', 'scope', 'analyzer']) {
+			const instrument = ['scope', 'analyzer'].includes(type);
+			await openMonitor(slot, 'U1', instrument, instrument ? undefined : type, instrument ? type : undefined);
+			await check(`/dist/${type}-${slot}.html`);
+		}
+	}
+	assert.deepEqual(zip.file(/^(iframe\/displays|dist\/display-\d+)\.html$/), []);
+	assert.doesNotMatch(bundle, /prelude-display-(ready-)?v2-|preludeDisplay\d/);
+	await openMonitor(3, '电表', false, undefined, 'meter');
+	assert.equal(path, '/iframe/meter.html');
+	assert.ok(zip.file(path.slice(1)));
+});
+
+test('多面板旧窗口、资源缺失和宿主拒绝后回收编号，保留主控和并发窗口', async (t) => {
+	const { PanelChannel } = await import('../../src/panel-channel.ts');
+	const original = globalThis.eda;
+	t.after(() => { globalThis.eda = original; });
+	const devices = Array.from({ length: 20 }, (_, i) => ({ uid: 'p' + i, ref: 'U' + i }));
+	const state = { prepared: { controllers: [{ part: devices[0] }] }, busy: true };
+	const panels = new PanelChannel({ devices }, () => state);
+	panels.slots = ['p0'];
+	const opened = [], closed = [], messages = [];
+	const fs = { getExtensionFile: () => undefined };
+	const frames = {
+		isIFrameAlreadyExist: () => false,
+		openIFrame: path => { opened.push(path); return true; },
+		closeIFrame: id => closed.push(id),
+	};
+	globalThis.eda = {
+		sys_Window: { getViewportSize: () => ({ width: 1366, height: 768 }) },
+		sys_FileSystem: fs,
+		sys_IFrame: frames,
+		sys_Message: { showToastMessage: text => messages.push(text) },
+	};
+	for (const { uid } of devices)
+		await assert.rejects(panels.show(uid), /旧版.*重启 EDA/);
+	assert.deepEqual(panels.slots, ['p0']);
+	fs.getExtensionFile = name => name === 'extension.json' ? new Blob(['{}']) : undefined;
+	await assert.rejects(panels.show('p1'), /panel-1\.html.*环境自检/);
+	state.busy = false;
+	await panels.receive({ type: 'logWindow', slot: 0, uid: 'p0' });
+	assert.match(messages.at(-1), /固件日志.*log-0\.html.*环境自检/);
+	state.busy = true;
+	assert.deepEqual(opened, []);
+	fs.getExtensionFile = () => new Blob(['html']);
+	const open = frames.openIFrame;
+	frames.openIFrame = () => { throw new Error('host rejected'); };
+	await assert.rejects(panels.show('p2'), /panel-1\.html.*关闭旧面板/);
+	let rejectFirst;
+	frames.openIFrame = path => path.includes('panel-1')
+		? new Promise(resolve => { rejectFirst = resolve; }) : open(path);
+	const first = panels.show('p2');
+	assert.equal(await panels.show('p3'), true);
+	rejectFirst(false);
+	await assert.rejects(first, /panel-1\.html/);
+	assert.deepEqual(panels.slots, ['p0', '', 'p3']);
+	frames.openIFrame = open;
+	await Promise.all([panels.show('p4'), panels.show('p4')]);
+	assert.deepEqual(panels.slots, ['p0', 'p4', 'p3']);
+	assert.deepEqual(opened, ['/dist/panel-2.html', '/dist/panel-1.html']);
+	const late = panels.show('p5');
+	await panels.close();
+	assert.equal(await late, undefined);
+	assert.deepEqual(panels.slots, []);
+	assert.deepEqual(closed.sort(), ['preludeFirmware1', 'preludeFirmware2', 'preludeFirmware3']);
 });
 
 function host(page) {
@@ -134,7 +229,7 @@ function host(page) {
 		sys_MessageBus: {
 			subscribe: (name, fn) => {
 				subscriptions.set(name, fn);
-				if (name === 'esp-cosim-control-v51')
+				if (name === 'prelude-control-v1')
 					h.control = fn;
 				return { cancel: () => {
 					if (subscriptions.get(name) === fn)
@@ -144,16 +239,16 @@ function host(page) {
 				} };
 			},
 			publish: (name, cmd) => {
-				if (name === 'esp-cosim-telemetry-v51-segment')
+				if (name === 'prelude-telemetry-v1-segment')
 					h.segment = cmd;
-				else if (name === 'esp-cosim-telemetry-v51-analyzer' || name === 'esp-cosim-telemetry-v51-scope') {
+				else if (name === 'prelude-telemetry-v1-analyzer' || name === 'prelude-telemetry-v1-scope') {
 					if (cmd.analyzer) h.analyzerOnly = cmd;
 					(h.instruments ??= new Map()).set(cmd.slot, cmd);
 				}
-				else if (name === 'esp-cosim-telemetry-v51-scope-segment') h.segment = cmd;
-				else if (name === 'esp-cosim-telemetry-v51')
+				else if (name === 'prelude-telemetry-v1-scope-segment') h.segment = cmd;
+				else if (name === 'prelude-telemetry-v1')
 					h.readings = cmd;
-				else if (name === 'cosim-map-state-v1')
+				else if (name === 'prelude-map-state-v1')
 					h.mapping = cmd;
 				else return subscriptions.get(name)?.(cmd);
 			},
@@ -214,7 +309,7 @@ test('包内全部菜单具备入口、许可完整、无工程快照或额外�
 	const allowed = ['dist/cpu.wasm', 'dist/leds.bin', 'dist/sensor.bin', 'dist/sht31.wasm'];
 	if (coupled) allowed.push('dist/sim.wasm');
 	if (fork)
-		allowed.push('dist/c3.wasm', 'dist/mqtt-at.bin', 'dist/mqtt-map.bin', 'dist/mqtt-text.bin', 'dist/s3.wasm',
+		allowed.push('dist/f429-bus-display.bin', 'dist/pwm-layout-c3.bin', 'dist/cat-typing-c3.bin', 'dist/c3.wasm', 'dist/mqtt-at.bin', 'dist/mqtt-map.bin', 'dist/mqtt-text.bin', 'dist/s3.wasm',
 			'dist/stm32f103.wasm', 'dist/stm32f1-density.wasm', 'dist/thermal-s3.bin', 'dist/thermal-stm32f103.bin', 'dist/thermal.bin');
 	if (fork && f429)
 		allowed.push('dist/stm32f429.wasm', 'dist/stm32f4-density.wasm', ...courseImages.map(name => `dist/f429-${name}.bin`));
@@ -230,6 +325,32 @@ test('包内全部菜单具备入口、许可完整、无工程快照或额外�
 	}
 	assert.equal(!!zip.file('dist/f429-points.json'), fork && f429);
 	assert.deepEqual(Object.keys(zip.files).filter(n => /\.(?:bin|wasm|eprj3)$|p1\.json|^build\//.test(n)).sort(), allowed.sort());
+});
+
+test('自检逐项验证资源，损坏时诊断能指出文件且不写入项目数据', async () => {
+	const h = host(fixture());
+	const sdk = h.sdk;
+	const api = h.api();
+	sdk.lib_LibrariesList = { getSystemLibraryUuid: () => 'system', registerExtendLibrary: () => 'prelude' };
+	sdk.sys_Environment = { getEditorCurrentVersion: () => '4.1.128' };
+	const fs = sdk.sys_FileSystem;
+	Object.assign(fs, { getEdaPath() {}, saveFileToFileSystem() {}, readFileFromFileSystem() {} });
+	const initial = fs.getExtensionFile;
+	await api.selfCheck();
+	assert.match(h.messages.at(-1), /自检通过/);
+	let report;
+	fs.saveFile = async file => { report = JSON.parse(await file.text()); };
+	fs.getExtensionFile = async path => path === 'dist/thermal.bin' ? new Blob(['bad']) : initial(path);
+	await api.diagnose();
+	assert.equal(report.ok, false);
+	assert.deepEqual(report.issues, ['资源读取或校验失败 · thermal.bin']);
+	assert.equal(typeof report.playbackMenu, 'boolean');
+	assert.equal(typeof report.playbackState, 'boolean');
+	assert.equal(report.checked + 1, JSON.parse(await zip.file('dist/resources.json').async('string')).assets.length);
+	assert.doesNotMatch(JSON.stringify(report), /parentProjectUuid|tabId|userName|password|clientId|firmwareSummary/);
+	fs.getExtensionFile = initial;
+	await api.diagnose();
+	assert.equal(report.ok, true);
 });
 
 test('成包绑定面板在隔离窗口内可独立加载缩放脚本', async () => {
@@ -434,7 +555,7 @@ async function paired(page, prepareDraft, preserveLibrary = false) {
 		get: ids => ids.map(id => wires.get(id)),
 		delete: async ids => ids.every(id => wires.delete(id)),
 	};
-	sdk.sch_SimulationEngine = { pushData: (_, frame) => frames.push(JSON.parse(frame)) };
+	sdk.sch_SimulationEngine = { pushData: (kind, frame) => { if (kind === 'STREAM_DATA') frames.push(JSON.parse(frame)); } };
 	sdk.sch_Event.addMouseEventListener = (tag, _, fn) => {
 		listeners.set(tag, fn);
 		h.mouse = fn;
@@ -447,7 +568,7 @@ async function paired(page, prepareDraft, preserveLibrary = false) {
 	if (fork) {
 		const startup = h.api();
 		startup.activate('onStartupFinished');
-		assert.ok(h.pull);
+		assert.equal(typeof h.pull, 'function');
 	}
 	const action = h.api().convertSheet();
 	// Conversion awaits the editor tab activation delay before the tick timer.
@@ -469,7 +590,7 @@ async function paired(page, prepareDraft, preserveLibrary = false) {
 	assert.equal(h.readings.phase, 'empty');
 	return context;
 }
-if (process.env.COSIM_PAGE && !zip.file('dist/sim.wasm')) {
+if (process.env.COSIM_PAGE && !fork) {
 	test('成包菜单 · 目标页接管、原生开关与灯、恢复和释放', async () => {
 		const { h, devices, board, frames, listeners, writes } = await paired(snapshot());
 		const initial = writes();
@@ -551,7 +672,7 @@ if (process.env.COSIM_PAGE && !zip.file('dist/sim.wasm')) {
 test('固件浮窗使用私有总线，导入、卸载、日志分栏和窗口重开不重置会话', async () => {
 	const html = await zip.file('iframe/firmware.html').async('string');
 	assert.match(html, /aria-controls="serial"/);
-	assert.match(html, /esp-cosim-telemetry-v51/);
+	assert.match(html, /prelude-telemetry-v1/);
 	assert.doesNotMatch(html, /innerHTML|https?:/);
 	const { h } = await paired(temperaturePage());
 	h.local = null;
@@ -564,10 +685,10 @@ test('固件浮窗使用私有总线，导入、卸载、日志分栏和窗口�
 	assert.equal(h.readings.file, 'test.bin');
 	assert.ok(!('bytes' in h.readings));
 	if (fork) {
-		assert.ok(!h.windows.has('espCosimClock'));
+		assert.ok(!h.windows.has('preludeClock'));
 	}
 	else if (h.readings.standalone) {
-		const bar = h.windows.get('espCosimClock');
+		const bar = h.windows.get('preludeClock');
 		assert.equal(bar.path, '/iframe/clock.html');
 		assert.ok(!bar.props.grayscaleMask && bar.props.y < 100);
 		assert.ok(zip.file(bar.path.slice(1)));
@@ -575,9 +696,9 @@ test('固件浮窗使用私有总线，导入、卸载、日志分栏和窗口�
 		await h.api().clock();
 		assert.equal(h.window.id, bar.id);
 	}
-	await h.sdk.sys_IFrame.closeIFrame('espCosimFirmware');
+	await h.sdk.sys_IFrame.closeIFrame('preludeFirmware');
 	await h.api().trace();
-	assert.equal(h.window.id, 'espCosimFirmware');
+	assert.equal(h.window.id, 'preludeFirmware');
 	await bindImage(h, 'unload');
 	assert.equal(h.readings.phase, 'empty');
 	await h.api().stop();
@@ -640,7 +761,7 @@ function temperaturePage() {
 
 // The ordinary build follows host events. The bundled solver has a
 // different, exclusive transport and is exercised separately below.
-const hostTest = zip.file('dist/sim.wasm') ? test.skip : test;
+const hostTest = fork ? test.skip : test;
 const drive = (h, action) => h.control({ type: 'transport', uid: h.readings.mcuUid, slot: 0, action });
 hostTest('注册表 · 选中 U2 不改输入，手动调温湿度，停止清零，无 LED 也可启动', async () => {
 	const { h, parts, writes } = await paired(temperaturePage());
@@ -728,8 +849,7 @@ test('仿真页断线、错网与替换器件都不能启动', async () => {
 		const { h } = context;
 		await bindImage(h, 'demo');
 		mutate(context);
-		if (!fork && h.readings.standalone)
-			await drive(h, 'play');
+		if (!compat) await h.api().startPrelude();
 		else await h.pull('SESSION_START', { netlist: '<circuit/>' });
 		if (fork) {
 			await h.control('snapshot');
@@ -973,7 +1093,7 @@ if (!fork && process.env.COSIM_PAGE && zip.file('dist/sim.wasm')) {
 	});
 }
 
-if (process.env.COSIM_PAGE && process.env.COSIM_SECOND_BIN && !zip.file('dist/sim.wasm')) {
+if (process.env.COSIM_PAGE && process.env.COSIM_SECOND_BIN && !fork) {
 	test('独立图页加载另一套灯控固件并恢复原镜像', async () => {
 		const { h, board, devices } = await paired(snapshot());
 		h.local = readFileSync(process.env.COSIM_SECOND_BIN);
@@ -1027,12 +1147,12 @@ if (process.env.COSIM_IDF_BIN) {
 test('不读取传感器的固件不会生成 I²C 读数或默认设置', async () => {
 	const { h } = await paired(temperaturePage());
 	await bindImage(h);
-	if (h.readings.standalone) {
-		await drive(h, 'play');
-		await drive(h, 'pause');
+	if (!compat) {
+		await h.api().startPrelude();
+		await h.api().pausePrelude();
 	}
 	else {
-		h.pull('SESSION_START', { netlist: '<circuit/>' });
+		await h.pull('SESSION_START', { netlist: '<circuit/>' });
 		h.pull('SESSION_PAUSE', {});
 	}
 	await h.tick();
@@ -1451,7 +1571,66 @@ if (!fork && process.env.COSIM_GPIO_BIN && zip.file('dist/sim.wasm')) {
 	});
 }
 
-if (fork) {
+function rpcFor(h, sdk, frame = 'destination') {
+	const bus = sdk.sys_MessageBus;
+	let seq = 0;
+	async function request(method, params = {}, ok = true) {
+		const id = `accept-${++seq}`;
+		const replies = [];
+		const task = bus.subscribe('prelude-reply-v1', (r) => {
+			replies.push(r);
+		});
+		try {
+			await bus.publish('prelude-request-v1', { id, method, params: method === 'status' ? {} : { frame, ...params } });
+			for (let i = 0; !replies.length && i < 100; i++) await new Promise(resolve => setImmediate(resolve));
+			assert.equal(replies.length, 1, `${method} 应答数量异常 · ${h.messages.join(' / ')}`);
+			const [reply] = replies;
+			assert.equal(reply.id, id);
+			assert.equal(reply.ok, ok, `${method} · ${reply.error || '未拒绝无效请求'}`);
+			if (!ok)
+				assert.ok(reply.error);
+			return reply.data;
+		}
+		finally {
+			task.cancel();
+		}
+	}
+	return request;
+}
+if (f429 && process.env.COSIM_STM32_VARIANTS) {
+	test('独立包 · 普通原图转换 F103RE、F407VG、F429ZI，装载各自固件并按原图读回 LED', async () => {
+		const { legacyEnvironment: env } = await import('../../../kernel/sdk.ts');
+		const { installF103 } = await import('../../../kernel/stm32f1/hal/index.ts');
+		const { installF429 } = await import('../../../kernel/stm32f4/index.ts');
+		const { f429Lamp } = await import('./f429.mjs');
+		const device = mpn => env.registry.entries('device').find(([, d]) => d.match.mpn === mpn)?.[1];
+		if (!device('STM32F103RET6')) installF103();
+		if (!device('STM32F429ZIT6')) installF429();
+		for (const [mpn, bin] of [['STM32F103RET6', 'f1'], ['STM32F407VGT6', 'f4'], ['STM32F429ZIT6', 'f4']]) {
+			const d = device(mpn);
+			const t = env.targets.get(d.id);
+			const page = f429Lamp(d, t, 'PA4', 'PA5');
+			page.components['instance-U9'].props['Supplier Part'] = d.match.lcsc;
+			const { h, sdk } = await paired(page, undefined, true);
+			h.doc = { documentType: 9, tabId: 'sim@project' };
+			assert.equal((await rpcFor(h, sdk)('status')).controllers[0].target, t.id);
+			h.local = readFileSync(process.env.COSIM_STM32_VARIANTS + '/' + bin + '.bin');
+			h.local.writeUInt32LE(0x20000000 + t.sramBytes);
+			await bindImage(h);
+			if (compat) await h.pull('SESSION_START', { netlist: '<circuit><item itemtype="Led" CircId="Led-20"/><item itemtype="Led" CircId="Led-21"/></circuit>' });
+			else await h.api().startPrelude();
+			if (compat) await h.pull('SESSION_PAUSE', {});
+			else await h.api().pausePrelude();
+			await h.api().step();
+			await h.control('snapshot');
+			assert.deepEqual(h.readings.leds.map(l => l.lit), [true, false], mpn + h.messages.join(' / '));
+			if (compat) await h.pull('SESSION_STOP', {});
+			else await h.api().stopPrelude();
+		}
+	});
+}
+
+if (compat) {
 	// The UI yields after a wall-clock budget. Let the C3 boot and configure
 	// its own pads before clicking. Measure the circuit in simulated time.
 	async function bootLamps(h) {
@@ -1468,7 +1647,7 @@ if (fork) {
 
 	test('本地集成只由顶部启动，开关不重算、短脉冲不丢失，暂停、单步、停止与再次启动同步', async () => {
 		const manifest = JSON.parse(await zip.file('extension.json').async('string'));
-		assert.match(manifest.displayName, /^Prelude /);
+		assert.equal(manifest.displayName, 'Prelude');
 		assert.ok(manifest.activationEvents.onStartupFinished);
 		assert.doesNotMatch(JSON.stringify(manifest.headerMenus), /cosimClock/);
 		const { h, board, frames, writes, devices } = await paired(snapshot());
@@ -1613,12 +1792,12 @@ if (fork) {
 		const { h, sdk, parts } = await paired(temperaturePage());
 		assert.equal(h.libraryRegistrations.length, 1);
 		const [{ name, providers: lib }] = h.libraryRegistrations;
-		assert.equal(name, 'EDA-Cosim');
+		assert.equal(name, 'Prelude');
 		const tree = await lib.device.getClassificationTree();
 		assert.equal(tree[0].name, '仪器仪表');
 		const { lists } = await lib.device.getList({ query: { classification: [tree[0].name], wd: 'LA1' } });
 		assert.equal(lists.length, 1);
-		assert.equal(lists[0].attributes.Value, 'EDA-Cosim-LA4-v1');
+		assert.equal(lists[0].attributes.Value, 'Prelude LA4 四通道逻辑分析仪');
 		assert.equal(lists[0].attributes['Sim Model Title'], 'PRV');
 		assert.equal(lists[0].attributes['Sim Model Path'], 'system');
 		const device = await lib.device.getDetail(lists[0].uuid);
@@ -1634,7 +1813,7 @@ if (fork) {
 		assert.equal(h.libraryRegistrations.length, 1);
 		assert.ok([...parts.values()].every(p => p.AddIntoBom && p.AddIntoPcb), '只有仿真副本应解除两个网纹标志');
 		assert.equal([...parts.values()].filter(p => p.Designator === 'LA1').length, 1);
-		assert.equal([...parts.values()].find(p => p.Designator === 'LA1').OtherProperty.Value, 'EDA-Cosim-LA4-v1');
+		assert.equal([...parts.values()].find(p => p.Designator === 'LA1').OtherProperty.Value, 'Prelude LA4 四通道逻辑分析仪');
 		await h.api().stop();
 	});
 
@@ -1811,34 +1990,8 @@ if (fork) {
 		});
 	}
 
-	function rpcFor(h, sdk, frame = 'destination') {
-		const bus = sdk.sys_MessageBus;
-		let seq = 0;
-		async function request(method, params = {}, ok = true) {
-			const id = `accept-${++seq}`;
-			const replies = [];
-			const task = bus.subscribe('eda-cosim-reply-v1', (r) => {
-				replies.push(r);
-			});
-			try {
-				await bus.publish('eda-cosim-request-v1', { id, method, params: method === 'status' ? {} : { frame, ...params } });
-				for (let i = 0; !replies.length && i < 100; i++) await new Promise(resolve => setImmediate(resolve));
-				assert.equal(replies.length, 1, `${method} 应答数量异常 · ${h.messages.join(' / ')}`);
-				const [reply] = replies;
-				assert.equal(reply.id, id);
-				assert.equal(reply.ok, ok, `${method} · ${reply.error || '未拒绝无效请求'}`);
-				if (!ok)
-					assert.ok(reply.error);
-				return reply.data;
-			}
-			finally {
-				task.cancel();
-			}
-		}
-		return request;
-	}
 
-	test('独立课堂图 · 库零件直接放置，回读原生引脚，固件与顶部单时钟联动，重开后不保留固件', async (t) => {
+	test('独立示例图 · 库零件直接放置，回读原生引脚，固件与顶部单时钟联动，重开后不保留固件', async (t) => {
 		const h = host(fixture());
 		const sdk = h.sdk;
 		const parts = new Map();
@@ -1865,7 +2018,7 @@ if (fork) {
 		sdk.dmt_EditorControl.getSplitScreenTree = () => ({ tabs: [{ tabId: 'new@project', documentType: 9 }] });
 		sdk.sch_ManufactureData.getNetlistFile = () => assert.fail('独立页不应读取普通原理图');
 		sdk.lib_LibrariesList = { getSystemLibraryUuid: () => 'system', registerExtendLibrary: (title, entries) => { lib = entries; return 'addon'; } };
-		sdk.sch_SimulationEngine = { pushData: (_, frame) => frames.push(JSON.parse(frame)) };
+		sdk.sch_SimulationEngine = { pushData: (kind, frame) => { if (kind === 'STREAM_DATA') frames.push(JSON.parse(frame)); } };
 		Object.assign(sdk.sch_Event, {
 			isEventListenerAlreadyExist: id => listeners.has(id),
 			addMouseEventListener: (id, _, fn) => listeners.set(id, fn),
@@ -1971,7 +2124,7 @@ if (fork) {
 			parts.set('cursor', { ...parts.get('LA3'), PrimitiveId: 'cursor' });
 			h.selected = ['LA3'];
 			const messageCount = h.messages.length;
-			await listeners.get('esp-cosim-page-v51-mouse')('selected');
+			await listeners.get('prelude-page-v1-mouse')('selected');
 			assert.equal(h.messages.length, messageCount);
 			parts.delete('cursor');
 			h.selected = [];
@@ -1990,7 +2143,7 @@ if (fork) {
 				+ targets.map((pin, i) => `<item itemtype="Probe" CircId="Probe-${i + 1}" voltMes="${pin}"/>`).join('') + '</circuit>';
 			h.selected = ['LA3'];
 			for (let i = 0; i < 2; i++)
-				await listeners.get('esp-cosim-page-v51-mouse')('selected');
+				await listeners.get('prelude-page-v1-mouse')('selected');
 			const slot = h.readings.panels.indexOf('@analyzer:LA3');
 			assert.ok(slot >= 0);
 			await h.control({ type: 'refreshWiring', slot });
@@ -2052,7 +2205,7 @@ if (fork) {
 			}
 			sdk.sch_PrimitiveComponent.get = id => wrap(parts.get(id));
 			h.selected = [screens[0].id];
-			await listeners.get('cosim-lab-selection')('selected');
+			await listeners.get('prelude-lab-selection')('selected');
 			assert.deepEqual(h.selected, [screens[0].id], '未建立会话也应保留单击选择供原生旋转');
 			assert.equal(h.windows.size, 0);
 			const { rows } = await request('bindings');
@@ -2064,7 +2217,7 @@ if (fork) {
 					assert.equal(row.pins.find(p => p.name === name).net, sensor.pins.find(p => p.name === name).net);
 				for (let i = 0; i < 2; i++) {
 					h.selected = [id];
-					await listeners.get('esp-cosim-page-v51-mouse')('selected');
+					await listeners.get('prelude-page-v1-mouse')('selected');
 					if (!i) assert.deepEqual(h.selected, [id], '停机时不得清除单击选择');
 				}
 				assert.equal(h.window.props.title, ref);
@@ -2090,11 +2243,11 @@ if (fork) {
 			const entry = [...parts.values()].find(p => p.Designator === 'MQ1');
 			for (let n = 0; n < 2; n++) {
 				h.selected = [entry.PrimitiveId];
-				await listeners.get('esp-cosim-page-v51-mouse')('selected');
+				await listeners.get('prelude-page-v1-mouse')('selected');
 			}
 			assert.equal(h.window.path, '/dist/mqtt-1.html', h.messages.join(' / '));
 			let panel;
-			sdk.sys_MessageBus.subscribe('esp-cosim-telemetry-v51-mqtt-1', (value) => {
+			sdk.sys_MessageBus.subscribe('prelude-telemetry-v1-mqtt-1', (value) => {
 				panel = value;
 			});
 			const poll = () => h.control({ type: 'mqtt', slot: 1, action: 'poll' });
@@ -2151,7 +2304,7 @@ if (fork) {
 		});
 	});
 
-	test('集成包 · 绑定面板按 F429 构建项列出 176 脚模型与课堂转接模型', async () => {
+	test('集成包 · 绑定面板按 F429 构建项列出 176 脚模型与示例模块', async () => {
 		const { h, sdk } = await paired(thermalPage());
 		h.doc = { documentType: 9, tabId: 'sim@project' };
 		const { models } = await rpcFor(h, sdk)('bindings');
@@ -2180,35 +2333,6 @@ if (fork) {
 		}
 	});
 
-	if (f429 && process.env.COSIM_STM32_VARIANTS) {
-		test('集成包 · 普通原图转换 F103RE、F407VG、F429ZI，装载各自固件并按原图读回 LED', async () => {
-			const { legacyEnvironment: env } = await import('../../../kernel/sdk.ts');
-			const { installF103 } = await import('../../../kernel/stm32f1/hal/index.ts');
-			const { installF429 } = await import('../../../kernel/stm32f4/index.ts');
-			const { f429Lamp } = await import('./f429.mjs');
-			const device = mpn => env.registry.entries('device').find(([, d]) => d.match.mpn === mpn)?.[1];
-			if (!device('STM32F103RET6')) installF103();
-			if (!device('STM32F429ZIT6')) installF429();
-			for (const [mpn, bin] of [['STM32F103RET6', 'f1'], ['STM32F407VGT6', 'f4'], ['STM32F429ZIT6', 'f4']]) {
-				const d = device(mpn);
-				const t = env.targets.get(d.id);
-				const page = f429Lamp(d, t, 'PA4', 'PA5');
-				page.components['instance-U9'].props['Supplier Part'] = d.match.lcsc;
-				const { h, sdk } = await paired(page, undefined, true);
-				h.doc = { documentType: 9, tabId: 'sim@project' };
-				assert.equal((await rpcFor(h, sdk)('status')).controllers[0].target, t.id);
-				h.local = readFileSync(process.env.COSIM_STM32_VARIANTS + '/' + bin + '.bin');
-				h.local.writeUInt32LE(0x20000000 + t.sramBytes);
-				await bindImage(h);
-				await h.pull('SESSION_START', { netlist: '<circuit><item itemtype="Led" CircId="Led-20"/><item itemtype="Led" CircId="Led-21"/></circuit>' });
-				await h.pull('SESSION_PAUSE', {});
-				await h.api().step();
-				await h.control('snapshot');
-				assert.deepEqual(h.readings.leds.map(l => l.lit), [true, false], mpn + h.messages.join(' / '));
-				await h.pull('SESSION_STOP', {});
-			}
-		});
-	}
 
 	if (f429 && process.env.COSIM_F429_DIR) {
 		const course = process.env.COSIM_F429_DIR;
@@ -2275,7 +2399,7 @@ if (fork) {
 			record('armed');
 			// The same private bus carries the panel's requests and telemetry.
 			// Never call the kernel, a controller method or a separate debugger.
-			const publish = cmd => sdk.sys_MessageBus.publish('esp-cosim-control-v51', cmd);
+			const publish = cmd => sdk.sys_MessageBus.publish('prelude-control-v1', cmd);
 			const send = async (action, address) => {
 				const previous = h.readings;
 				await publish(action === 'debugMemory'
@@ -2477,7 +2601,7 @@ if (fork) {
 				};
 			}
 		});
-		const send = command => sdk.sys_MessageBus.publish('cosim-map-control-v1', command);
+		const send = command => sdk.sys_MessageBus.publish('prelude-map-control-v1', command);
 		await send({ type: 'snapshot' });
 		const { token, rows, models } = h.mapping;
 		const bindings = Object.fromEntries(rows.map(row => [row.uid, row.choice]));
@@ -2607,7 +2731,7 @@ if (fork) {
 		assert.equal(h.readings.debugEnabled, true);
 		const slot = h.readings.panels.indexOf(uid);
 		assert.ok(slot >= 0);
-		const send = (action, args) => sdk.sys_MessageBus.publish('esp-cosim-control-v51', { type: 'transport', uid, slot, action, ...args });
+		const send = (action, args) => sdk.sys_MessageBus.publish('prelude-control-v1', { type: 'transport', uid, slot, action, ...args });
 		await send('debugStart');
 		assert.equal(h.readings.debug?.pc, 0x40000000, h.messages.join(' / '));
 		await request('start', {}, false);
@@ -2746,7 +2870,7 @@ if (fork) {
 			await request('stop');
 			const slot = h.readings.panels.indexOf(uid);
 			assert.ok(slot >= 0);
-			const send = (action, args) => sdk.sys_MessageBus.publish('esp-cosim-control-v51', { type: 'transport', uid, slot, action, ...args });
+			const send = (action, args) => sdk.sys_MessageBus.publish('prelude-control-v1', { type: 'transport', uid, slot, action, ...args });
 			await send('debugStart');
 			assert.equal(h.readings.debug?.cores[1].state, 'held', h.messages.join(' / '));
 			await send('runToPC', { core: 0, address: 0x40000457 });
@@ -3146,7 +3270,7 @@ if (fork) {
 		await h.api().stop();
 	});
 
-	test('MCP 私有消息 · 校验图框，独立时钟验收温控灯，顶部启动抢占验收', async () => {
+	test('MCP 私有消息 · 校验图框，独立时钟验收温控灯，顶部启动不抢占验收', async () => {
 		// paired() activates the integrated entry in the startup context,
 		// then dispatches conversion in a separate menu context.
 		const { h, sdk, board, writes, frames } = await paired(thermalPage());
@@ -3198,7 +3322,12 @@ if (fork) {
 		assert.equal(frames.length, 0, '独立验收不能向顶部仿真发送原生波形');
 		await request('advance', { us: 100 }, false);
 		await request('start');
-		await h.pull('SESSION_START', { netlist: '<circuit><item itemtype="Led" CircId="Led-20"/></circuit>' });
+		const hostStart = { netlist: '<circuit><item itemtype="Led" CircId="Led-20"/></circuit>' };
+		await h.pull('SESSION_START', hostStart);
+		assert.equal((await request('status')).running, true);
+		assert.equal((await request('status')).hostActive, false);
+		await request('stop');
+		await h.pull('SESSION_START', hostStart);
 		assert.equal((await request('status')).hostActive, true);
 		const firstHost = await request('result');
 		assert.equal(firstHost.clock, 'native');
@@ -3259,7 +3388,7 @@ if (fork) {
 		assert.equal(wires.size, 0);
 		assert.equal(h.doc.documentType, 1);
 		assert.equal(h.mapping.selected, mcu);
-		const send = command => sdk.sys_MessageBus.publish('cosim-map-control-v1', command);
+		const send = command => sdk.sys_MessageBus.publish('prelude-map-control-v1', command);
 		await send({ type: 'snapshot' });
 		const { token, rows, models } = h.mapping;
 		assert.deepEqual(rows.filter(r => r.origin === 'unbound').map(r => r.uid).sort(), [mcu, sensor, 'unused'].sort());
@@ -3388,15 +3517,15 @@ if (fork) {
 		await h.api().stop();
 	});
 
-	test('本地集成未配对的普通电路仍能独立运行与停止', async () => {
+	test('兼容测试不会接管未配对的普通电路', async () => {
 		const { h, parts, frames } = await paired(snapshot());
 		for (const part of parts.values())
 			delete part.OtherProperty.CosimPageV2;
 		try {
-			await h.pull('SESSION_START', { netlist: readFileSync(`${process.env.COSIM_SIMULIDE_DIR}/example.sim`, 'utf8') });
-			for (let i = 0; i < 20 && !frames.length; i++) await new Promise(resolve => setTimeout(resolve, 30));
+			await h.pull('SESSION_START', { netlist: '<circuit/>' });
+			await h.tick();
 			await h.pull('SESSION_PAUSE', {});
-			assert.ok(frames.length, h.messages.join(' / '));
+			assert.equal(frames.length, 0);
 			assert.equal(h.readings.phase, 'empty');
 		}
 		finally {
@@ -3406,7 +3535,7 @@ if (fork) {
 	});
 }
 
-if (fork && process.env.COSIM_GPIO_XML && process.env.COSIM_GPIO_BIN) {
+if (compat && process.env.COSIM_GPIO_XML && process.env.COSIM_GPIO_BIN) {
 	test('本地集成原生示波器与电压探针保留原始采样，顶部启停控制 SHT31 和固件', async () => {
 		const { body } = await import('../../src/registry.ts');
 		const page = process.env.COSIM_SHT_PAGE ? JSON.parse(readFileSync(process.env.COSIM_SHT_PAGE)).value : temperaturePage();

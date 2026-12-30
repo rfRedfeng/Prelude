@@ -31,7 +31,7 @@ node cli/cosim.mjs verify \
 
 ## 配置 Prelude MCP
 
-使用 `main` 分支的源码。把以下配置加入支持 TOML 和 stdio 的客户端，将仓库和资源路径改为本机绝对路径。若以前分别配置过相关工具，保留下面这一项即可。源代码不附带本地调试镜像。
+使用与扩展版本一致的 Prelude 源码。把以下配置加入支持 TOML 和 stdio 的客户端，将仓库和资源路径改为本机绝对路径。若以前分别配置过相关工具，保留下面这一项即可。源代码不附带本地调试镜像。
 
 ```toml
 [mcp_servers.prelude]
@@ -63,10 +63,11 @@ node src/tools/debug/demo.mjs c6-gpio
 继续使用上面的连接。读取工程数据前确认分享范围。图页操作超时后先检查工程状态，避免重复写入。
 
 1. `cosim_sessions` → `cosim_status` 定位窗口、工程和图框。用 `cosim_bindings` 核对实例与网络，`cosim_preflight` 预检。转换、放置或应用映射会写图，只在获准的工程副本上使用。
-2. 如果 `hostActive` 为真，仿真由顶部控制。查看 `hostClock.us` 和 `cosim_result`，需要单步时先停止顶部会话。
-3. 要由 MCP 独立控制该页，调用 `cosim_start`，用 `cosim_input` 改变输入。`cosim_advance` 的 `us` 是本次推进的**相对增量**。用 `cosim_result` 看日志和电流，必要时用 `cosim_capture`、`cosim_samples` 读取分段电压。
-4. 图页支持 `pageDebug` 且主控有调试能力时，用 `cosim_page_debug` 的 `inspect`、`step`、`runToPC` 检查指定 UID。最后 `cosim_stop`。顶部、手动调试和 MCP 验收互斥。
+2. 若需恢复内置程序，先确认图页未在运行且有写入授权。给 `cosim_firmware` 指定 `session`、`frame`、主控 `ref` 和 `example`。01、02、03 的值分别为 `thermal`、`pwm`、`displays`，[04 F429 综合实验](buses.md)用 `buses`。固件绑定和开始运行分开操作。
+3. 如果 `hostActive` 为真且图页已就绪，检查 `cosim_status` 中的 `hostClock.control`。`prelude` 表示从主控面板或「Prelude → 运行」启动，`eda` 表示从宿主顶部启动联算。这个字段只记录启动来源。两种情况下均能从主控面板暂停、继续和停止 Prelude，同一图页收到的顶部事件也可控制这轮联算。读取 `hostClock.phase`、`hostClock.us` 和 `cosim_result` 核对实际进度。切换到 MCP 验收前先停止本次运行。状态通知没有回执，实测 4.1.128 的[原生播放栏](troubleshooting.md#顶部播放与联算)无法反向控制。
+4. 要由 MCP 独立控制该页，调用 `cosim_start`，用 `cosim_input` 改变输入。`cosim_advance` 的 `us` 是本次推进的**相对增量**。用 `cosim_result` 看日志和电流，必要时用 `cosim_capture`、`cosim_samples` 读取分段电压。
+5. 图页支持 `pageDebug` 且主控有调试能力时，用 `cosim_page_debug` 的 `inspect`、`step`、`runToPC` 检查指定 UID。最后 `cosim_stop`。图页运行、手动调试和 MCP 验收互斥。
 
 **给 AI 的任务示例**
 
-> 先确认当前项目、图框和 U1 的固件，不修改接线。若顶部正在运行，仅读取状态。否则在同一次独立验收中把温度依次设为 30、29、28 °C，每次等到新日志后记录 LED 支路电流。指出首次不符的读数，并在结束时停止你创建的会话。
+> 先确认当前项目、图框和 U1 的固件，不修改接线。若图页正在运行，仅读取状态。否则在同一次独立验收中把温度依次设为 30、29、28 °C，每次等到新日志后记录 LED 支路电流。指出首次不符的读数，并在结束时停止你创建的会话。

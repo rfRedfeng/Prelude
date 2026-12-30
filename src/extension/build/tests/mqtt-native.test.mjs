@@ -45,7 +45,7 @@ test('通信分类的串口 MQTT 原生符号、设备与引脚契约一致，�
 	assert.equal(com.attributes[labKey], comProfile);
 	assert.notEqual(com.symbol.uuid, entry.symbol.uuid);
 	assert.deepEqual(labCom.pins, contacts);
-	assert.equal((await device.getList({ query: { wd: 'UART' } })).count, 2);
+	assert.equal((await device.getList({ query: { classification: ['通信'], wd: 'UART' } })).count, 2);
 	assert.equal((await device.getList({ query: { wd: 'pc串口' } })).lists[0].uuid, labCom.deviceId);
 	assert.equal((await device.getList({ query: { wd: '串口MQTT' } })).lists[0].uuid, labMqtt.deviceId);
 });
@@ -198,9 +198,15 @@ test('课堂温控灯从库拖出独立 MQ 与 COM，改位号、接线、版本
 			getAll: kind => kind ? items : [frame, ...items],
 			getAllPinsByPrimitiveId: id => observed.find(p => p.id === id).pins.map(([PinNumber, PinName, X, Y]) => wrap({ PinNumber, PinName, X, Y })),
 		},
-		sch_PrimitiveWire: { getAll: () => wires.map(({ line }, i) => wrap({ Line: line, Net: '同名', PrimitiveId: `wire${i}` })) },
+		sch_PrimitiveWire: { getAll: () => wires.map(({ line }, i) => wrap({ Line: line, Net: '', PrimitiveId: `wire${i}` })) },
 		sch_PrimitiveAttribute: { getAll: () => [] },
 	};
+	// The host now joins equal, non-empty wire labels. A shared label
+	// across all signals must be rejected before testing physical wiring.
+	const realWires = globalThis.eda.sch_PrimitiveWire.getAll;
+	globalThis.eda.sch_PrimitiveWire.getAll = () => realWires().map(w => ({ ...w, getState_Net: () => '同名' }));
+	await assert.rejects(openLabPage(), /电源与地短路/);
+	globalThis.eda.sch_PrimitiveWire.getAll = realWires;
 	const page = await openLabPage();
 	const part = page.mqttFor('placed-MQ1');
 	const com = page.serialFor('placed-COM9');

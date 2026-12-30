@@ -9,6 +9,7 @@ export interface PeripheralComponent {
 	readonly ref?: string;
 	readonly channel?: PinChannel;
 	readonly labels?: readonly string[];
+	readonly supply?: { readonly branch: Branch; refresh: () => boolean };
 	readonly next?: number; // absolute simulation ticks
 	readonly queued?: boolean;
 	advance?(us: number): void;
@@ -70,8 +71,10 @@ export class Peripherals {
 	}
 
 	stamp(branches: Branch[]) {
-		for (const component of this.components.values())
+		for (const component of this.components.values()) {
 			component.stamp?.(branches);
+			if (component.supply) branches.push(component.supply.branch);
+		}
 		for (const component of this.components.values())
 			component.channel?.stamp(branches);
 	}
@@ -81,8 +84,12 @@ export class Peripherals {
 		let changed = false;
 		for (const component of this.components.values())
 			if (component.channel?.sample(net, now)) changed = true;
-		for (const component of this.components.values())
+		for (const component of this.components.values()) {
 			if (component.observe?.(now, net)) changed = true;
+			// A command or conversion deadline can change the power draw
+			// even when all signal pins remain high impedance.
+			if (component.supply?.refresh()) changed = true;
+		}
 		return changed;
 	}
 
@@ -95,8 +102,14 @@ export class Peripherals {
 	measurements(net: CircuitSolver, selected?: ReadonlySet<string>) {
 		const result: BranchReading[] = [];
 		if (!net.v.size) return result;
-		for (const [uid, { channel, ref, labels }] of this.components) {
-			if (!channel || (selected && !selected.has(uid))) continue;
+		for (const [uid, { channel, ref, labels, supply }] of this.components) {
+			if (selected && !selected.has(uid)) continue;
+			if (supply) {
+				const { a, b, r } = supply.branch;
+				const drop = net.voltage(a, b);
+				result.push({ uid, ref: ref ?? uid, path: 'VDD → GND（估算）', drop, ma: drop === null ? null : drop * 1000 / r });
+			}
+			if (!channel) continue;
 			channel.measure(net);
 			for (const [io, { volts, ma }] of channel.ports) {
 				const pin = labels?.[io] ?? String(io);

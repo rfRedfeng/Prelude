@@ -188,8 +188,8 @@ test('宿主能力只注入指定实例，停止后所有旧回调失效，无�
 });
 
 const hashes = {
-  'text.bin': 'afd95e1e8596419f335f3c720da17d93dbe5e39b21d28b5c5ddb89dced1c540a',
-  'at.bin': '0648157f6208a8246842f3649cf6e1cf3d8aa86abbcf30b8343568156520bbd2',
+  'text.bin': '579d628a8a91bab376be177e0e3f9aa96f01f6c4d4a8db9ce74aa16caefe1273',
+  'at.bin': '4e5966f5aa3e261700019311118632f45819529492cae32aff5609a026faf309',
 };
 const asset = createAssetReader([
   ...assets.resources.filter(({ id }) => id === 'c3.wasm' || id === 'c3.rom'),

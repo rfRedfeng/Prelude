@@ -7,6 +7,7 @@ import type { I2cTarget } from './i2c-target.ts';
 import type { Wiring } from './wiring.ts';
 import { resolveTopology } from '../circuit/topology.ts';
 import { Environment } from './environment.ts';
+import { sensorSupply } from './sensor-power.ts';
 import { i2cTarget } from './i2c-target.ts';
 import { i2cWiring, terminal } from './wiring.ts';
 
@@ -16,6 +17,7 @@ type Input = (name: string) => number;
 export interface SensorTarget extends I2cTarget {
 	readonly reads: number;
 	readonly next: number;
+	readonly supplyUa?: number;
 	update(now: number): void;
 }
 
@@ -54,6 +56,7 @@ export function bindI2cSensor(bus: Peripherals, part: RuntimePart, wiring: Wirin
 	const channel = i2cTarget(sda, scl, wiring.addr, target);
 	bus.install(part.uid, {
 		channel, ref: part.ref, labels: ['SDA', 'SCL'],
+		supply: sensorSupply(part, definition, target),
 		get next() { return target.next; },
 		advance: us => environment.advance(us),
 		observe: now => { target.update(now); return false; },

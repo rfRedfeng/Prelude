@@ -6,6 +6,7 @@ import type { PeripheralComponent, Peripherals } from '../runtime/peripherals.ts
 import type { PinChannel } from '../solver/pin-channel.ts';
 import { resolveTopology } from '../circuit/topology.ts';
 import { Environment } from './environment.ts';
+import { sensorSupply } from './sensor-power.ts';
 import { terminal } from './wiring.ts';
 
 export interface PinModule {
@@ -15,7 +16,18 @@ export interface PinModule {
 	high?: readonly string[];
 	pullUp?: string;
 	create(port: (role: string) => string, mhz: number, input: (name: string) => number):
-		PeripheralComponent & { channel: PinChannel; readonly reads: number; snapshot?: () => Record<string, unknown> };
+		PeripheralComponent & {
+			channel: PinChannel;
+			readonly reads: number;
+			readonly supplyUa?: number;
+			snapshot?: () => Record<string, unknown>;
+			inspectPage?(address: number, lastProgram?: boolean): {
+				address: number;
+				bytes: number[];
+				lastProgramAddress?: number;
+				lastEraseAddress?: number;
+			} | undefined;
+		};
 }
 
 export function modulePins(roles: string[]) {
@@ -53,6 +65,7 @@ export function mountPinModule(bus: Peripherals, part: RuntimePart, module: PinM
 	const component = module.create(port, mhz, name => byName.get(name)!.value);
 	bus.install(part.uid, {
 		ref: part.ref, channel: component.channel, labels: module.lines,
+		supply: sensorSupply(part, definition, component),
 		get next() { return component.next; },
 		advance: us => environment.advance(us),
 		observe: component.observe,
@@ -61,6 +74,7 @@ export function mountPinModule(bus: Peripherals, part: RuntimePart, module: PinM
 	return {
 		channel: component.channel, inputs, environment, set,
 		get reads() { return component.reads; },
+		...(component.inspectPage ? { inspectPage: component.inspectPage.bind(component) } : {}),
 		snapshot: () => ({
 			reads: component.reads,
 			inputs: Object.fromEntries(inputs.map(field => [field.name, field.value])),

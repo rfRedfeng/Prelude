@@ -5,10 +5,17 @@ import { capabilities } from '../../cli/index.mjs';
 const path = new URL('../../../docs/manual/chips.md', import.meta.url);
 const source = readFileSync(path, 'utf8');
 const { devices, experimental } = capabilities();
-const rows = ['<!-- targets:start -->', '', '### 基础主控和转接', '',
-  '| 目标 ID | 型号 | 商城料号 | 引擎 |', '| --- | --- | --- | --- |'];
-for (const d of devices.filter(d => d.category === 'mcu').sort((a, b) => a.mpn.localeCompare(b.mpn, 'en')))
-  rows.push('| `' + d.target + '` | ' + d.mpn + ' | ' + (d.lcsc || '虚拟转接') + ' | `' + d.engine + '` |');
+// The CLI retains historical MPN labels for compatibility. Use the public
+// library category here without changing the target or the processor ID.
+const examples = new Set(['st.stm32f103c8.virtual.v1', 'st.stm32f429ig.virtual.v1']);
+const rows = ['<!-- targets:start -->', '', '### 基础主控、示例模块与转接', '',
+  '| 目标 ID | 型号 | 商城料号或类别 | 引擎 |', '| --- | --- | --- | --- |'];
+for (const d of devices.filter(d => d.category === 'mcu').sort((a, b) => a.mpn.localeCompare(b.mpn, 'en'))) {
+  const example = examples.has(d.id);
+  const model = example ? d.mpn.split(' · ')[0] : d.mpn;
+  const source = example ? '示例模块' : d.lcsc || '虚拟转接';
+  rows.push('| `' + d.target + '` | ' + model + ' | ' + source + ' | `' + d.engine + '` |');
+}
 
 const labels = { esp32: 'ESP 调试转接', stm32: 'STM32 通用 GPIO 转接', stm32Machine: 'STM32 整机' };
 for (const [key, { targets }] of Object.entries(experimental)) {

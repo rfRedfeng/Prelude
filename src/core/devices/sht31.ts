@@ -9,6 +9,7 @@ import { resolveTopology } from '../circuit/topology.ts';
 import { PinChannel } from '../solver/pin-channel.ts';
 import { sensorWiring, terminal } from './wiring.ts';
 import { Environment } from './environment.ts';
+import { sensorSupply } from './sensor-power.ts';
 
 // SHT3x-DIS tables 4, 8 and 19. Single-shot mode at 3.3 V, typical delays.
 const delays = new Map([[0x2400, 12500], [0x240B, 4500], [0x2416, 2500], [0x2C06, 12500], [0x2C0D, 4500], [0x2C10, 2500]]);
@@ -31,6 +32,9 @@ export class Sht31 {
 	reads = 0;
 	private mhz: number;
 	private ready = 0;
+	private measuringUntil = Infinity;
+	get supplyUa() { return this.measuringUntil === Infinity ? 0.2 : 600; }
+	get next() { return Math.min(this.releaseAt, this.measuringUntil); }
 	private stretch = false;
 	private response: number[] = [];
 	private bytes: number[] = [];
@@ -82,6 +86,7 @@ export class Sht31 {
 			const rh = this.inputs.find(i => i.name === 'humidity')!.value;
 			this.response = [...word(Math.round((t + 45) / 175 * 65535)), ...word(Math.round(rh / 100 * 65535))];
 			this.ready += this.mhz * delay;
+			this.measuringUntil = this.ready;
 		}
 		else if (cmd === 0xF32D) {
 			this.response = word(this.status);
@@ -101,6 +106,7 @@ export class Sht31 {
 	}
 
 	observe(now: number, sda: boolean, scl: boolean) {
+		if (now >= this.measuringUntil) this.measuringUntil = Infinity;
 		const prevSda = this.sda;
 		const prevScl = this.scl;
 		this.sda = sda;
@@ -175,7 +181,8 @@ export function bindSht31(
 	});
 	bus.install(part.uid, {
 		channel, ref: part.ref, labels: ['SDA', 'SCL'],
-		get next() { return model.releaseAt; },
+		supply: sensorSupply(part, definition, model),
+		get next() { return model.next; },
 		advance: us => model.environment.advance(us),
 		sample: capture && ((now, net) => capture.sample(now, net.digital(sda), net.digital(scl))),
 	});

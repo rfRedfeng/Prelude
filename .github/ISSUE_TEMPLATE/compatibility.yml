@@ -1,0 +1,43 @@
+name: 兼容性与安装验收
+description: 记录客户端安装、并存、迁移、启停或回退的实际结果
+title: "[Compatibility] "
+body:
+  - type: markdown
+    attributes:
+      value: 请用脱敏的本地测试工程。移除真实图纸、固件、账号标识、个人路径和凭据。切勿为复现故障覆盖日常工作配置。
+  - type: input
+    id: environment
+    attributes:
+      label: 系统、客户端版本与 Prelude 包版本
+      description: 附发布包 SHA-256 或构建提交号，说明是否为全新环境。
+    validations:
+      required: true
+  - type: dropdown
+    id: scenario
+    attributes:
+      label: 实际验证的场景
+      multiple: true
+      options:
+        - 首次安装
+        - 与原版 SimulIDE 并存
+        - 独立版升级
+        - 旧包迁移
+        - 卸载和恢复
+        - 空白页放置示例与自动绑定固件
+        - 导入示例工程与重新绑定固件
+        - 保存重开与工程切换
+        - 连续运行与反复启停
+    validations:
+      required: true
+  - type: textarea
+    id: observations
+    attributes:
+      label: 操作、预期、实测与未验证项
+      description: 说明使用的实际客户端、测试工程、运行入口、断线对照与恢复结果。反复启停时请注明次数、持续时长、内存变化和采样方式。
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: 自检结果或首条错误
+      description: 只摘录脱敏后的相关字段。并存测试请注明原版的版本、菜单和运行状态是否改变。

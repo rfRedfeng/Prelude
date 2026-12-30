@@ -21,7 +21,7 @@
 bash examples/display/cat/build.sh
 ```
 
-1. 双击 U1，选择「选择 .bin」，加载 `lab/display/cat/cat-typing-c3.bin`。点顶部 ▶，在「LCD1 · LCD」里看逐字写入，在「OLED1 · OLED」里看小猫。可单独拖动或关闭任一浮窗。旧版大符号的内框在 Windows 专业版 4.1.128 上仍为空，可双击器件查看单屏详情。
+1. 双击 U1，选择「选择 .bin」，加载 `lab/display/cat/cat-typing-c3.bin`。点「Prelude → 运行 → 开始」，在「LCD1 · LCD」里看逐字写入，在「OLED1 · OLED」里看小猫。可单独拖动或关闭任一浮窗。旧版大符号的内框在 Windows 专业版 4.1.128 上仍为空，可双击器件查看单屏详情。
 2. 两屏点亮后双击 LA1，选择 250 ms，点「单次采集」。解码器选「I²C · 7 位」，SDA 选 D0，SCL 选 D1，门限 1.65 V。
 3. 查找 `0x3C 写 ACK` 和 `0x27 写 ACK`。前者来自 OLED，后者来自 LCD 的 PCF8574 背包。重复采集时，LCD 的数据是背包各位的电平组合，核对实际字符请直接看 LCD。
 

@@ -156,7 +156,7 @@ footer button{padding:6px 12px}
 'use strict';
 const $=id=>document.getElementById(id);
 let bus,subscription,retryTimer,attempt=0,received=false,closed=false;
-const send=payload=>bus.publish('cosim-map-control-v1',payload);
+const send=payload=>bus.publish('prelude-map-control-v1',payload);
 const edit=new Map(),remember=new Set(),forget=new Set();
 const origins={manual:'手动',auto:'自动',template:'模板',unbound:'未绑定'};
 const categories={mcu:'主控',sensor:'传感器',display:'显示屏',connector:'通信',led:'LED',switch:'开关',resistor:'电阻',capacitor:'电容',npn:'三极管'};
@@ -545,7 +545,7 @@ function request(){
    const sdk=typeof eda==='undefined'?null:eda;
    if(!sdk?.sys_MessageBus)throw new Error('EDA 消息接口尚未就绪');
    bus=sdk.sys_MessageBus;
-   subscription=bus.subscribe('cosim-map-state-v1',snapshot);
+   subscription=bus.subscribe('prelude-map-state-v1',snapshot);
   }
   if(!received)send({type:'snapshot'});
  }catch(error){

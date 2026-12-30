@@ -24,8 +24,59 @@ export interface LabInstrument {
 }
 
 const category = '仪器仪表';
-const title = 'EDA-Cosim';
-const libraryTopic = 'cosim-instrument-library-v1';
+const title = 'Prelude';
+const libraryTopic = 'prelude-instrument-library-v1';
+
+// Saved drawings use the former public name as a port identifier. Keep
+// each alias tied to its original instrument, including during ERC repair.
+const oldPorts = new Map([['LA1-v1', 'EDA-Cosim-LA4-v1'], ['SC1-v1', 'EDA-Cosim-SC4-v1']]);
+export function isInstrumentPort(spec: LabInstrument, port: unknown): port is string {
+	return typeof port === 'string' && (port === spec.name || port === oldPorts.get(spec.model));
+}
+
+// The SDK exposes description and device attributes, not a tags array.
+// These are catalogue fields, independent of the electrical model and BOM.
+const terms = new Map<string, [string, string, string]>([
+	['LA1-v1', ['LA4', 'D0–D3 数字输入', '逻辑采集 协议解码 logic analyzer I²C SPI UART VCD']],
+	['SC1-v1', ['SC4', 'CH1–CH4 模拟输入', '电压波形 周期 占空比 PWM oscilloscope CSV']],
+	['ESP32-C3', ['ESP32-C3-WROOM-02-N4', 'GPIO I²C UART', 'MCU 固件主控 ESP-IDF']],
+	['ESP32-S3', ['ESP32-S3', 'GPIO I²C UART', 'MCU 调试 ESP-IDF']],
+	['STM32F103C8', ['STM32F103C8', 'GPIO I²C SPI 单线', 'MCU 示例模块 多总线固件']],
+	['STM32F429IG', ['STM32F429IG', 'GPIO I²C SPI 单线 UART TX', 'MCU 示例模块 三总线与 OLED']],
+	['信号发生器', ['FG', 'OUT 电压输出', '信号源 直流 脉冲 方波 signal generator']],
+	['SHT31', ['SHT31-DIS-B2.5kS', 'I²C', '温湿度 sensor temperature humidity']],
+	['BH1750', ['BH1750', 'I²C', '光照 照度 sensor light lux']],
+	['BMP280', ['BMP280', 'I²C', '气压 温度 sensor pressure temperature']],
+	['DHT11', ['DHT11', '单线 DATA', '温湿度 sensor temperature humidity']],
+	['L3GD20', ['L3GD20', 'SPI', '角速度 三轴陀螺仪 sensor gyroscope']],
+	['W25Q32JV', ['W25Q32JV', 'SPI', '外置存储 读写 擦除 NOR Flash']],
+	['OLED 128×64', ['SSD1306', 'I²C', '图形显示 OLED 128x64 0x3C']],
+	['LCD1602', ['LCD1602', 'I²C', '字符显示 HD44780 PCF8574 0x27']],
+	['UART-COM', ['UART-COM', 'UART', 'PC 串口连接 serial COM']],
+	['UART-MQTT', ['UART-MQTT', 'UART MQTT', '串口 MQTT 连接器 透传 JSON AT']],
+]);
+
+function normalize(text: string) {
+	return text.normalize('NFKC').toLowerCase().replace(/×/gu, 'x').replace(/[\s·_-]+/gu, '');
+}
+
+function catalogueInfo(spec: CatalogPart) {
+	const mcu = spec.category.startsWith('主控');
+	const [model, port, purpose] = terms.get(spec.model) ?? terms.get(spec.name)
+		?? [spec.name, mcu ? 'GPIO' : spec.category, mcu ? 'MCU 固件主控 ' + spec.category : spec.title];
+	const label = spec.title.includes(spec.name) ? spec.title : `${spec.name} · ${spec.title}`;
+	const name = label.startsWith(title + ' ') ? label : `${title} ${label}`;
+	const tags = [title, 'Maplen', spec.category, model, purpose, port].join(' ');
+	const aliases = [name, spec.name, spec.title];
+	const former = oldPorts.get(spec.model);
+	if (former) aliases.push(former);
+	return {
+		name, aliases,
+		description: `${name} · ${port} · ${purpose}`,
+		fields: { Name: name, 品牌: title, 器件型号: model, 用途: purpose, 接口类型: port, 标签: tags },
+		search: normalize([...aliases, spec.prefix, spec.model, tags].join(' ')),
+	};
+}
 
 export function instrumentProperties(spec: LabInstrument, system?: string) {
 	return {
@@ -73,39 +124,54 @@ export class InstrumentLibrary {
 			...Array.from(this.entries.values(), spec => ({ ...spec, category, attributes: (uuid?: string) => instrumentProperties(spec, uuid) })),
 			...labParts,
 		];
+		// Searching a large MCU catalogue must not render every native symbol.
+		const cache = new WeakMap<CatalogPart, ReturnType<typeof catalogueInfo>>();
+		const info = (spec: CatalogPart) => {
+			let item = cache.get(spec);
+			if (!item) {
+				item = catalogueInfo(spec);
+				cache.set(spec, item);
+			}
+			return item;
+		};
+		const attributes = (spec: CatalogPart): Record<string, string> => ({
+			Designator: `${spec.prefix}1`, ...info(spec).fields, ...spec.attributes(system),
+		});
 		const symbol = (spec: CatalogPart) => ({
 			uuid: spec.symbolId,
-			name: spec.name,
-			title: spec.name,
+			name: info(spec).name,
+			title: info(spec).name,
 			classification: [spec.category],
 			symbolType: 2 as ELIB_SymbolType,
-			description: spec.title,
-			data: new Blob([spec.source], { type: 'text/plain' }),
+			description: info(spec).description,
+			get data() { return new Blob([spec.source], { type: 'text/plain' }); },
 		});
 		const device = (spec: CatalogPart) => ({
 			uuid: spec.deviceId,
-			name: spec.name,
-			title: spec.title,
+			name: info(spec).name,
+			title: info(spec).name,
 			classification: [spec.category],
 			symbol: symbol(spec),
-			description: spec.title,
-			// The 4.1 placement dialog still copies this legacy field over
-			// attributes.Value, even when the latter is nonempty.
+			description: info(spec).description,
+			// Pro 4.1 copies this legacy field over attributes.Value.
 			value: spec.name,
-			// Pro 4.1.128 preserves '?' verbatim when creating from the provider.
-			// Use the first valid number. Read back the actual ref after placement.
-			attributes: { Designator: `${spec.prefix}1`, Name: spec.title, ...spec.attributes(system) },
+			attributes: attributes(spec),
 		});
-		function list<T>(props: ILIB_ExtendLibrarySearchProperty<{ symbolType?: ELIB_SymbolType }>, format: (spec: CatalogPart) => T) {
+		function list<T>(props: ILIB_ExtendLibrarySearchProperty<{ symbolType?: ELIB_SymbolType; attributes?: Record<string, string> }>, format: (spec: CatalogPart) => T) {
 			const { query = {}, page = 1, pageSize = 20 } = props;
 			const path = query.classification;
 			const selected = Array.isArray(path) ? path[0] : path?.primaryClassificationName;
-			// Match both “串口 MQTT” and “串口MQTT” in the placement dialog.
-			const searchable = (value: string) => value.toLowerCase().replace(/\s+/gu, '');
-			const keyword = query.wd && searchable(query.wd);
-			const results = entries().filter(spec => (!selected || selected === spec.category) && (!query.symbolType || query.symbolType === 2)
-				&& (!keyword || searchable([spec.name, spec.title, spec.prefix, spec.model, spec.category].join(' ')).includes(keyword))
-				&& (!query.listByTitles?.length || query.listByTitles.includes(spec.name) || query.listByTitles.includes(spec.title)));
+			const words = (query.wd ?? '').split(/\s+/u).map(normalize).filter(Boolean);
+			const fields = Object.entries(query.attributes ?? {}).filter(([, value]) => value.trim());
+			const results = entries().filter((spec) => {
+				if ((selected && selected !== spec.category) || (query.symbolType && query.symbolType !== 2)) return false;
+				const item = info(spec);
+				if (query.listByTitles?.length && !query.listByTitles.some(n => item.aliases.includes(n))) return false;
+				if (!words.every(word => item.search.includes(word))) return false;
+				if (!fields.length) return true;
+				const attrs = attributes(spec);
+				return fields.every(([key, value]) => Object.hasOwn(attrs, key) && normalize(attrs[key]).includes(normalize(value)));
+			});
 			const count = results.length;
 			return { count, lists: results.slice((page - 1) * pageSize, page * pageSize).map(format), page, pageSize, totalPage: Math.ceil(count / pageSize) };
 		}
@@ -117,7 +183,7 @@ export class InstrumentLibrary {
 			...common,
 			getList: async props => list(props, symbol),
 			getDetail: async (uuid) => {
-				const spec = entries().find(i => i.symbolId === uuid || i.name === uuid) ?? legacyDisplayParts.find(i => i.symbolId === uuid);
+				const spec = entries().find(i => i.symbolId === uuid || info(i).aliases.includes(uuid)) ?? legacyDisplayParts.find(i => i.symbolId === uuid);
 				return spec && symbol(spec);
 			},
 		};
@@ -126,7 +192,7 @@ export class InstrumentLibrary {
 			getList: async props => list(props, device),
 			getSupportedPreviewTypes: async () => ['S' as ELIB_PreviewType],
 			getDetail: async (uuid) => {
-				const spec = entries().find(i => i.deviceId === uuid || i.name === uuid) ?? legacyDisplayParts.find(i => i.deviceId === uuid);
+				const spec = entries().find(i => i.deviceId === uuid || info(i).aliases.includes(uuid)) ?? legacyDisplayParts.find(i => i.deviceId === uuid);
 				return spec && device(spec);
 			},
 		};
@@ -171,7 +237,7 @@ export class InstrumentLibrary {
 			throw new Error('请先注册仪器');
 		const libraryUuid = await this.install();
 		if (!libraryUuid)
-			throw new Error('当前编辑器未能注册 EDA-Cosim 仪器库');
+			throw new Error('当前编辑器未能注册 Prelude 仪器库');
 		const api = eda.sch_PrimitiveComponent;
 		await ensure();
 		let placed = await api.create({ libraryUuid, uuid: spec.deviceId }, x, y, undefined, 0, false, ...simulationFlags);
@@ -268,11 +334,11 @@ function instrumentSymbol(name: string, pins: InstrumentPin[], face: 'LOGIC' | '
 	return `${rows.map(r => JSON.stringify(r)).join('\n')}\n`;
 }
 
-const name = 'EDA-Cosim-LA4-v1';
+const name = 'Prelude LA4 四通道逻辑分析仪';
 const pins = instrumentPins(['D0', 'D1', 'D2', 'D3']);
 export const logic = lab.register({
 	name,
-	title: '四通道逻辑分析仪',
+	title: name,
 	prefix: 'LA',
 	model: 'LA1-v1',
 	deviceId: 'f7e594d888cd41ef8ccc11efb2524604',
@@ -282,11 +348,11 @@ export const logic = lab.register({
 	simulation: monitorProperties,
 });
 
-const scopeName = 'EDA-Cosim-SC4-v1';
+const scopeName = 'Prelude SC4 四通道示波器';
 const scopePins = instrumentPins(['CH1', 'CH2', 'CH3', 'CH4']);
 export const scope = lab.register({
 	name: scopeName,
-	title: '四通道示波器',
+	title: scopeName,
 	prefix: 'SC',
 	model: 'SC1-v1',
 	deviceId: '9a8930642bdd4b6bb0bf7e48cf9b5046',

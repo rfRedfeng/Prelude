@@ -19,7 +19,18 @@ flowchart TB
   G --> H[仪器窗口 / 验收报告]
 ```
 
+## 图页、扩展身份与运行时
+
+- [扩展清单](../src/extension/extension.json)用 `maplen-prelude` 和固定 UUID 登记。普通原理图 `sch` 负责转换，`simulationSchematicSimulIDE` 负责仿真图页菜单。后者是宿主图页类型。图纸保留兼容的符号、模型属性和接点，电路在 Prelude 中求解。
+- [器件库](../src/extension/src/instrument-library.ts)以 Prelude 注册图形与端子，行为由共享模型提供。菜单通过 [index.ts](../src/extension/src/index.ts) 分发至[图页控制器](../src/extension/src/controller.ts)，按图页串行处理运行、暂停、恢复与停止。启动前检查接线、当前页面和固件绑定。修改接线时停止原有调试并重新装配。
+- [事件路由](../src/extension/src/engine-router.ts)通过[宿主监听接口](https://prodocs.lceda.cn/cn/api/reference/pro-api.sch_event.addsimulationenginepulleventlistener.html)接收[动态仿真事件](https://prodocs.lceda.cn/cn/api/reference/pro-api.esch_dynamicsimulationenginepulleventtype.html)。主控、菜单与顶部事件共用同一图页控制器和一套联算时钟。`hostClock.control` 记录启动来源，`prelude` 表示主控或菜单，`eda` 表示宿主。顶部开始需核对当前工程、配对图框、网表与固件，重复开始不重置。即使此前没有顶部开始事件，暂停、继续、停止也会定位现有图页会话，既不新建求解器，也不接管调试或 MCP 验收。
+- 本地启停或收到 `SESSION_STATE_QUERY` 时，Prelude 用 [pushData](https://prodocs.lceda.cn/cn/api/reference/pro-api.sch_simulationengine.pushdata.html) 通知 `SESSION_STATE`，状态为 `RUNNING`、`PAUSED` 或 `STOPPED`。处理宿主的启停事件时不回发相同操作，避免循环。该接口返回 `void`，无法据此确认顶部界面刷新或其他引擎同步。[图页适配](../src/extension/src/native.ts)仅在支持时绘制临时标记，屏幕子页由双击打开，独立版不向原生灯体与表头重复推送 `STREAM_DATA`。[顶部菜单](../src/extension/src/playback-menu.ts)按状态更新扩展自己的菜单，停机恢复开始入口。4.1.128 的原生播放键未响应扩展的启动通知。双扩展并存仍需[真实客户端验收](验证状态.md)。
+- [固件绑定](../src/extension/src/firmware-bank.ts)按工程、图框、源页、实例 UID 和硬件配置区分主控。[本机存储](../src/extension/src/flash-store.ts)使用 `Prelude-Flash-v1`，校验记录身份和完整性。未授权持久化时可在当前会话加载镜像。
+- [环境自检](../src/extension/src/diagnostics.ts)检查宿主 API、清单版本、器件库和包内资源。构建前的 [SHA-256 清单](../src/REBUILD-INPUTS.sha256)与运行时的 `dist/resources.json` 在不同环节使用。详见[复建步骤](releases.md)。
+
 ## 替换一个组件
+
+可以先运行[可执行的器件和引擎示例](manual/components.md)，再按以下边界接入。
 
 - **主控引擎**　按 [ProcessorEngine 与 TimedChip](../src/kernel/port.ts) 实现装载、推进、采样和释放。芯片型号、端子、镜像边界和引擎 ID 分开登记。参考 [STM32 统一装配](../src/kernel/stm32-install.ts) 与[独立整机引擎](../src/kernel/machine/st.ts)。同一型号的物理封装、调试转接和整机后端用独立描述，测试时核对目标、引擎与固件 UID。
 - **器件**　参考 [BH1750](../src/core/devices/bh1750.ts)，按总线实现每实例状态并加入[共享清单](../src/core/devices/catalogue.ts)。插件负责[图形适配](../src/extension/src/registry.ts)与[封装匹配](../src/extension/src/catalogue.ts)。SHT31 和串口有专门的接入路径。用正接、断线、错地址和多实例隔离验证。

@@ -57,7 +57,7 @@ footer{font-size:11px;gap:4px;padding:8px 18px 6px 14px}
 <section>
  <div class="line"><label for="device">电流表</label><select id="device" aria-label="选择电流支路"></select></div>
  <div class="line" id="pathRow" hidden><label for="path">方向</label><select id="path"></select></div>
- <div class="reading" id="amps"><output id="current"></output><b>mA</b></div>
+ <div class="reading" id="amps"><output id="current"></output><b id="currentUnit">mA</b></div>
  <small id="direction">选择被测器件，读取支路电流</small>
 </section>
 <section>
@@ -74,9 +74,9 @@ footer{font-size:11px;gap:4px;padding:8px 18px 6px 14px}
 <script src="../iframe/sizing.js"></script>
 <script>
 'use strict';
-const bus=eda.sys_MessageBus, topic='esp-cosim-telemetry-v51', $=id=>document.getElementById(id);
-let slot=-1, last=null, average=false;
-function post(type,args={}){if(slot>=0)bus.publish('esp-cosim-control-v51',{slot,type,...args});}
+const bus=eda.sys_MessageBus, topic='prelude-telemetry-v1', $=id=>document.getElementById(id);
+let slot=-1, last=null, average=false, initial=true;
+function post(type,args={}){if(slot>=0)bus.publish('prelude-control-v1',{slot,type,...args});}
 function query(){return {device:$('device').value,positive:$('positive').value,negative:$('negative').value,average};}
 function setSampling(next){
  if(next===average)return;
@@ -89,13 +89,13 @@ function setSampling(next){
 $('instant').onclick=()=>setSampling(false);
 $('average').onclick=()=>setSampling(true);
 function poll(){
- if(slot<0)return bus.publish('esp-cosim-control-v51','snapshot');
+ if(slot<0)return bus.publish('prelude-control-v1','snapshot');
  post('poll',{meter:query()});
 }
 const subscriptions=[bus.subscribe(topic,data=>{
  const n=data?.panels?.indexOf('@meter')??-1;
  if(n===slot)return;
- slot=n;last=null;
+ slot=n;last=null;initial=true;
  $('current').textContent=$('voltage').textContent='';$('time').textContent='—';
  $('state').textContent='等待读取图页';$('state').classList.remove('on');
  $('direction').textContent='请选择电流支路';$('reference').textContent='等待选择测点';
@@ -106,6 +106,12 @@ const subscriptions=[bus.subscribe(topic,data=>{
  last=s;
  menu('device',s.devices.map(d=>[d.uid,d.ref]),'选择器件');
  for(const id of ['positive','negative'])menu(id,s.terminals.map(t=>[t.id,t.label]),'选择测点');
+ if(initial&&!s.edited&&s.devices.length){
+  initial=false;
+  const resistor=s.devices.find(d=>/^R1$/i.test(d.ref))||s.devices.find(d=>/^R[1-9]\d*$/i.test(d.ref));
+  const branch=s.devices.find(d=>/^LED[1-9]\d*$/i.test(d.ref))||resistor;
+  if(branch&&!$('device').value){$('device').value=branch.uid;refresh();poll();return;}
+ }
  if(s.edited){for(const id of ['device','positive','negative'])$(id).value='';}
  refresh();
 })];
@@ -135,12 +141,16 @@ function refresh(){
  $('pathRow').hidden=branches.length<2;
  $('state').textContent=s.edited?'接线已更改':!live?'等待启动':waiting?'正在读取':collecting?'采集中':s.paused?'已暂停':'测量中';
  $('state').classList.toggle('on',live&&!s.paused);
- $('current').textContent=fmt(readyToRead?b?.ma:null);
+ const micro=readyToRead&&b?.path?.startsWith('VDD → GND')&&Number.isFinite(b.ma)&&Math.abs(b.ma)<0.001&&b.ma!==0;
+ $('currentUnit').textContent=micro?'µA':'mA';
+ $('current').textContent=fmt(readyToRead?(micro?b.ma*1000:b?.ma):null);
  const ready=live&&q.positive&&q.negative&&q.positive===s.positive&&q.negative===s.negative;
  const v=pair?(ready?s.voltage:null):b?.drop;
  $('voltage').textContent=fmt(readyToRead?v:null);
  const text=b?b.ref+'  ·  '+b.path:!q.device?'请选择电流支路':!live?'等待电路运行':s.device!==q.device?'正在读取':'该器件没有可读支路';
- $('direction').textContent=text+(readyToRead&&b&&b.ma==null?'  ·  浮空或未知':'');
+ const signal=b?.path.endsWith(' → VSS');
+ $('direction').textContent=text+(readyToRead&&b&&b.ma==null?'  ·  浮空或未知':'')+(signal?'  ·  信号脚':'');
+ $('direction').title=signal?'信号引脚电流，不含芯片自身的供电电流。':'';
  $('reference').textContent=!pair?(b?text:'跟随上方支路'):!ready?'电压 = 正表笔 − 负表笔':readyToRead&&v==null?'测点浮空或不可用':'正表笔 − 负表笔';
  $('time').textContent=live?(s.us/1000).toFixed(3)+' ms':'—';
 }

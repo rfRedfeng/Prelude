@@ -141,3 +141,50 @@ test('联算供电固定，运行时电阻按内核确认更新并清除过期�
 	assert.equal(item.drop, null);
 	assert.deepEqual(ctx.records, ['联算电阻 · R1 → 2200 Ω', '联算电阻调整 · 330 Ω']);
 });
+
+test('定时随机按字段控制单次幅度，边界内持续变化，0 保持当前值', () => {
+	const { ctx, fields } = withSensor();
+	const inputs = structuredClone(fields);
+	const environment = new Environment(inputs, (name, value) => {
+		inputs.find(i => i.name === name).value = value;
+		return true;
+	});
+	const device = { inputs, environment };
+	ctx.session = { board: ctx.board, sensorFor: () => device, cpu: { cycles: () => 0, cycles_per_us: () => 80 } };
+	const settings = { periodMs: 100, ranges: [{ name: 'temperature', min: 20, max: 30, maxStep: 2 },
+		{ name: 'humidity', min: 0, max: 100, maxStep: 0 }] };
+	for (const maxStep of [-1, NaN, Infinity, null, '2', 1.01, 166]) {
+		const bad = structuredClone(settings);
+		bad.ranges[0].maxStep = maxStep;
+		assert.equal(adjust(variation(bad), ctx).kind, 'error');
+	}
+	assert.equal(adjust(input(30), ctx).kind, 'sensor');
+	assert.equal(adjust(variation(settings), ctx).kind, 'sensor');
+	for (let i = 1; i <= 500; ++i) {
+		const before = inputs[0].value;
+		environment.advance(i * 100000);
+		const t = inputs[0].value;
+		assert.ok(t >= 20 && t <= 30 && t !== before && Math.abs(t - before) <= 2.000001);
+		assert.equal(inputs[1].value, fields[1].value);
+	}
+	const latest = inputs[0].value;
+	const update = structuredClone(settings);
+	update.ranges[0].maxStep = 0;
+	update.ranges[1].maxStep = 0.1;
+	assert.equal(adjust(variation(update), ctx).kind, 'sensor');
+	environment.advance(100000);
+	assert.equal(inputs[0].value, latest);
+	assert.ok(Math.abs(Math.abs(inputs[1].value - fields[1].value) - 0.1) < 0.000001);
+});
+
+test('小数输入不因取整超出单次上限，固定范围优先', () => {
+	const inputs = [{ name: 'pressure', min: 300, max: 1100, value: 1013.25 }];
+	const env = new Environment(inputs, (_, value) => { inputs[0].value = value; return true; });
+	const range = { name: 'pressure', min: 1013.2, max: 1013.3, maxStep: 0.1 };
+	env.configure(0, inputs, { periodMs: 100, ranges: [range] });
+	env.advance(100000);
+	assert.ok([1013.2, 1013.3].includes(inputs[0].value));
+	env.configure(0, inputs, { periodMs: 100, ranges: [{ ...range, min: 1013.3 }] });
+	env.advance(100000);
+	assert.equal(inputs[0].value, 1013.3);
+});

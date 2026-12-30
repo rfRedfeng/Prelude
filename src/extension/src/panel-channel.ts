@@ -10,7 +10,7 @@ import type { Simulation } from './session.ts';
 import { solve } from './circuit.ts';
 import { courseOptions, courseStops } from './course-firmware.ts';
 import { debugEnabled, debugState } from './debug.ts';
-import { integrated } from './engine-router.ts';
+import { compatibility, integrated } from './engine-profile.ts';
 import { exampleOptions } from './firmware-examples.ts';
 import { targets } from './firmware.ts';
 import { logId, openLog, openMonitor, readings, resizeMonitor, telemetry, windowId } from './monitor.ts';
@@ -47,6 +47,7 @@ interface Snapshot {
 
 type PanelRequest
 	= | { type: 'debugMemory'; slot: number; uid: string; address: number }
+		| { type: 'storagePage'; slot: number; uid: string; startedAt: string; address: number; lastProgram: boolean }
 		| { type: 'logWindow'; slot: number; uid: string }
 		| { type: 'logResize'; slot: number; width: number; height: number }
 		| { type: 'pinWatch'; slot: number; uid: string; pins: number[] }
@@ -59,6 +60,14 @@ type PanelRequest
 
 // Own display slots, refresh throttling, telemetry and user-initiated exports.
 // This adapter never advances the processor or changes wiring.
+const flashStatus = {
+	saved: '已保存到本机',
+	restored: '已恢复本机 Flash',
+	session: '仅本次会话',
+	exampleSaved: '已记住内置示例 · 重开时加载包内固件',
+	exampleRestored: '已恢复内置示例 · 从包内固件启动',
+};
+
 function firmwareOptions(part: Board['mcu'], image?: Image) {
 	const target = targets.get(part.profile);
 	const terminalNames = Object.fromEntries([...target.terminals].map(([name, io]) => [io, name]));
@@ -86,7 +95,7 @@ function firmwareOptions(part: Board['mcu'], image?: Image) {
 					flash: target.importer.flash?.defaults,
 				}
 			: null,
-		firmwareSummary: [image?.summary, image?.flash === 'restored' ? '已恢复本机 Flash' : image?.flash === 'saved' ? '已保存到本机' : image?.flash === 'session' ? '仅本次会话' : ''].filter(Boolean).join(' · '),
+		firmwareSummary: [image?.summary, image?.flash ? flashStatus[image.flash] : ''].filter(Boolean).join(' · '),
 		logFormat: logFormat(part.profile),
 		firmwareHint: target.hint,
 	};
@@ -95,6 +104,7 @@ function firmwareOptions(part: Board['mcu'], image?: Image) {
 export class PanelChannel {
 	slots: string[] = [];
 	private opened = new Set<number>();
+	private opening = new Map<string, Promise<boolean | undefined>>();
 	private logs = new Set<number>();
 	private pins = new Map<string, { profile: string; pins: number[] }>();
 	private logsUntil = 0;
@@ -111,6 +121,7 @@ export class PanelChannel {
 	}
 
 	async close() {
+		this.opening.clear();
 		// On the start page Pro reports isIFrameAlreadyExist=false for a
 		// still-visible floating panel. Close only IDs opened by this owner.
 		for (const slot of this.opened)
@@ -157,6 +168,17 @@ export class PanelChannel {
 	}
 
 	async show(uid: string) {
+		const pending = this.opening.get(uid);
+		if (pending) return pending;
+		const request = this.open(uid);
+		this.opening.set(uid, request);
+		try { return await request; }
+		finally {
+			if (this.opening.get(uid) === request) this.opening.delete(uid);
+		}
+	}
+
+	private async open(uid: string) {
 		const state = this.snapshot();
 		const device = integrated ? state.native?.instrument(uid) : undefined;
 		const instrument = device?.kind ?? (integrated && uid === '@meter' ? 'meter' : undefined);
@@ -166,20 +188,35 @@ export class PanelChannel {
 			: this.history.devices.find(p => p.uid === uid)?.ref;
 		if (!title)
 			return;
-		if (!this.slots.includes(uid)) {
-			const free = this.slots.indexOf('');
+		const slots = this.slots;
+		const reserved = !slots.includes(uid);
+		if (reserved) {
+			const free = slots.indexOf('');
 			if (free >= 0)
-				this.slots[free] = uid;
-			else if (this.slots.length >= 16)
+				slots[free] = uid;
+			else if (slots.length >= 16)
 				throw new Error('最多打开 16 个实例，请解除图页绑定后重试');
-			else this.slots.push(uid);
+			else slots.push(uid);
 		}
-		const slot = this.slots.indexOf(uid);
+		const slot = slots.indexOf(uid);
 		const model = integrated && state.native?.board.parts.find(p => p.uid === uid)?.model;
 		const serial = model === 'MQTT' ? 'mqtt' : model === 'COM' ? 'com' : undefined;
 		const heading = serial ? title + (serial === 'com' ? ' · PC 串口' : ' · 串口 MQTT') : title;
-		if (!await openMonitor(slot, heading, !!device, serial, instrument))
-			throw new Error('窗口不可用');
+		try {
+			await openMonitor(slot, heading, !!device, serial, instrument);
+		}
+		catch (error) {
+			// Preserve preassigned MCU slots and the indices used by other panels.
+			if (reserved && slots[slot] === uid && !this.logs.has(slot)) {
+				slots[slot] = '';
+				while (slots.at(-1) === '') slots.pop();
+			}
+			throw error;
+		}
+		if (this.slots !== slots || slots[slot] !== uid) {
+			if (!this.slots[slot]) await eda.sys_IFrame.closeIFrame(windowId(slot));
+			return;
+		}
 		this.opened.add(slot);
 		this.publish();
 		return true;
@@ -187,6 +224,21 @@ export class PanelChannel {
 
 	receive(command: PanelRequest) {
 		const state = this.snapshot();
+		if (command.type === 'storagePage') {
+			const { uid, slot, startedAt, address, lastProgram } = command;
+			const engine = state.sim?.engine;
+			if (!(engine instanceof WireEngine) || state.busy || state.wiringEdited || !startedAt
+				|| startedAt !== this.history.run?.startedAt || !Number.isInteger(slot) || !uid || this.slots[slot] !== uid
+				|| typeof lastProgram !== 'boolean' || !Number.isSafeInteger(address) || address < 0 || address > 0x3FFF00 || address % 256)
+				return;
+			const chip = engine.peripherals.storage.get(uid);
+			if (!chip?.inspectPage) return;
+			// Only read the requested 256 bytes. Never include memory in regular
+			// telemetry, circuit exports, logs or the firmware bank.
+			return eda.sys_MessageBus.publish(`${telemetry}-storage-${slot}`, {
+				uid, startedAt, address, lastProgram, page: chip.inspectPage(address, lastProgram),
+			});
+		}
 		if (command.type === 'logResize') {
 			const { slot, width, height } = command;
 			if (!this.logs.has(slot) || !Number.isFinite(width) || !Number.isFinite(height))
@@ -203,11 +255,10 @@ export class PanelChannel {
 			if (!Number.isInteger(slot) || !uid || this.slots[slot] !== uid || !part || state.busy)
 				return;
 			if (command.type === 'logWindow') {
-				return openLog(slot, part.ref).then(async (ok) => {
-					if (!ok)
-						return tell('无法打开独立固件日志');
-					if (this.slots[slot] !== uid) {
-						await eda.sys_IFrame.closeIFrame(logId(slot));
+				const slots = this.slots;
+				return openLog(slot, part.ref).then(async () => {
+					if (this.slots !== slots || slots[slot] !== uid) {
+						if (!this.logs.has(slot)) await eda.sys_IFrame.closeIFrame(logId(slot));
 						return;
 					}
 					this.logs.add(slot);
@@ -360,7 +411,8 @@ export class PanelChannel {
 					})
 				: [];
 			const flash = state.images.get(part.uid)?.flash;
-			return { pinWatch: selected, unconnected, flashSaved: flash === 'restored' || flash === 'saved', flashFault: !!state.flashFaults?.has(part.uid) };
+			return { pinWatch: selected, unconnected, exampleSaved: flash === 'exampleSaved' || flash === 'exampleRestored',
+				flashSaved: flash === 'restored' || flash === 'saved', flashFault: !!state.flashFaults?.has(part.uid) };
 		};
 		const selected = new Set(this.slots.filter(uid => available.has(uid)));
 		for (const list of this.watches.values()) {
@@ -423,7 +475,8 @@ export class PanelChannel {
 			integrated,
 			direct: !!native?.map.direct,
 			hostPaused: !integrated && !!native?.ownsOutput,
-			nativeLights: state.hostActive && !!native?.lights.size,
+			followHost: !!native?.followHost,
+			nativeLights: compatibility && !!native?.followHost && !!native.lights.size,
 			measured: native?.measured ?? [],
 			panels: this.slots.slice(),
 			taps: native?.taps ?? [],

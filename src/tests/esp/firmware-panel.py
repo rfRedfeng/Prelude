@@ -12,19 +12,19 @@ ROOT = Path(__file__).resolve().parents[2]
 BUS = """
 const handlers = new Map();
 window.subscribed = topic => handlers.has(topic);
-window.deliver = state => handlers.get('esp-cosim-telemetry-v51')(state);
+window.deliver = state => handlers.get('prelude-telemetry-v1')(state);
 window.receive = (topic, message) => handlers.get(topic)(message);
 window.commands = [];
 window.logCommands = [];
 window.replies = [];
 window.eda = {sys_MessageBus: {
   publish(topic, message) {
-    if (topic==='esp-cosim-control-v51' && message?.type==='firmware') {
+    if (topic==='prelude-control-v1' && message?.type==='firmware') {
       commands.push(structuredClone(message));
     }
-    if (topic==='esp-cosim-control-v51' && ['poll','logWindow','logResize','resize','export'].includes(message?.type))
+    if (topic==='prelude-control-v1' && ['poll','logWindow','logResize','resize','export'].includes(message?.type))
       logCommands.push(structuredClone(message));
-    if (topic.startsWith('esp-cosim-build-') && topic.endsWith('-reply'))
+    if (topic.startsWith('prelude-build-') && topic.endsWith('-reply'))
       replies.push([topic, structuredClone(message)]);
   },
   subscribe(topic, callback) {
@@ -265,7 +265,7 @@ def exercise(browser, work, folder, files, slot):
         assert message['uid'] == 'U' + str(slot + 1) and message['slot'] == slot
         action = message['action']
         assert isinstance(action['build'], str) and action['build']
-        topic = 'esp-cosim-build-' + action['build']
+        topic = 'prelude-build-' + action['build']
         assert page.evaluate('topic=>subscribed(topic)', topic)
         assert all(set(item) == {'name', 'size'} for item in action['files'])
         names = [item['name'] for item in action['files']]
@@ -361,7 +361,7 @@ def exercise_flash(browser, work, folder, files):
         assert action['flash'] is True
         assert action['files'] == [dict(name=Path(name).name, offset=offset, size=len(files[name]))
                                    for name, offset in pairs]
-        topic = 'esp-cosim-build-' + action['build']
+        topic = 'prelude-build-' + action['build']
         for i, (name, _) in enumerate(pairs):
             request = dict(index=i, offset=0, length=16)
             page.evaluate('([t,req])=>receive(t,req)', [topic, request])

@@ -125,3 +125,53 @@ test('MQTT 不继承课堂主题，AT 能留空，透传和映射须明确选择
 	assert.equal(serialNotification(custom, custom.downTopic, '{"enabled":1}'), 'EN=1');
 	assert.throws(() => serialCommand(custom, 'T=26.5'), /不匹配/);
 });
+
+test('三份工程使用相同的示例名称、接线提示和固件目标约束', () => {
+	const expected = [
+		['thermalDemo', 'thermal', '温控灯', 'thermal.bin', 'IO5'],
+		['pwmDemo', 'pwm', 'PWM 与仪器', 'pwm-layout-c3.bin', 'IO6'],
+		['displaysDemo', 'displays', 'LCD 与 OLED', 'cat-typing-c3.bin', '0x3C'],
+	];
+	for (const [action, id, title, file, hint] of expected) {
+		assert.equal(isExampleAction(action), true);
+		const menu = exampleOptions('esp32c3', true, {}, id);
+		const button = menu.examples.find(item => item.action === action);
+		assert.equal(button.title, title);
+		assert.equal(button.hint, menu.activeExampleHint);
+		assert.ok(button.hint.includes(hint));
+		const { asset, example } = exampleImage(action, 'esp32c3', true);
+		assert.equal(asset, file);
+		assert.equal(example, id);
+		assert.throws(() => exampleImage(action, 'esp32c3', false), /逐位/);
+		if (id !== 'thermal') {
+			assert.throws(() => exampleImage(action, 'esp32s3', true), /ESP32-C3/);
+			assert.equal(exampleOptions('esp32s3', true, {}, id).activeExampleHint, undefined);
+		}
+	}
+});
+
+test('切换到同 UID 的新工程后，旧工程迟到的 Flash 失败不能污染当前绑定', async () => {
+	const { FirmwareBank } = await import('../../src/firmware-bank.ts');
+	const { FlashUnavailable } = await import('../../src/flash-store.ts');
+	const raw = fixture();
+	const board = convert(symbols(raw), raw.components, []);
+	const part = board.mcu;
+	const original = { project: 'a', frame: 'frame', source: 'source' };
+	const other = { ...original, project: 'b' };
+	const read = Promise.withResolvers();
+	const write = Promise.withResolvers();
+	const warnings = [];
+	const bank = new FirmwareBank({ read: () => read.promise, write: () => write.promise }, message => warnings.push(message));
+	const pending = bank.restore(board, original);
+	bank.prepare(board, other);
+	read.reject(new Error('旧工程文件无效'));
+	await pending;
+	assert.equal(bank.faults.size, 0);
+	bank.prepare(board, original);
+	const saving = bank.program(part, { name: 'a.bin', uid: part.uid, profile: part.profile, target: 'esp32c3', bytes: Uint8Array.of(1) });
+	bank.prepare(board, other);
+	write.reject(new FlashUnavailable('denied'));
+	await assert.rejects(saving, /主控已变化/);
+	assert.equal(bank.images.size, 0);
+	assert.deepEqual(warnings, []);
+});

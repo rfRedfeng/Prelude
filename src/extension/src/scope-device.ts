@@ -1,6 +1,6 @@
 import type { AnalyzerBody } from './analyzer-device.ts';
 import { channels, instrumentKey } from './analyzer-device.ts';
-import { scope } from './instrument-library.ts';
+import { isInstrumentPort, scope } from './instrument-library.ts';
 import { body } from './registry.ts';
 
 // The PRV model is only the editor's ERC carrier. A native Scope or a
@@ -13,7 +13,7 @@ export async function readScope(item: ISCH_PrimitiveComponent): Promise<Analyzer
 	const attrs = item.getState_OtherProperty();
 	const ref = item.getState_Designator() ?? '';
 	const id = item.getState_PrimitiveId();
-	if (!isScope(item) || !/^SC[1-9]\d*$/.test(ref) || attrs?.['Cosim Port'] !== scope.name
+	if (!isScope(item) || !/^SC[1-9]\d*$/.test(ref) || !attrs || !isInstrumentPort(scope, attrs['Cosim Port'])
 		|| attrs['Sim Model'] !== body('probe').uuid || attrs['Sim Model Title'] !== 'PRV') {
 		throw new Error(`${ref} 示波器身份或仿真模型无效`);
 	}

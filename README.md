@@ -7,8 +7,9 @@
   <a href="LICENSE"><img alt="自有源码 Apache-2.0" src="https://img.shields.io/badge/source-Apache--2.0-136e82"></a>
   <a href="src/README.md"><img alt="Node 24" src="https://img.shields.io/badge/Node.js-24.x-397646"></a>
   <a href=".github/workflows/ci.yml"><img alt="持续集成" src="https://img.shields.io/badge/CI-GitHub_Actions-225db4"></a>
-  <a href="docs/releases.md"><img alt="Prelude V1.0.0" src="https://img.shields.io/badge/EEXT-v1.0.0-5842a1"></a>
+  <a href="docs/releases.md"><img alt="Prelude v1.0.0" src="https://img.shields.io/badge/EEXT-v1.0.0-5842a1"></a>
   <p>
+    <a href="docs/README.md">教程目录</a> ·
     <a href="#快速开始">快速开始</a> ·
     <a href="#支持哪些芯片">芯片清单</a> ·
     <a href="#编译和加载固件">固件编译</a> ·
@@ -33,7 +34,9 @@
 | ![拨动开关并用示波器和逻辑分析仪测量](docs/assets/instruments.gif) | ![LCD 逐字显示，OLED 上的小猫眨眼](docs/assets/displays.gif) |
 | 两只开关控制亮灭。改变程序的定时参数，用示波器验证 PWM 周期是否从 10 ms 变为 20 ms。 | 固件在同一条 I²C 总线上写入两块屏幕。拔掉一块屏的 SDA，观察另一块是否还能刷新。 |
 
-三个[示例工程](examples/README.md)均含 `.epro2` 原理图和 ESP-IDF 固件源码。动图取自早期版本实录，V1.0.0 在仿真页双击每颗主控分别加载固件。
+上面三个 ESP32-C3 演示提供 ESP-IDF 固件源码。想试 STM32，可接着做 **[04 三总线与 OLED](docs/manual/buses.md)**。一颗 F429IG 通过 I²C、单线和 SPI 读取光照、气压、温湿度、陀螺仪和外置 Flash，把结果送到同一块屏幕。
+
+四个[配套工程](examples/README.md)都能从空白仿真页一键搭建，也能导入 `.epro2`。**固件随插件提供**。动图取自早期版本，独立版的菜单、读数窗口和安装方式请按下文操作。
 
 ## 还可以做什么
 
@@ -41,19 +44,43 @@
 | --- | --- | --- |
 | 原理图评审 | 把已有单页原理图转换为仿真页，检查封装、供电、上拉和脚号 | 同一段程序在正确接线、断线和错接时的引脚电平、协议应答和支路电流 |
 | 固件调试 | 保持电路不变，替换两个版本的 BIN，从复位入口单步执行 | 运行到指定 PC，比较寄存器、主 RAM、串口和固件日志 |
-| 驱动开发 | 在同一条总线上挂多个器件，手动改输入或固定随机种子 | 地址、片选、数据帧、校验和显示内容是否与驱动预期一致 |
+| 驱动开发 | 在同一条总线上挂多个器件，手动改输入或为各项读数设置波动幅度 | 地址、片选、数据帧、校验和显示内容是否与驱动预期一致 |
 | 课堂实验 | 给学生一张灯不亮的图，允许测量和改线，保留同一份固件 | 通过一次只改一根线的对照实验解释故障 |
 | 物联网联调 | 把仿真 MCU 的 UART 接到串口或 MQTT 连接器 | 对照主控收发、客户端消息与 LED 电流，确认控制指令走完整个回路 |
 | 自动化回归 | 用 CLI 或 AI 客户端重复施加按键、温度或脉冲输入 | 在报告里找到首次偏差发生的时刻、期望值与实际值 |
 
 ## 快速开始
 
-**只体验温控灯，准备一个插件就够了。** V1.0.0 将仿真、测量、固件日志和指令调试放在同一个 `Prelude-v1.0.0.eext` 里。内置示例无需安装编译器、Node.js 或 MCP 服务。
+**体验内置示例无需编译**。准备嘉立创 EDA 专业版桌面客户端、`Prelude-v1.0.0.eext` 和同批次的 `SHA256SUMS`。插件包含仿真、仪器、固件日志和指令调试，无需安装 Node.js、MCP 或原版 SimulIDE 扩展。
 
-1. 从 [Releases](https://github.com/rfRedfeng/Prelude/releases) 取得对应版本的 EEXT 和 `SHA256SUMS`。在 PowerShell 运行 `Get-FileHash -Algorithm SHA256 .\Prelude-v1.0.0.eext` 核对摘要。
-2. **先备份工程和原插件。** Prelude 沿用 SimulIDE 扩展 ID，客户端可能提示替换。打开嘉立创 EDA 专业版桌面端的「高级 → 扩展管理器」，导入并启用插件，按提示重新打开工程。参考环境为 Windows 专业版 4.1.128。
-3. 在工程中新建空白 SimulIDE 仿真页，选择「嵌入式仿真 → 示例 → 智能温控灯」。双击主控 U1，选「示例固件 → 温控灯」，打开「固件日志」。
-4. 双击 SHT31，选择「手动」。点击图页顶部 ▶，确认电气规则检查通过且仿真时间开始推进。按下表改变温度，每次等固件读到新值。**中间保持同一轮运行。**
+> v1.0.0 尚在发布前验收。已在现有 Windows 4.1.128 客户端导入独立包并运行四个工程副本。干净环境安装、与原版共存、升级、卸载及完整保存重开仍需验证。试用请使用工程副本，核对[验证状态](docs/验证状态.md)。正式发布后从 [Releases](https://github.com/rfRedfeng/Prelude/releases) 获取交付物。
+
+1. 在 PowerShell 运行 `Get-FileHash -Algorithm SHA256 .\Prelude-v1.0.0.eext` 核对安装包摘要。备份工程和旧安装包，在「高级 → 扩展管理器」导入并启用 **Prelude 1.0.0**。独立版使用固定 UUID `2e5226685b954c85b44a0765bcf6c44b`。**如果提示替换 SimulIDE，请取消安装**。
+2. 新建一张**空白 SimulIDE 类型仿真页**，在「高级 → Prelude → 帮助」运行「环境自检」。下文将「高级 → Prelude」简称为「Prelude」。
+3. 选择「Prelude → 示例 → 智能温控灯」。插件放置器件、接线并自动绑定固件。双击 U1 或选「Prelude → 图页 → 主控与日志」，打开「固件日志」。双击 SHT31，选择手动输入。
+4. 在主控面板点「开始」，或选择「Prelude → 运行 → 开始」。**点一次就会同时运行固件和电路仿真**。确认「电路联算中」和仿真时钟推进，在「引脚」查看 IO7，在「监视器件」核对 LED 支路电流。暂停、继续和停止也可在主控面板操作。
+
+**只需启动一次。** 主控、Prelude 菜单和同一图页收到的 EDA 顶部事件控制同一轮 Prelude 联算。重复开始不会重置固件。即使从主控启动，收到顶部暂停、继续或停止事件也会生效。若顶部提示安装其他仿真引擎，关闭提示并确认顶部已停止，再从主控开始。
+
+Prelude 会把本地启停状态通知 EDA。顶部「Prelude → 运行」随主控切换可用操作。实测 4.1.128 的原生播放栏能控制 Prelude，反向通知无法控制原生引擎。如果从原生圆形按钮启动，请从同一排按钮暂停或停止，两端都能接收。独立版不重复写入原生灯体或表头。请以 Prelude 仪表为准，见[顶部播放与联算](docs/manual/troubleshooting.md#顶部播放与联算)。
+
+### 选择一个实验
+
+在每张新空白页选择一个示例即可。需要研究原图或保存的布局时，也可单独导入工程。停机后双击 U1，在「示例固件」中核对或恢复对应程序。
+
+| Prelude → 示例 | 工程文件 | 示例固件 | 对照教程 |
+| --- | --- | --- | --- |
+| 智能温控灯 | [Prelude-01.epro2](examples/01-Temperature-LED/Prelude-01.epro2) | 温控灯 | [读日志、测电流、查错线](docs/manual/quickstart.md) |
+| PWM 与虚拟仪器 | [Prelude-02.epro2](examples/02-PWM-Instruments/Prelude-02.epro2) | PWM 与仪器 | [同步观察 PWM 和 I²C](docs/manual/pwm.md) |
+| LCD/OLED 双屏 | [Prelude-03.epro2](examples/03-LCD-OLED/Prelude-03.epro2) | LCD 与 OLED | [核对双屏地址与画面](docs/manual/displays.md) |
+| 三总线与 OLED | [Prelude-04.epro2](examples/04-Bus-Display/Prelude-04.epro2) | 三总线与 OLED | [联调 F429、传感器与外置 Flash](docs/manual/buses.md) |
+| MQTT 温控灯 | 空白页生成 | MQTT · AT | [授权服务并用 MQTTX 控灯](docs/reference/mqtt.md) |
+
+导入 01 先打开普通原理图，保留原图标签再切到配套仿真页。02、03、04 直接打开已有的仿真页。导入的图页无需再次放置示例。
+
+### 为什么两次 29 °C 的灯态不同
+
+在 01 的**同一轮运行**中依次改变温度，每次等到新的 `THERMO` 读数。程序在两个阈值之间保留上一次灯态。
 
 | 输入顺序 | ① 28 °C | ② 29 °C | ③ 30 °C | ④ 29 °C | ⑤ 28 °C |
 | --- | --- | --- | --- | --- | --- |
@@ -62,7 +89,7 @@
 
 **再做一次故障实验。** 停机，保存测试副本。只把 LED 支路从 IO7 移到 IO8，保持固件不变。重新升到 30 °C，查看日志、IO7 电压和灯的支路电流。程序仍然控制 IO7，灯却接在 IO8。把线接回去再试一次。
 
-[安装与回退](docs/安装指南.md) · [从空白页接线](docs/manual/quickstart.md) · [导入三份示例工程](docs/示例工程手册.md) · [常见问题](docs/常见问题.md)
+[安装与回退](docs/安装指南.md) · [从空白页接线](docs/manual/quickstart.md) · [导入示例工程](docs/示例工程手册.md) · [常见问题](docs/常见问题.md)
 
 ## 在自己的原理图上运行
 
@@ -79,7 +106,7 @@ flowchart LR
   C --> G[电压、电流、波形和屏幕]
 ```
 
-1. 在同一工程里创建并打开空白 SimulIDE 页，回到普通原理图，选「嵌入式仿真 → 更新/转换到仿真」。
+1. 在同一工程里创建并打开空白 SimulIDE 页，回到普通原理图，选「Prelude → 更新/转换到仿真」。
 2. 核对器件匹配，尤其是未识别的 U 器件。需要逐脚确认时，在原图选「转换并手动绑定器件」。对照物理脚号、信号名和网络，再点「校验并应用」。
 3. 在生成的仿真页检查供电、地、总线和上拉。双击每颗主控，分别导入对应固件。启动后按位号查看各自的日志、引脚和器件状态。
 4. 修改原理图后，从原图再次更新仿真页。复测时优先保持固件和输入不变，以便判断是哪一处接线改变了结果。
@@ -98,14 +125,18 @@ flowchart LR
 
 选型时先查完整料号和封装，再查所需外设。**实体封装、调试转接和整机配置存在重叠，数量不能相加当作芯片总数。**
 
-| 系列 | V1.0.0 的入口 | 已覆盖的代表性实验 |
+| 系列 | v1.0.0 的入口 | 已覆盖的代表性实验 |
 | --- | --- | --- |
 | ESP32-C3、ESP32-S3 | C3-WROOM-02-N4 模组、S3 虚拟转接 | 温控灯、I²C、UART 和 GPIO。S3 可切换观察两个处理器核 |
 | ESP32、ESP32-C5、C6、P4、S31 | 六项调试转接，P4 分 v1.0 和 v3.1 | ROM 启动、UART0、IO2/4/5 软件 GPIO 与开关灯。未接出 I²C、射频及高速外设复用波形 |
-| STM32F103 | 15 款实体封装，另有 F103C8 专用转接 | HAL 温控灯、GPIO、I²C1、SysTick 和部分中断 |
-| STM32F407、F429 | 6 款 F407、9 款 F429 实体封装，另有 F429IG 转接 | 整数指令、GPIO、部分时钟与定时器、传感器和信号发生器 |
+| STM32F103 | 15 款完整封装，另有 STM32F103C8 示例模块 | HAL 温控灯、GPIO、I²C1、SysTick 和部分中断 |
+| STM32F407、F429 | 6 款 F407、9 款 F429 完整封装，另有 STM32F429IG 示例模块 | 整数指令、GPIO、部分时钟与定时器、传感器和信号发生器 |
 | STM32F1 / F4 通用调试 | 242 个按目标 ID 选择的 GPIO 转接 | 主 SRAM、指令单步与 A/B/C 部分端口。完整 HAL 启动所需的 PLL、DMA 等要单独核对 |
 | STM32 整机 | 18 个系列、54 项 `.soc` 配置 | GPIO 和 SysTick 探针。F103C8、F411VE 另有真实 CubeMX 工程验证 |
+
+**在「库 → 器件 → Prelude」可以搜索 349 个条目。** 其中 336 个主控条目分为 31 个完整封装、2 个示例模块、7 个 ESP 虚拟转接、242 个 STM32 GPIO 调试和 54 个 STM32 整机调试。其他 13 个条目包括 5 种传感器、3 种仪器、2 种通信连接器、2 种显示屏和 1 种存储器。[按型号、用途和接口检索](docs/manual/measure.md)
+
+**F429 该选哪一个？** 复核实际原理图时搜索 `STM32F429IGT6`，选择「主控 · 完整封装」下的 LQFP176（C54328），按 176 个物理脚逐一核对。复现 [04 三总线与 OLED](docs/manual/buses.md)时选择「主控 · 示例模块」下的 `STM32F429IG`，只引出实验用的 12 个端子。两者都运行 `stm32f429ig` 目标，不能照搬脚号和接线。
 
 <details>
 <summary><strong>展开查看全部 30 款 STM32 实体封装及整机系列</strong></summary>
@@ -128,11 +159,11 @@ flowchart LR
 
 ## 编译和加载固件
 
-使用自己的开发环境编译程序。停机后双击仿真主控，核对位号、目标与封装，再加载生成的镜像。
+修改固件时才需要编译环境。停机后双击仿真主控，核对位号、目标与封装，再加载生成的镜像。
 
 ### ESP-IDF
 
-仓库的三个演示使用 ESP32-C3。激活 ESP-IDF v5.5.6 后，在仓库根目录任选一条命令。脚本完成编译、镜像合并并打印摘要。
+01、02、03 使用 ESP32-C3。激活 ESP-IDF v5.5.6 后，在仓库根目录任选一条命令。脚本完成编译、镜像合并并打印摘要。
 
 ```bash
 python3 examples/01-Temperature-LED/firmware/build.py
@@ -155,6 +186,8 @@ python3 examples/03-LCD-OLED/firmware/build.py
 
 ### STM32CubeMX、HAL 和裸机 C
 
+[04 三总线与 OLED](docs/manual/buses.md)使用 STM32F429IG 示例模块和裸机 C 固件。准备 Arm GNU 工具链后，在仓库根目录执行 `bash examples/04-Bus-Display/firmware/build.sh`。停止仿真后可加载 `src/lab/prelude-examples/f429-bus-display.bin`，核对 OLED 各行显示和 BH1750 两个地址的读数。
+
 在 CubeMX 选择目标、时钟和引脚，把启动文件、HAL、外设初始化与应用一起编译链接。裸机程序同样需要匹配目标的向量表和链接脚本。已生成 GNU Arm ELF 时，可在产物目录执行以下命令。
 
 ```bash
@@ -168,7 +201,10 @@ arm-none-eabi-nm -n app.elf
 
 ### 关掉工程后还要重新烧录吗
 
-看到「仅本次会话」时，重开工程需要重新导入。需要本机保存时，为可信插件授权外部交互，确认「已保存到本机」。重开同一工程、同一图页和同一颗主控时，核对「已恢复本机 Flash」。程序从复位入口执行，RAM、PC 和波形采集不会续跑。换电脑或更改映射后应重新核对镜像。
+- **内置示例**　默认关闭「允许外部交互」也可以记住选择。主控显示「已记住内置示例」后，重开同一工程、图页和主控会从当前安装包重新加载程序。核对「已恢复内置示例」和示例名称即可开始。
+- **自己的 BIN**　显示「仅本次会话」时，重开后需要重新导入。要跨次保存，按[允许外部交互图文教程](docs/manual/external-interactions.md)为可信的 Prelude 开启权限，**重新选择固件**，确认「已保存到本机」。停机、保存并重开工程，核对「已恢复本机 Flash」。
+
+程序从复位入口执行，RAM、PC 和波形采集不会续跑。工程文件不包含本机保存的固件镜像。另存为新工程、换机、迁移旧扩展或重建主控后，请重新选择内置示例或导入备份的完整 BIN。
 
 ## 看日志和单步调试
 
@@ -191,7 +227,7 @@ SHT31 ACK T=28.00 C LED=OFF PA5 0.000 V  D1 0.000 mA
 
 在单颗支持调试的主控图上，可以继续往指令层查。
 
-1. 结束其他验收会话，选择「调试 → 从复位入口调试」，或在顶部正常运行后暂停。
+1. 结束其他验收会话，选择「调试 → 从复位入口调试」，或在「Prelude → 运行」中启动后暂停。
 2. 点「执行一条指令」，对比 PC、SP、寄存器、指令数和引脚。S3 可切换观察核。
 3. 参考同一份 ELF 的符号表，在「目标 PC」输入十六进制指令地址，点「运行到此」。命中时停在执行该地址之前，面板每次最多尝试 1000 步。
 4. 在可读的主 RAM 范围内查看 16 字节，核对变量或栈内容。退出时使用原入口的停止按钮。
@@ -203,20 +239,20 @@ SHT31 ACK T=28.00 C LED=OFF PA5 0.000 V  D1 0.000 mA
 | 类别 | 已有模型或工具 | 可以改变或测量什么 |
 | --- | --- | --- |
 | 基础电路 | 开关、LED、电阻、电容、简化 NPN | 改变阻值和开关状态，比较节点电压、负载电流与功率 |
-| 传感器 | SHT31、DHT11、BH1750、BMP280、L3GD20 | 温湿度、光照、气压和三轴角速度。支持手动输入或按范围、周期和种子变化 |
+| 传感器 | SHT31、DHT11、BH1750、BMP280、L3GD20 | 温湿度、光照、气压和三轴角速度。支持手动输入，也可按项设置上下限和每次波动幅度，再指定变化周期 |
 | 显示与存储 | SSD1306 OLED、LCD1602 + PCF8574、W25Q32JV | 观察显示内容、I²C 地址、SPI 片选、页编程和擦除状态 |
 | 信号发生器 | 直流、方波、单次脉冲、关闭输出 | 调节幅度、频率、占空比、脉宽和输出阻抗，测试输入边界 |
 | 示波器与电表 | 四通道示波器、电压电流表 | 周期、占空比、瞬时压降、支路电流和平均值 |
 | 逻辑分析仪 | 四通道采集，电压 CSV、逻辑 VCD 导出 | 解码 I²C、SPI、UART、DHT11、标准 I²S、Modbus RTU、经典 CAN 和 I3C Basic SDR 子集 |
 | 通信 | UART-COM、UART-MQTT | 串口文本、AT 指令、字段映射、消息上下行与控制回报 |
 
-**给温控灯接仪器。** 停机后在「嵌入式仿真 → 仪器」放置示波器和逻辑分析仪，参考地接 GND。把 IO7 接到 SC1 的 CH1，SDA、SCL 分别接 LA1 的 D0、D1。启动并单次采集，选 I²C 七位解码，检查 SHT31 的 `0x44` 应答。多台仪器可以各自接线和采集，用重叠的仿真时间比较结果。
+**给温控灯接仪器。** 停机后在「Prelude → 仪器」放置示波器和逻辑分析仪，参考地接 GND。把 IO7 接到 SC1 的 CH1，SDA、SCL 分别接 LA1 的 D0、D1。启动并单次采集，选 I²C 七位解码，检查 SHT31 的 `0x44` 应答。多台仪器可以各自接线和采集，用重叠的仿真时间比较结果。
 
 [![逻辑分析仪采集与协议解码](docs/assets/logic-analyzer.png)](docs/manual/measure.md)
 
 解码器读取实际采到的波形。某项协议可以解码时，仍需核对所选 MCU 引擎、引脚和程序能否产生对应的波形。
 
-**接入 MQTT。** 在空白仿真页选「示例 → MQTT 温控灯」。主控通过 UART 与连接器通信，连接器连接你指定的 MQTT 服务。用 MQTTX 订阅温度消息，再下发开灯指令，核对固件回报与支路电流。此实验需要配置外部交互和可用服务，前三个本地实验不需要联网。
+**接入 MQTT。** 在空白仿真页选「Prelude → 示例 → MQTT 温控灯」，自动绑定 AT 固件。主控通过 UART 与连接器通信，连接器连接你指定的 MQTT 服务。用 MQTTX 订阅温度消息，再下发开灯指令，核对固件回报与支路电流。此实验需要配置外部交互和可用服务。01 至 04 的本地读数均可离线观察。04 还可从 PA9 向 MQ1 单向发送[传感器 JSON 数据](docs/manual/buses.md#可选实验-把串口-json-发给-mqttx)，选择「文本透传」后在 MQTTX 订阅。
 
 [传感器和 SPI Flash](docs/manual/sensor-buses.md) · [信号发生器](docs/manual/generator.md) · [仪器接线与解码范围](docs/manual/measure.md) · [MQTT 联调](docs/reference/mqtt.md)
 
@@ -255,12 +291,12 @@ node cli/cosim.mjs verify \
 | 复现一份实验 | 用 `cosim_capabilities` 确认能力，`cosim_validate` 核对资源，`cosim_verify` 运行用例，`cosim_report` 读证据 |
 | 查程序为什么没点亮灯 | 用 `cosim_debug_start` 打开调试会话，保留 `sessionId`。单步执行 `cosim_debug_step`，用 `cosim_debug_inspect` 查看寄存器、引脚和电流，结束时 `cosim_debug_stop` |
 | 检查当前工程 | 用 `cosim_sessions`、`cosim_status` 确认窗口和图框，`cosim_bindings` 查网络，`cosim_preflight` 预检，`cosim_result` 读取结果 |
-| 对照图页与固件 | 若顶部正在运行，只观察结果。停机后用 `cosim_start` 启动验收，`cosim_input` 改输入，`cosim_page_debug` 检查支持调试的主控，最后 `cosim_stop` |
+| 对照图页与固件 | 若图页已由 Prelude 启动，只观察结果。停机后用 `cosim_start` 启动验收，`cosim_input` 改输入，`cosim_page_debug` 检查支持调试的主控，最后 `cosim_stop` |
 
 <details>
 <summary><strong>展开查看 Prelude MCP 配置和权限</strong></summary>
 
-使用 `main` 分支源码、Node.js 24.14+ 的 24.x 和 Python 3.10+。把路径换成本机实际路径，资源目录放已准备好的引擎和固件。MCP 工具随源码提供，安装插件不会自动配置客户端。
+使用与安装包同一提交的源码、Node.js 24.14+ 的 24.x 和 Python 3.10+。把路径换成本机实际路径，资源目录放已准备好的引擎和固件。MCP 工具随源码提供，安装插件不会自动配置客户端。
 
 ```toml
 [mcp_servers.prelude]
@@ -276,7 +312,7 @@ args = ["D:/Prelude/src/tools/cosim-mcp/server.mjs", "--eda", "--resources", "D:
 
 **可以直接交给 AI 的复测任务**
 
-> 先确认当前工程、图框和 U1 的固件，保持接线不变。若顶部正在运行，只读取状态。否则在同一次独立验收中，依次把 SHT31 调到 30、29、28 °C。每次等固件输出新读数，记录 LED 支路电流，核对亮、亮、灭。指出第一次不符的时刻和证据，最后停止你创建的会话。
+> 先确认当前工程、图框和 U1 的固件，保持接线不变。若图页已由 Prelude 启动，只读取状态。否则在同一次独立验收中，依次把 SHT31 调到 30、29、28 °C。每次等固件输出新读数，记录 LED 支路电流，核对亮、亮、灭。指出第一次不符的时刻和证据，最后停止你创建的会话。
 
 [Prelude MCP 上手步骤](docs/manual/headless.md) · [调试示例](src/tools/debug/README.md) · [图页工具与参数](src/tools/eda-cosim-mcp/README.md)
 
@@ -289,6 +325,8 @@ Prelude 采用[三层架构](docs/architecture.md)。想加一颗传感器、换
 | 宿主与接入 | 读取图纸、处理交互、装配会话，把结果交给人或工具 | [EDA 扩展](src/extension/README.md) · [CLI 装配器](src/cli/assembly.mjs) · [Prelude MCP](src/tools/cosim-mcp/) |
 | 共享仿真核心 | 表达器件和网络、校验绑定、推进时钟、采集信号与验收 | [注册表](src/core/registry/) · [电路](src/core/circuit/) · [运行时](src/core/runtime/) · [测量](src/core/measurement/) · [验收](src/verification/) |
 | 可替换组件 | 实现指令执行、引脚响应、板外器件和电路求解 | [主控接口](src/kernel/port.ts) · [器件目录](src/core/devices/catalogue.ts) · [器件 SDK](src/sensor-sdk/) · [求解器接口](src/core/solver/solver.ts) |
+
+从仓库根目录运行 `node docs/manual/examples/sensor.mjs`，观察新增虚拟器件的两个实例如何独立响应。按[组件接入教程](docs/manual/components.md)准备 F103 引擎后，执行 `node docs/manual/examples/engine.mjs src/lab/debug-engines/stm32f103.wasm`，用新的引擎 ID 验证装配与释放。
 
 ### 贡献一个新器件
 
@@ -307,7 +345,7 @@ npm --prefix docs/manual ci --ignore-scripts
 npm --prefix docs/manual run build
 ```
 
-基础检查还需要 Bash 和 Python 3.12。构建完整插件需要另行准备固定版本的引擎、ROM 和示例固件，按[资源清单](src/REBUILD-INPUTS.sha256)核对摘要。Git 维护源码与示例工程，安装包和校验文件按版本通过 Releases 管理。
+基础检查还需要 Bash 和 Python 3.12。构建完整插件需要另行准备固定版本的引擎、ROM 和示例固件，按[资源清单](src/REBUILD-INPUTS.sha256)核对摘要。按[发布流程](docs/releases.md)运行 `bash tools/marketplace.sh`，目标文件为 `out/marketplace/Prelude-v1.0.0.eext`。开发包、测试包与源码归档分开保管。
 
 ### 如何判断新固件或传感器通过了验收
 
@@ -331,6 +369,8 @@ bash tools/accept.sh
 
 ## 验证边界与许可
 
-V1.0.0 已完成安装包重建比对、30 款 STM32 封装回归和模拟宿主测试。独立 Windows 配置下的首次导入、三个工程交互与保存重开仍待验证。模型按已实现的指令、外设和电气条件运行，实板时序、信号完整性、射频性能和生产可靠性需要另行测量。[查看验证记录](docs/验证状态.md)
+安装前用 `SHA256SUMS` 检查整包。安装后在仿真页选「Prelude → 帮助 → 环境自检」，核对安装身份、宿主接口、器件库和资源清单。异常时选择「导出诊断报告」，检查 `Prelude-diagnostics.json`，仅分享脱敏后与问题有关的字段。
 
-**Maplen.**　Prelude 自有源码采用 [Apache-2.0](LICENSE)。集成插件标注 AGPL-3.0-or-later，第三方引擎、SDK、固件和素材保留各自声明。复用或分发前请阅读 [NOTICE](NOTICE) 和[第三方许可清单](licenses/README.md)。
+[验收记录](docs/验证状态.md)区分自动化测试、模拟宿主和真实客户端。读数以已实现的指令、外设与电气模型为限，实板时序、信号完整性、射频性能和生产可靠性需要另行测量。另见[兼容性与已知问题](docs/manual/compatibility.md)和[发布路线图](docs/manual/roadmap.md)。
+
+**Maplen.**　Prelude 自有源码采用 [Apache-2.0](LICENSE)。独立版沿用宿主的仿真图页类型，不打包原 SimulIDE 扩展。第三方引擎、ROM、Wasm、固件、SDK 与素材各有分发条件。复用和分发前请核对 [NOTICE](NOTICE)、[许可与来源](licenses/README.md)及对应源码要求。

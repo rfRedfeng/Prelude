@@ -24,6 +24,7 @@ export const bh1750: I2cSensor = {
 		}
 
 		return {
+			get supplyUa() { return powered ? 120 : 0.01; },
 			get next() { return next; },
 			get reads() { return reads; },
 			update,

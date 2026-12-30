@@ -85,6 +85,10 @@ export const l3gd20: PinModule = {
 		});
 		return {
 			channel,
+			get supplyUa() {
+				if (!(registers[ctrl1] & 8)) return 5;
+				return registers[ctrl1] & 7 ? 6100 : 2000;
+			},
 			get next() { return next; },
 			get reads() { return reads; },
 			observe(now) { update(now); return false; },

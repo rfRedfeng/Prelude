@@ -2,10 +2,14 @@ name: Prelude 文档
 
 on:
   pull_request:
-    paths:
-      - 'docs/manual/**'
-      - '.github/workflows/docs.yml'
+  push:
+    branches: [main]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: 已确认公开发布本次教程
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -20,6 +24,8 @@ jobs:
     permissions:
       contents: read
       pages: read
+    outputs:
+      publish: ${{ steps.mode.outputs.publish }}
     defaults:
       run:
         working-directory: docs/manual
@@ -32,21 +38,35 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: docs/manual/package-lock.json
+      - name: Check publication settings
+        id: mode
+        env:
+          PUBLISH: >-
+            ${{ github.event.repository.visibility == 'public' &&
+                github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+                ((github.event_name == 'workflow_dispatch' && inputs.publish == true) ||
+                 (github.event_name == 'push' && vars.PRELUDE_PAGES_AUTO == 'true')) }}
+        run: echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
       - id: pages
-        if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch
+        if: steps.mode.outputs.publish == 'true'
         uses: actions/configure-pages@v5
       - run: npm ci --ignore-scripts
-      - run: npm run build
+      - name: Check examples and build manual
+        run: |
+          node examples/sensor.mjs
+          node examples/engine.mjs
+          npm run build
+          node .vitepress/check.mjs
         env:
-          DOCS_BASE: ${{ steps.pages.outputs.base_path && format('{0}/', steps.pages.outputs.base_path) || '/' }}
+          DOCS_BASE: ${{ steps.mode.outputs.publish == 'true' && format('{0}/', steps.pages.outputs.base_path) || format('/{0}/', github.event.repository.name) }}
           DOCS_SOURCE_REF: ${{ github.event.repository.default_branch }}
-      - if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch
+      - if: steps.mode.outputs.publish == 'true'
         uses: actions/upload-pages-artifact@v4
         with:
           path: docs/manual/.vitepress/dist
 
   deploy:
-    if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch
+    if: needs.build.outputs.publish == 'true'
     needs: build
     runs-on: ubuntu-latest
     permissions:

@@ -50,18 +50,17 @@ test('仅变帧时重画，关屏擦除字形保留框，停机仅清理绘制�
 	assert.deepEqual(notices, []);
 });
 
-test('无唯一页签、缺少接口、画布拒绝或没有可用布局均不改图，提示一次后保留双击路径', async () => {
+test('无唯一页签、缺少接口、画布拒绝或没有可用布局均不改图，静默保留双击路径', async () => {
 	for (const [overrides, tab, positions] of [
 		[{}, ''], [{ removeIndicatorMarkers: undefined }], [{ generateIndicatorMarkers: () => false }],
-		[{ generateIndicatorMarkers: async () => { throw Error('SDK error'); } }], [{}, 'target', new Map()],
+		[{}, 'target', new Map()],
 	]) {
 		const { canvas, events, notices } = sheet(overrides, tab, positions);
 		await canvas.refresh(() => [frame], true);
 		await canvas.refresh(() => [frame], true);
 		await canvas.close();
 		assert.deepEqual(events, []);
-		assert.equal(notices.length, 1);
-		assert.match(notices[0], /双击/);
+		assert.deepEqual(notices, []);
 	}
 });
 

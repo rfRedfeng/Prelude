@@ -7,6 +7,9 @@ import { validateImages } from '../../core/runtime/boot.ts';
 import { legacyEnvironment } from '../../kernel/sdk.ts';
 import { targets } from './firmware.ts';
 import { FlashStore, FlashUnavailable } from './flash-store.ts';
+import { bundledActions } from './firmware-examples.ts';
+import { imageFor } from './firmware-files.ts';
+import { rememberExample, selectedExample } from './example-selection.ts';
 
 // Each page has a live bank, independent of the local Flash storage adapter.
 // A designator is a user-facing selector. A bound image belongs to a UID.
@@ -59,7 +62,7 @@ export class FirmwareBank {
 	// than one for every processor, cache probe and write attempt.
 	noteUnavailable() {
 		if (!this.unavailable)
-			this.warn('本机 Flash 暂不可用。可手动导入固件，仅本次会话有效。跨次保存请检查扩展管理器中的「允许外部交互」和存储目录。');
+			this.warn('自选固件仅本次会话有效。若需跨次保存，请检查扩展的「允许外部交互」和存储目录。');
 		this.unavailable = true;
 	}
 
@@ -92,26 +95,48 @@ export class FirmwareBank {
 
 	async restore(board: Board, scope: FlashScope) {
 		this.prepare(board, scope);
-		if (!this.store)
-			return;
+		const keys = this.keys;
 		for (const { part } of board.controllers) {
 			const { uid } = part;
-			const key = this.keys.get(uid);
+			const key = keys.get(uid);
+			if (key !== this.keys.get(uid))
+				return;
 			if (!key || this.seen.has(uid) || this.files.has(uid))
 				continue;
 			this.seen.add(uid);
 			try {
-				const record = await this.store.read(key);
-				if (!record || key !== this.keys.get(uid) || this.files.has(uid))
+				// Do not warn when merely opening a drawing in the default
+				// sandbox. A custom image is optional, not a prerequisite.
+				let record: FlashRecord | undefined;
+				try {
+					record = await this.store?.read(key);
+				}
+				catch (error) {
+					if (!(error instanceof FlashUnavailable)) throw error;
+				}
+				if (key !== this.keys.get(uid) || this.files.has(uid)) continue;
+				if (!record) {
+					const example = selectedExample(key);
+					if (example) {
+						try {
+							const image = await imageFor(bundledActions[example], part);
+							if (image && key === this.keys.get(uid) && !this.files.has(uid))
+								this.bind(part, { ...image, flash: 'exampleRestored' });
+						}
+						catch {
+							if (key === this.keys.get(uid) && !this.files.has(uid))
+								this.warn(`${part.ref} 内置示例读取失败，请运行环境自检并重新选择示例`);
+						}
+					}
 					continue;
+				}
 				const image = targets.bind(part, record.name, record.bytes);
 				this.bind(part, { ...image, summary: record.summary, example: record.example, flash: 'restored' });
 			}
 			catch (e) {
-				if (e instanceof FlashUnavailable) {
-					this.noteUnavailable();
+				if (key !== this.keys.get(uid) || this.files.has(uid))
 					continue;
-				}
+				if (e instanceof FlashUnavailable) continue;
 				this.faults.add(uid);
 				this.warn(`${part.ref} 本机 Flash 无效，未加载。请清除后重新导入完整固件`);
 			}
@@ -134,13 +159,21 @@ export class FirmwareBank {
 		this.check(part, image);
 		const key = this.keys.get(part.uid);
 		const current = this.files.get(part.uid);
-		if (!key || !this.store || (!image && current?.flash === 'session')) {
+		if (!key || (!image && current?.flash === 'session')) {
 			if (image)
 				image.flash = 'session';
 			this.bind(part, image);
 			return;
 		}
+		const remembered = current?.flash === 'exampleSaved' || current?.flash === 'exampleRestored';
+		if (remembered && !image) {
+			if (!await rememberExample(key) || key !== this.keys.get(part.uid))
+				throw new Error('未能清除内置示例选择，请检查扩展配置');
+			this.bind(part);
+			return;
+		}
 		try {
+			if (!this.store) throw new FlashUnavailable();
 			const record: FlashRecord | undefined = image && {
 				name: image.name,
 				bytes: image.bytes,
@@ -150,15 +183,31 @@ export class FirmwareBank {
 			await this.store.write(key, record);
 		}
 		catch (e) {
-			if (!(e instanceof FlashUnavailable) || (current && current.flash !== 'session') || !image)
+			// A delayed permission failure belongs to the previous project. In
+			// particular it must not fall back to a session binding on a new page.
+			if (key !== this.keys.get(part.uid))
+				throw new Error('保存期间主控已变化，请重新打开图页');
+			if (!(e instanceof FlashUnavailable) || (current && current.flash !== 'session' && !remembered) || !image)
 				throw new Error(`${part.ref} 未能${image ? '保存' : '清除'}本机 Flash，原绑定保留。请检查外部交互权限、存储空间和文件完整性`);
-			this.noteUnavailable();
-			image.flash = 'session';
+			if (image.example) {
+				const ok = await rememberExample(key, image.example);
+				if (!ok && remembered) throw new Error('更新示例选择失败，保留原绑定');
+				image.flash = ok ? 'exampleSaved' : 'session';
+			}
+			else {
+				if (remembered && !await rememberExample(key)) throw new Error('无法清除上次的示例选择，保留原绑定');
+				this.noteUnavailable();
+				image.flash = 'session';
+			}
+			if (key !== this.keys.get(part.uid)) throw new Error('保存期间主控已变化，请重新打开图页');
 			this.bind(part, image);
 			return;
 		}
 		if (key !== this.keys.get(part.uid))
 			throw new Error('保存期间主控已变化，请重新打开图页');
+		if (selectedExample(key) && !await rememberExample(key))
+			this.warn('本机 Flash 已更新，旧示例选择未清除，请核对重开后的固件');
+		if (key !== this.keys.get(part.uid)) throw new Error('保存期间主控已变化，请重新打开图页');
 		this.unavailable = false;
 		this.faults.delete(part.uid);
 		if (image)

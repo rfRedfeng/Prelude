@@ -24,7 +24,7 @@ CH4 留空。[circuit.json](circuit.json) 是供仿真内核使用的电路定�
 bash examples/pwm-breath/build.sh ./lab/pwm-breath
 ```
 
-双击 U1，选择「导入合并 .bin」，加载 `lab/pwm-breath/pwm-breath-c3.bin`。确认两只开关断开，点图页顶部 ▶。固件在每个 10 ms 周期开始时读取一次开关，因此输入改变后最多等待一个仿真周期。
+双击 U1，选择「导入合并 .bin」，加载 `lab/pwm-breath/pwm-breath-c3.bin`。确认两只开关断开，点图页「Prelude → 运行 → 开始」。固件在每个 10 ms 周期开始时读取一次开关，因此输入改变后最多等待一个仿真周期。
 
 | SW1 | SW2 | CH2、CH3 | CH1 与 LED1 |
 | --- | --- | --- | --- |

@@ -1,8 +1,32 @@
 export { readings } from './readings.ts';
 
-export const panelId = 'espCosimFirmware';
-export const telemetry = 'esp-cosim-telemetry-v51';
-export const clockId = 'espCosimClock';
+export const panelId = 'preludeFirmware';
+export const telemetry = 'prelude-telemetry-v1';
+export const clockId = 'preludeClock';
+
+async function openPanel(path: string, width: number, height: number, id: string,
+	options: Parameters<typeof eda.sys_IFrame.openIFrame>[4]) {
+	// An editor tab can still be running the removed extension after an upgrade.
+	// Check its own file store before asking the host to open a missing iframe.
+	const files = eda.sys_FileSystem;
+	if (typeof files?.getExtensionFile === 'function') {
+		const readable = async (name: string) => {
+			try { return !!(await files.getExtensionFile(name))?.size; }
+			catch { return false; }
+		};
+		if (!await readable(path.slice(1))) {
+			if (!await readable('extension.json'))
+				throw new Error('当前窗口读不到扩展清单，可能仍在使用旧版。请保存工程，完全退出并重启 EDA，再从 Prelude 菜单打开');
+			throw new Error(`读不到 ${path}。请运行 Prelude → 帮助 → 环境自检，重新导入完整安装包后重启 EDA`);
+		}
+	}
+	try {
+		if (await eda.sys_IFrame.openIFrame(path, width, height, id, options))
+			return true;
+	}
+	catch { /* Some clients reject instead of returning false. */ }
+	throw new Error(`EDA 未能打开 ${path}。请关闭旧面板并重试，仍失败时保存工程并重启 EDA`);
+}
 
 export async function openClock() {
 	const frame = eda.sys_IFrame;
@@ -20,7 +44,7 @@ export async function openClock() {
 	});
 }
 
-export const logId = (slot: number) => `espCosimLog${slot}`;
+export const logId = (slot: number) => `preludeLog${slot}`;
 
 export async function openLog(slot: number, ref: string) {
 	const id = logId(slot);
@@ -30,7 +54,7 @@ export async function openLog(slot: number, ref: string) {
 	const viewport = eda.sys_Window.getViewportSize();
 	const width = Math.min(780, viewport.width - 24);
 	const height = Math.min(540, viewport.height - 100);
-	return api.openIFrame(`/dist/log-${slot}.html`, width, height, id, {
+	return openPanel(`/dist/log-${slot}.html`, width, height, id, {
 		title: `${ref} · 固件日志`,
 		grayscaleMask: false,
 		maximizeButton: true,
@@ -61,7 +85,9 @@ export async function openMonitor(slot: number, title: string, wide = false, ser
 	const meter = instrument === 'meter';
 	const width = Math.max(220, Math.min(wide ? 900 : meter ? 360 : serial ? 460 : 350, viewport.width - 48));
 	const height = Math.max(235, Math.min(wide ? 552 : meter ? 430 : serial ? 630 : 495, viewport.height - 148));
-	return frame.openIFrame(meter ? '/iframe/meter.html' : wide ? `/dist/${instrument}-${slot}.html` : serial ? `/dist/${serial}-${slot}.html` : slot ? `/dist/panel-${slot}.html` : '/iframe/firmware.html', width, height, id, {
+	const path = meter ? '/iframe/meter.html' : wide ? `/dist/${instrument}-${slot}.html`
+		: serial ? `/dist/${serial}-${slot}.html` : slot ? `/dist/panel-${slot}.html` : '/iframe/firmware.html';
+	return openPanel(path, width, height, id, {
 		title,
 		grayscaleMask: false,
 		maximizeButton: true,

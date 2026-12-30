@@ -18,15 +18,15 @@
 | 主控调试 | `cosim_page_debug` |
 | 分段电压采集 | `cosim_capture`、`cosim_samples` |
 
-`running` 仅指独立验收，`hostActive` 表示顶部会话。在匹配的活动页返回 `hostClock.phase` 和 `hostClock.us`。阶段为 `inactive`、`starting`、`running`、`paused` 或 `stalled`。用两次读数确认时间是否前进。顶部已运行时可用 `cosim_input` 按位号调整传感器的温湿度，用 `cosim_result` 读取 `clock:native` 的结果。等待固件完成新的一次测量。此时不能用 `cosim_advance` 推进，也不接受修改电阻或开关。独立验收则为 `clock:independent`，不代表客户端原生 ERC 已通过或灯体动画已展示。
+`running` 仅指独立验收，`hostActive` 表示图页会话。`hostClock.control` 和结果的 `control` 为 `prelude` 时由主控面板或菜单启动，为 `eda` 时跟随宿主事件。两者均使用 Prelude 求解时间，`clock:native` 为保留的图页模式标识，不保证与 EDA 工具栏读数相同。在匹配的活动页返回 `hostClock.phase` 和 `hostClock.us`。阶段为 `inactive`、`starting`、`running`、`paused` 或 `stalled`。用两次读数确认时间是否前进。Prelude 已运行时可用 `cosim_input` 按位号调整传感器的温湿度，用 `cosim_result` 读取 `clock:native` 的结果。等待固件完成新的一次测量。此时不能用 `cosim_advance` 推进，也不接受修改电阻或开关。独立验收则为 `clock:independent`，不代表客户端原生 ERC 已通过或灯体动画已展示。
 
 ## 图页调试
 
-确认 `cosim_status` 的 `capabilities.pageDebug` 和目标主控的 `debug`，用 `cosim_start` 启动独立会话。例如 `cosim_page_debug` 使用参数 `{"session":"S","frame":"F","uid":"U","op":"inspect","core":0}`。替换实际标识。换成 `step` 执行一步，换成 `runToPC` 并传整数 `address` 最多前进 1000 步。仅 `inspect` 可用 `address` 读取 16 字节主 RAM。最后用 `cosim_stop` 停止。顶部会话运行时不能用这一接口单步。
+确认 `cosim_status` 的 `capabilities.pageDebug` 和目标主控的 `debug`，用 `cosim_start` 启动独立会话。例如 `cosim_page_debug` 使用参数 `{"session":"S","frame":"F","uid":"U","op":"inspect","core":0}`。替换实际标识。换成 `step` 执行一步，换成 `runToPC` 并传整数 `address` 最多前进 1000 步。仅 `inspect` 可用 `address` 读取 16 字节主 RAM。最后用 `cosim_stop` 停止。Prelude 菜单会话运行时不能用这一接口单步。
 
 ## 从空白仿真页开始
 
-独立课堂图在原生 SimulIDE 页识别为 `page=lab`。已接好的课堂页跳过放置和转换。仅在用户指定并允许写入的空白页，用 `cosim_status` 核对工程和图框后执行放置。用读到的会话、工程和图框标识替换 S、P、F。
+示例图在原生 SimulIDE 页识别为 `page=lab`。已接好的示例页跳过放置和转换。仅在用户指定并允许写入的空白页，用 `cosim_status` 核对工程和图框后执行放置。用读到的会话、工程和图框标识替换 S、P、F。
 
 ```bash
 python3 -B server.py cosim_place_thermal '{"session":"S","project":"P","frame":"F"}'
@@ -34,7 +34,7 @@ python3 -B server.py cosim_bindings '{"session":"S","frame":"F"}'
 python3 -B server.py cosim_preflight '{"session":"S","frame":"F"}'
 ```
 
-该命令会在当前页创建 16 个原生实例和 14 组连接。在线工程会同步图纸。课堂模式的绑定信息只读，按模型脚号和实际脚号返回接线，改接线用原生编辑器。固件可通过 `cosim_firmware` 指定主控和本地文件，也可双击主控导入。原生验证由顶部开始，调用 `cosim_result` 确认固件日志与电流。
+该命令会在当前页创建 16 个原生实例和 14 组连接。在线工程会同步图纸。示例模式的绑定信息只读，按模型脚号和实际脚号返回接线，改接线用原生编辑器。固件可通过 `cosim_firmware` 指定主控和本地文件，也可双击主控导入。原生验证由「Prelude → 运行 → 开始」，调用 `cosim_result` 确认固件日志与电流。
 
 仅做独立验收时可从本目录执行以下命令，要求目标页已搭建并停机。示例使用 TH1、LED1 和 GPIO7。自己的电路先核验位号和预期行为。独立用例不会放置器件或点击顶部。
 
@@ -97,7 +97,7 @@ python3 -B server.py cosim_result '{"session":"S","frame":"F"}'
 python3 -B server.py cosim_stop '{"session":"S","frame":"F"}'
 ```
 
-仅导入显式指定的本地普通 `.bin`，上限 4 MiB，按最多 128 KiB 分块确认。服务不会把目录路径发给插件，也不会回传固件内容。使用内置温控示例时以 `"example":"thermal"` 替换 `path` 字段。
+仅导入显式指定的本地普通 `.bin`，上限 4 MiB，按最多 128 KiB 分块确认。服务不会把目录路径发给插件，也不会回传固件内容。使用内置示例时用 `"example":"thermal"`、`"example":"pwm"` 或 `"example":"displays"` 替换 `path`，分别对应温控灯、PWM 与仪器、LCD 与 OLED。后两项需要 ESP32-C3，调用前核对[配套工程](../../../examples/README.md)。
 
 多主控从状态的 `controllers` 逐一确认目标，传 `ref` 或 `uid`。两者同时提供时要指向同一颗。若需要导入同名镜像，仍按实例分别上传。待所有主控均有文件后再启动一次。中断上传可用 `cosim_stop` 取消，不会替换已校验的旧固件。
 
@@ -128,7 +128,7 @@ python3 -B server.py cosim_open '{"session":"S","frame":"F","ref":"LA1"}'
 
 ## 用逻辑分析仪采集电压
 
-先在仿真图接好分析仪参考地和待测信号。核对图框与仪器位号并加载固件后，按下列顺序开始独立验收，采集 100 ms。期间不要点击顶部启动。采集不依赖仪器窗口是否打开。
+先在仿真图接好分析仪参考地和待测信号。核对图框与仪器位号并加载固件后，按下列顺序开始独立验收，采集 100 ms。期间不要点击「Prelude → 运行 → 开始」。采集不依赖仪器窗口是否打开。
 
 ```bash
 python3 -B server.py cosim_start '{"session":"S","frame":"F"}'

@@ -66,6 +66,13 @@ export const bmp280: I2cSensor = {
 		function packed(raw: number) { return [raw >> 12, (raw >> 4) & 255, (raw & 15) << 4]; }
 
 		return {
+			get supplyUa() {
+				// Pressure uses the typical peak as an envelope for the
+				// combined conversion. Do not add both peak currents.
+				if (measuring && osP()) return 720;
+				if (measuring && osT()) return 325;
+				return mode() === 3 ? 0.2 : 0.1;
+			},
 			get next() { return next; },
 			get reads() { return reads; },
 			update,

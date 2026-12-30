@@ -44,7 +44,7 @@ test('示波器可独立搜索，目录、预览、五个无源端子和 ERC 属
 	assert.deepEqual(anchors, [['1', 'GND', -70, -35], ['2', 'CH1', -70, 30], ['3', 'CH2', -70, 15], ['4', 'CH3', -70, 0], ['5', 'CH4', -70, -15]]);
 });
 
-test('示波器严格按身份、实际脚号及坐标识别，拒绝同名探针、异常端子和重复仪器', async (t) => {
+test('示波器严格按身份、实际脚号及坐标识别，允许多台但拒绝同名探针、异常端子和重复位号', async (t) => {
 	const before = globalThis.eda;
 	t.after(() => {
 		globalThis.eda = before;
@@ -56,7 +56,9 @@ test('示波器严格按身份、实际脚号及坐标识别，拒绝同名探�
 	const part = wrap(a);
 	assert.equal(isScope(part), true);
 	assert.deepEqual((await readScope(part)).pins.map(p => p.channel), ['GND', 'D0', 'D1', 'D2', 'D3']);
-	await assert.rejects(instruments([part, wrap(b)], new Set()), /一台/);
+	const pair = await instruments([part, wrap(b)], new Set());
+	assert.deepEqual(pair.devices.map(d => d.body.ref), ['SC9', 'SC1']);
+	await assert.rejects(instruments([part, wrap({ ...b, Designator: 'SC9' })], new Set()), /身份冲突/);
 	a.Designator = 'OSC1';
 	await assert.rejects(readScope(part), /身份/);
 	a.Designator = 'SC9';
@@ -157,10 +159,14 @@ for (const direct of [true, false]) {
 		const d = drawing(t, direct);
 		const page = await d.view;
 		await page.rebuild();
-		const { scopeClips, clips, board } = page;
+		const { board } = page;
+		const osc = () => page.instrument('@scope:SC1');
+		const analyzer = () => page.instrument('@analyzer:LA3');
+		const scopeClips = osc().clips;
+		const clips = analyzer().clips;
 		const net = board.leds[0].nets[2];
-		assert.equal(page.scope.ref, 'SC1');
-		assert.equal(page.analyzer.ref, 'LA3');
+		assert.equal(osc().body.ref, 'SC1');
+		assert.equal(analyzer().body.ref, 'LA3');
 		assert.deepEqual(scopeClips.map(c => [c.channel, c.net]), [['GND', 'GND'], ['D0', board.gpio.get(7)], ['D1', board.gpio.get(6)], ['D2', net]]);
 		assert.deepEqual(clips.map(c => [c.channel, c.net]), [['GND', 'GND'], ['D0', board.gpio.get(5)]]);
 		assert.deepEqual(page.measured, []);
@@ -169,12 +175,12 @@ for (const direct of [true, false]) {
 			d.parts.find(p => p.Designator === 'GND50').pins[0].Y = 240;
 			d.wires.push({ PrimitiveId: 'return', Net: '', Line: [640, 250, 640, 240] });
 			await page.rebuild();
-			assert.equal(page.scopeClips[0].net, 'GND');
+			assert.equal(osc().clips[0].net, 'GND');
 		}
 		d.path('LED_A').splice(-8);
 		await page.rebuild();
-		assert.deepEqual(page.scopeClips.map(c => c.channel), ['GND', 'D0', 'D1']);
-		assert.deepEqual(page.clips, clips);
+		assert.deepEqual(osc().clips.map(c => c.channel), ['GND', 'D0', 'D1']);
+		assert.deepEqual(analyzer().clips, clips);
 		d.path('LED_OUT').splice(-8);
 		d.path('SCL').splice(-8);
 		if (direct)
@@ -182,8 +188,8 @@ for (const direct of [true, false]) {
 		d.parts.splice(d.parts.indexOf(d.sc), 1);
 		d.parts.splice(d.parts.findIndex(p => p.Designator === 'GND50'), 1);
 		await page.rebuild();
-		assert.equal(page.scope, undefined);
-		assert.deepEqual(page.scopeClips, []);
-		assert.deepEqual(page.clips, clips);
+		assert.equal(osc(), undefined);
+		assert.equal(page.uniqueRef('scope'), undefined);
+		assert.deepEqual(analyzer().clips, clips);
 	});
 }

@@ -7,8 +7,19 @@
 | 直接用原理图里的器件 | ESP32-C3-WROOM-02-N4，或 [30 款 STM32 实体封装](stm32.md#实体封装表) | 逐脚核对供电、信号与封装。STM32 包括 F103、F407、F429 |
 | 用 ESP-IDF 驱动温控灯 | C3 模组或 S3 虚拟转接 | 执行合并镜像，检查 GPIO、I²C、串口和日志。S3 可切换观察核 |
 | 试其他 ESP 目标 | ESP32、C5、C6、P4、S31 调试转接 | ROM 启动、UART0、IO2/4/5 软件 GPIO。P4 v1.0 与 v3.1 分开选。未接出 I²C、射频和高速外设复用波形 |
-| 用 STM32 验证不同容量和脚序 | F103C8、F429IG 专用转接及下列 F1/F4 通用 GPIO 模型 | 通用模型覆盖整数指令、主 SRAM、A/B/C 部分 GPIO。需 PLL、DMA、中断等时逐项对照模型 |
+| 用 STM32 验证不同容量和脚序 | F103C8、F429IG 示例模块及下列 F1/F4 通用 GPIO 模型 | 通用模型覆盖整数指令、主 SRAM、A/B/C 部分 GPIO。需 PLL、DMA、中断等时逐项对照模型 |
 | 运行 CubeMX 初始化和 HAL | 以 `.soc` 结尾的 STM32 整机配置 | 54 项配置覆盖 GPIO、SysTick 探针。另有 F103C8 和 F411VE 工程验证，其他外设按具体用例核对 |
+
+## 完整封装与示例模块
+
+在「库 → 器件 → Prelude」搜索型号时，还可以添加 `完整封装` 或 `示例模块`，按图纸用途筛选。以两种 F429 为例，这两个条目都使用 `stm32f429ig` 目标和 `stm32f4.course` 引擎。
+
+| 目的 | 库中选择 | 端子与器件 ID |
+| --- | --- | --- |
+| 核对原理图上的实际脚号 | 主控 · 完整封装 → STM32F429IGT6，料号 C54328 | LQFP176 的 176 个物理脚，`st.stm32f429igt6.lqfp176.v1` |
+| 运行 [04 三总线与 OLED](buses.md) | 主控 · 示例模块 → STM32F429IG | 12 个端子，`st.stm32f429ig.virtual.v1` |
+
+示例模块引出 VDD、NRST、GND、PA9、PB6 至 PB9、PB12 至 PB15。迁移到完整封装时按信号名重新映射，并按物理脚表逐项检查供电和复位。完整封装表示引脚布局完整，外设仿真能力仍取决于执行引擎。
 
 ## 为什么采用登记制
 
@@ -21,17 +32,17 @@
 
 ## 按目标 ID 查找
 
-下面的清单来自 `node src/cli/cosim.mjs capabilities`。可直接搜索 `stm32f411ce` 等目标 ID。`devices` 对应基础登记，`experimental` 对应按需装配的调试或整机目标。查询能列出程序认识的模型，实际运行仍需匹配的固件和引擎资源。
+下面的清单来自 `node src/cli/cosim.mjs capabilities`。可直接搜索 `stm32f411ce` 等目标 ID。`devices` 对应基础登记，`experimental` 对应按需装配的调试或整机目标。下表按器件库名称显示示例模块。CLI 返回的旧型号描述可能含「虚拟转接」，请按器件 ID 区分。实际运行仍需匹配的固件和引擎资源。
 
 <!-- targets:start -->
 
-### 基础主控和转接
+### 基础主控、示例模块与转接
 
-| 目标 ID | 型号 | 商城料号 | 引擎 |
+| 目标 ID | 型号 | 商城料号或类别 | 引擎 |
 | --- | --- | --- | --- |
 | `esp32c3` | ESP32-C3-WROOM-02-N4 | C2934560 | `esp32sim` |
 | `esp32s3` | ESP32-S3 · 虚拟转接 | 虚拟转接 | `esp32sim.s3` |
-| `stm32f103c8` | STM32F103C8 · 虚拟转接 | 虚拟转接 | `stm32f1.hsi8` |
+| `stm32f103c8` | STM32F103C8 | 示例模块 | `stm32f1.hsi8` |
 | `stm32f103c8` | STM32F103C8T6 | C8734 | `stm32f1.hsi8` |
 | `stm32f103cb` | STM32F103CBT6 | C8304 | `stm32f1.hsi8.density` |
 | `stm32f103r8` | STM32F103R8T6 | C46034 | `stm32f1.hsi8.density` |
@@ -54,7 +65,7 @@
 | `stm32f407ze` | STM32F407ZET6 | C36869 | `stm32f4.course.density` |
 | `stm32f407zg` | STM32F407ZGT6 | C19156 | `stm32f4.course.density` |
 | `stm32f429ie` | STM32F429IET6 | C95449 | `stm32f4.course.density` |
-| `stm32f429ig` | STM32F429IG · 虚拟转接 | 虚拟转接 | `stm32f4.course` |
+| `stm32f429ig` | STM32F429IG | 示例模块 | `stm32f4.course` |
 | `stm32f429ig` | STM32F429IGT6 | C54328 | `stm32f4.course` |
 | `stm32f429ii` | STM32F429IIT6 | C75389 | `stm32f4.course.density` |
 | `stm32f429ve` | STM32F429VET6 | C95447 | `stm32f4.course.density` |

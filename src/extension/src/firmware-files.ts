@@ -4,7 +4,7 @@ import type { CourseAction } from './course-firmware.ts';
 import type { ExampleAction } from './firmware-examples.ts';
 import type { Image } from './firmware.ts';
 import { courseImage, isCourseAction } from './course-firmware.ts';
-import { integrated } from './engine-router.ts';
+import { integrated } from './engine-profile.ts';
 import { exampleImage, isExampleAction } from './firmware-examples.ts';
 import { readBuild, readSelection } from './firmware-import.ts';
 import { targets } from './firmware.ts';

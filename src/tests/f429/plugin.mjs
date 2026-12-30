@@ -30,14 +30,14 @@ test('F429 调试操作由原主控固件面板发往插件私有总线', async 
         assert.ok(panel.includes(action), action);
         assert.ok(bundle.includes(action), action);
     }
-    assert.match(panel, /esp-cosim-control-v51/);
-    assert.match(panel, /esp-cosim-telemetry-v51/);
+    assert.match(panel, /prelude-control-v1/);
+    assert.match(panel, /prelude-telemetry-v1/);
     assert.doesNotMatch(panel, /innerHTML|https?:/);
     assert.deepEqual(Object.keys(zip.files).filter(name => /(?:lesson|f429|debug)\.html$/i.test(name)), []);
 });
 
-test('F429 的四份内置课堂固件均有主 SRAM 栈顶和有效的 Thumb 入口', async () => {
-    const demos = ['corrupt', 'normal', 'one-output', 'sensor'].map(name => 'dist/f429-' + name + '.bin');
+test('F429 的五份内置固件均有主 SRAM 栈顶和有效的 Thumb 入口', async () => {
+    const demos = ['bus-display', 'corrupt', 'normal', 'one-output', 'sensor'].map(name => 'dist/f429-' + name + '.bin');
     assert.deepEqual(Object.keys(zip.files).filter(name => /^dist\/f429-.*\.bin$/.test(name)).sort(), demos);
     for (const name of demos) {
         const image = await zip.file(name).async('nodebuffer');

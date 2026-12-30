@@ -1,8 +1,18 @@
-# 开发者指南
+# 架构与开发流程
 
 组件及求解逻辑放在共享代码中。嘉立创的库、窗口、文件和菜单由插件适配。命令行和 Prelude MCP 的本地验收共用独立装配器。当前两种装配器调用同一套底层时钟和求解器，各自负责入口所需的映射和会话生命周期。
 
 [模型登记](chips.md)区分器件型号、实际脚位、固件目标和执行后端。开发前可在仓库根目录运行 `node src/cli/cosim.mjs capabilities` 查看已装配的器件、引擎与实验目标。变更后执行 `node src/tools/prelude/targets.mjs --write` 同步芯片表，STM32 实体封装另用 `node src/tools/prelude/stm32.mjs --write`。从 `src/` 运行 `node --test --test-isolation=none tests/registry/*.test.mjs` 验证共享装配。
+
+## 三层架构
+
+| 层 | 可修改的部分 | 交给下一层的数据 |
+| --- | --- | --- |
+| 接入与宿主 | 嘉立创 SDK、图页和窗口、CLI、Prelude MCP | 电路、实例绑定、已核准的固件与输入 |
+| 共享仿真核心 | 模型登记、网络装配、调度、测量、验收 | 器件实例、引脚驱动和已求解的电平 |
+| 可替换组件 | 处理器引擎、器件模型、求解器 | 时间、状态、驱动和可观测数据 |
+
+先运行[两个可执行例程](components.md)，在独立环境登记一颗传感器，再给现有型号加一个可选引擎。装配层决定使用哪个包。电路数据不直接装入可执行模块。
 
 ## 主要目录
 
@@ -75,7 +85,7 @@ node --test --test-isolation=none tests/registry/*.test.mjs
 
 ### 回归步骤
 
-准备已有固定版本的 `lab/stm32-f1/hal/core.tgz`、带 wasm32-unknown-unknown 目标的 Rust、GNU patch、Arm GNU 工具链、Node.js 24 和 unzip。以下命令从 `src/` 运行。生成的文件仅写入本地 lab 和临时目录。集成包另需在 `src/extension/` 执行 `npm ci`，并按项目构建说明准备其余资源。
+准备已有固定版本的 `lab/stm32-f1/hal/core.tgz`、带 wasm32-unknown-unknown 目标的 Rust、GNU patch、Arm GNU 工具链、Node.js 24 和 unzip。以下命令从 `src/` 运行。生成的文件仅写入本地 lab 和临时目录。完整插件另需在 `src/extension/` 执行 `npm ci`，并按项目构建说明准备其余资源。
 
 ```bash
 python3 kernel/stm32f1/hal/build-core.py
@@ -84,8 +94,8 @@ python3 kernel/stm32f4/cpu/build.py
 python3 kernel/stm32f4/cpu/build.py --variants
 node tools/prelude/stm32.mjs
 bash tests/stm32/variants.sh
-bash tools/prelude/build.sh
-COSIM_EEXT="$PWD/extension/build/dist/local-simulide-cosim_$(python3 tools/version.py).eext" bash tests/stm32/variants.sh
+# 另按仓库发行说明生成 Prelude-v1.0.0.eext，再指定实际位置
+COSIM_EEXT="/path/to/Prelude-v1.0.0.eext" bash tests/stm32/variants.sh
 ```
 
 默认重建维持原有基准哈希。分容量构建在临时 Rust 源文件上应用各自的 `density.patch`，新增按容量启动的接口。核对 `REBUILD-INPUTS.sha256` 和扩展构建时的资源校验。最后一项用包内引擎测试所有实体型号的镜像与 SRAM 边界、固件错绑和 GPIO 负载，并用模拟宿主跑三个系列的原图转换。Windows 原生验证需另行记录。

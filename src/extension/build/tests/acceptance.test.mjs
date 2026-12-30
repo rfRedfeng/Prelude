@@ -53,7 +53,7 @@ test('独立验收拒绝缺失绑定、错误固件、未回读的接线及原�
 	assert.throws(() => clock.set('K1', 'closed', 1), /未启动/);
 	await assert.rejects(clock.advance(1), /未启动/);
 	await assert.rejects(clock.start(undefined, image), /绑定/);
-	await assert.rejects(clock.start({ ...view, connected: true }, image), /顶部/);
+	await assert.rejects(clock.start({ ...view, connected: true }, image), /Prelude/);
 	await assert.rejects(clock.start(view, { ...image, uid: 'wrong' }), /不匹配/);
 	view.rebuild = async () => {
 		throw new Error('导线变化');

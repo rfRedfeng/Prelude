@@ -30,6 +30,17 @@ function compare(actual) {
   after.delete('cosim_page_debug');
   assert.deepEqual([...after.keys()].sort(), [...before.keys()].sort());
   for (let [name, tool] of before) {
+    // Keep the baseline schemas intact while checking the two clock owners.
+    tool = { ...tool, description: tool.description
+      .replace('hostActive 表示顶部会话', 'hostActive 表示图页会话，hostClock.control 区分 prelude 和 eda')
+      .replace('顶部会话', '图页会话').replace('由顶部停止', '由当前控制方停止')
+      .replace('由顶部控制', '表示图页联算，control=prelude 由主控或菜单启停，control=eda 跟随宿主启停')
+      .replace('课堂页', '示例页').replace('课堂页需启用支持独立搭建的本地集成版。', '') };
+    if (name === 'cosim_firmware') {
+      tool = structuredClone(tool);
+      tool.description = tool.description.replace('example=thermal', 'example=thermal、pwm、displays 或 buses');
+      tool.inputSchema.properties.example.enum.push('pwm', 'displays', 'buses');
+    }
     if (name === 'cosim_result') {
       // The optional SRAM read leaves the original required fields unchanged.
       tool = structuredClone(tool);

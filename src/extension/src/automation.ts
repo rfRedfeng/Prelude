@@ -87,7 +87,7 @@ export async function authorizedSource(q: Request) {
 }
 
 export async function respond(q: Request, action: () => Promise<unknown>) {
-	const send = (data: object) => eda.sys_MessageBus.publish('eda-cosim-reply-v1', { id: q.id, ...data });
+	const send = (data: object) => eda.sys_MessageBus.publish('prelude-reply-v1', { id: q.id, ...data });
 	try {
 		send({ ok: true, data: await action() });
 	}
@@ -98,7 +98,7 @@ export async function respond(q: Request, action: () => Promise<unknown>) {
 
 export function installRemote(run: (request: Request) => Promise<void>) {
 	let pending = Promise.resolve();
-	eda.sys_MessageBus.subscribe('eda-cosim-request-v1', (q: Request) => {
+	eda.sys_MessageBus.subscribe('prelude-request-v1', (q: Request) => {
 		if (typeof q?.id !== 'string' || !q.id || q.id.length > 96 || typeof q.params !== 'object' || !q.params)
 			return;
 		const result = pending.then(() => run(q));

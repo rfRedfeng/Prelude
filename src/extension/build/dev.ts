@@ -8,29 +8,19 @@ import { WebSocketServer } from 'ws';
 import common from '../config/esbuild.common.ts';
 import rawExtensionConfig from '../extension.json' with { type: 'json' };
 
-import { fixUuid, packageExtension, testUuid } from './utils.ts';
+import { packageExtension } from './utils.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const WEBSOCKET_PORT = 59394;
-const DIST_DIR = path.join(__dirname, '../dist');
+const DIST_DIR = path.join(__dirname, 'dist/development');
 const ROOT_DIR = path.join(__dirname, '../');
 
-// 处理 extension.json，确保 UUID 合法（只在启动时修复一次）
-function resolveExtensionConfig() {
-	const extensionConfig = { ...rawExtensionConfig } as Record<string, unknown>;
-	if (!testUuid(extensionConfig.uuid as string | undefined)) {
-		delete extensionConfig.default;
-		extensionConfig.uuid = fixUuid(extensionConfig.uuid as string | undefined);
-		fs.writeJsonSync(path.join(__dirname, '../extension.json'), extensionConfig, { spaces: '\t', EOL: '\n', encoding: 'utf-8' });
-		console.log('[Dev Mode] Fixed UUID in extension.json');
-	}
-	return extensionConfig;
-}
-
-const extensionConfig = resolveExtensionConfig();
-const EEXT_FILENAME = `${extensionConfig.name}_v${extensionConfig.version}.eext`;
+if (rawExtensionConfig.uuid !== '2e5226685b954c85b44a0765bcf6c44b' || rawExtensionConfig.name !== 'maplen-prelude')
+	throw Error('请先恢复 Prelude 的固定扩展身份');
+process.env.PRELUDE_PROFILE = 'development';
+const EEXT_FILENAME = `Prelude-v${rawExtensionConfig.version}.eext`;
 const EEXT_PATH = path.join(DIST_DIR, EEXT_FILENAME);
 
 /**
@@ -80,7 +70,7 @@ async function main() {
 	fs.ensureDirSync(DIST_DIR);
 
 	// 启动 WebSocket 服务器
-	const wss = new WebSocketServer({ port: WEBSOCKET_PORT });
+	const wss = new WebSocketServer({ host: '127.0.0.1', port: WEBSOCKET_PORT });
 	console.log(`[Dev Mode] WebSocket server started: ws://localhost:${WEBSOCKET_PORT}`);
 
 	wss.on('connection', async (ws) => {
@@ -138,7 +128,7 @@ async function main() {
 	// 创建带插件的 context
 	const ctx = await esbuild.context({
 		...common,
-		plugins: [rebuildPlugin],
+		plugins: [...common.plugins, rebuildPlugin],
 	});
 
 	// 初始构建

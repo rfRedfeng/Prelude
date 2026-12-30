@@ -50,12 +50,12 @@ function fake(t) {
 	globalThis.eda = {
 		sys_MessageBus: {
 			subscribe(topic, f) {
-				assert.equal(topic, 'cosim-map-control-v1');
+				assert.equal(topic, 'prelude-map-control-v1');
 				listeners.add(f);
 				return { cancel: () => listeners.delete(f) };
 			},
 			publish(topic, value) {
-				assert.equal(topic, 'cosim-map-state-v1');
+				assert.equal(topic, 'prelude-map-state-v1');
 				messages.push(structuredClone(value));
 			},
 		},

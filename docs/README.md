@@ -1,13 +1,15 @@
 # Prelude 文档
 
-[首页](../README.md) · [示例工程](../examples/README.md) · [常见问题](常见问题.md)
+[仓库首页](../README.md) · [教程首页](manual/index.md) · [示例工程](../examples/README.md) · [常见问题](常见问题.md)
 
 | 目标 | 阅读顺序 |
 | --- | --- |
 | 打开第一张图 | [安装和回退](安装指南.md) → [温控灯](manual/quickstart.md) → [示例工程手册](示例工程手册.md) |
+| 扩展实验 | [PWM 与双仪器](manual/pwm.md) · [LCD 与 OLED 双屏](manual/displays.md) · [F429 三总线与 OLED](manual/buses.md) · [MQTT 温控灯](reference/mqtt.md) |
+| 排查异常 | [环境自检与恢复](manual/troubleshooting.md) · [兼容性和已知问题](manual/compatibility.md) |
 | 调试自己的电路 | [固件开发](固件开发指南.md) · [转换与绑定](manual/conversion.md) · [测量](manual/measure.md) |
 | 查主控和引擎 | [芯片清单与登记制](manual/chips.md) → [编译 HAL 或 ESP-IDF](manual/firmware.md) → [调试日志与单步](manual/debug.md) |
 | 选择模型 | [功能清单](功能支持清单.md) · [STM32 封装](manual/stm32.md) · [传感器总线](manual/sensor-buses.md) · [信号发生器](manual/generator.md) |
 | 批量验收 | [入门](manual/headless.md) · [CLI](reference/cli/README.md) · [Prelude MCP](reference/mcp/README.md) · [固件与传感器 CI](acceptance.md) · [报告](reference/verification/README.md) |
-| 开发与维护 | [架构与替换点](architecture.md) · [构建](../src/README.md) · [器件开发](manual/developer.md) · [文档站](manual/publishing.md) |
-| 发布 | [贡献流程](../CONTRIBUTING.md) · [版本与发布](releases.md) · [许可](../licenses/README.md) · [验证状态](验证状态.md) |
+| 开发与维护 | [架构与替换点](architecture.md) · [构建](../src/README.md) · [器件开发](manual/developer.md) · [运行器件和引擎接入示例](manual/components.md) · [文档站](manual/publishing.md) |
+| 发布 | [贡献流程](../CONTRIBUTING.md) · [版本与发布](releases.md) · [许可](../licenses/README.md) · [验证状态](验证状态.md) · [路线图](manual/roadmap.md) |

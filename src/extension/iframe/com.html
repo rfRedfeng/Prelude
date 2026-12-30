@@ -151,7 +151,7 @@ const slot=0;
 const $=id=>document.getElementById(id);
 const text=(id,value)=>{if($(id).textContent!==String(value))$(id).textContent=value};
 const bus=eda.sys_MessageBus;
-const publish=message=>bus.publish('esp-cosim-control-v51',{...message,slot});
+const publish=message=>bus.publish('prelude-control-v1',{...message,slot});
 installGrip((width,height)=>publish({type:'resize',width,height}),false);
 const staleMs=3000;
 const encoder=new TextEncoder();
@@ -434,7 +434,7 @@ function render(next){
  controls();
  if(bridge?.ready)pump(bridge);
 }
-const subscription=bus.subscribe('esp-cosim-telemetry-v51-com-'+slot,render);
+const subscription=bus.subscribe('prelude-telemetry-v1-com-'+slot,render);
 function poll(){
  if(closed)return;
  const now=Date.now();

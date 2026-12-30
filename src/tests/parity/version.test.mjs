@@ -9,11 +9,13 @@ import { root } from './client.mjs';
 const manifest = 'extension/extension.json', editor = 'tools/eda-cosim-mcp/server.py';
 const independent = 'tools/cosim-mcp/server.mjs';
 
-test('产品版本同步插件、CLI、Prelude MCP 与图页适配器，拒绝单端漂移且不改原文件', t => {
-  const cwd = mkdtempSync(join(tmpdir(), 'cosim-version-'));
-  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+test('产品版本同步插件、CLI、Prelude MCP、图页适配器与示例固件，拒绝单端漂移且不改原文件', t => {
+  const repo = mkdtempSync(join(tmpdir(), 'cosim-version-'));
+  const cwd = join(repo, 'src');
+  const sample = '../examples/01-Temperature-LED/firmware/version.txt';
+  t.after(() => rmSync(repo, { recursive: true, force: true }));
   const target = path => join(cwd, path);
-  for (const file of ['tools/version.py', 'cli/version.mjs', manifest, editor, independent]) {
+  for (const file of ['tools/version.py', 'cli/version.mjs', manifest, editor, independent, sample]) {
     mkdirSync(dirname(target(file)), { recursive: true });
     copyFileSync(join(root, file), target(file));
   }
@@ -31,10 +33,17 @@ test('产品版本同步插件、CLI、Prelude MCP 与图页适配器，拒绝�
   assert.ok(read('cli/version.mjs').includes("version = '" + next + "'"));
   assert.ok(read(editor).includes('VERSION = "' + next + '"'));
   assert.ok(read(independent).includes("const VERSION = '" + next + "';"));
+  assert.equal(read(sample).trim(), 'v' + next);
+  writeFileSync(target(sample), 'v' + current);
+  const badFirmware = run('minor');
+  assert.equal(badFirmware.status, 2);
+  assert.match(badFirmware.stderr, /version\.txt/);
+  assert.equal(JSON.parse(read(manifest)).version, next);
+  writeFileSync(target(sample), 'v' + next);
   writeFileSync(target(independent), read(independent).replace("const VERSION = '" + next, "const VERSION = '" + current));
-  const before = [manifest, editor, independent].map(read);
+  const before = [manifest, editor, independent, sample].map(read);
   const rejected = run('minor');
   assert.equal(rejected.status, 2);
   assert.match(rejected.stderr, /server\.mjs/);
-  assert.deepEqual([manifest, editor, independent].map(read), before);
+  assert.deepEqual([manifest, editor, independent, sample].map(read), before);
 });

@@ -41,6 +41,18 @@ svg{color:var(--blue);flex-shrink:0}
 #exampleInfo{margin-top:6px;color:#a5d6ff;font-size:11px;line-height:1.6;overflow-wrap:anywhere}
 #fields{margin-bottom:5px}
 #chipRow{min-width:0}
+#pinGuide{flex:none;padding:0;width:22px;height:22px;border-radius:50%;border-color:transparent;color:#a5d6ff;background:none;font:16px/1 "Segoe UI Symbol",sans-serif}
+#pinGuide:hover{background:#23384a}
+#circuitSummary{background:#1c232c;border-radius:5px;padding:5px 8px;margin-bottom:7px;font-size:11px;font-variant-numeric:tabular-nums}
+#circuitState{color:#a5d6ff}
+#circuitState[data-state=running]{color:var(--green)}
+#circuitState[data-state=paused],#circuitState[data-state=stalled],#circuitState[data-state=edited]{color:#ffca76}
+#circuitTime{font-size:11px;color:var(--muted);overflow-wrap:anywhere}
+#meter{color:#a5d6ff;border-color:#446783;background:#23384a;padding:2px 6px}
+#circuitReading{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 7px;margin-top:3px;color:var(--muted)}
+#circuitPath{margin-right:auto;color:var(--fg);overflow-wrap:anywhere}
+#circuitReading b{font:12px Consolas,monospace;color:var(--green);white-space:nowrap}
+#circuitReading span{white-space:nowrap}
 #selectFile button{min-width:0;padding-inline:4px}
 #selectFile #build{flex:1.3}
 #selectFile.folder #local{flex:1}
@@ -105,6 +117,7 @@ pre{flex:1;min-height:0;margin:0;padding:8px;overflow:auto;white-space:pre-wrap;
 footer{padding:8px 25px 8px 13px;border-top:1px solid var(--line);display:flex;align-items:center;gap:5px}
 footer span{flex:1}
 footer button{font-size:11px;padding:3px 7px}
+#clock{display:inline-block;white-space:nowrap}
 #unload{background:none}
 @media(max-height:410px){body{overflow:auto}main{flex:none;height:215px}}
 #device{border-radius:5px;padding:9px;background:#1c232c;margin:9px 0}
@@ -193,6 +206,20 @@ body.display #instance:has(#screenRoutes:not([open])) #branchMeter{display:none}
 #screenWaiting{text-align:center;padding:24px 4px;color:var(--muted)}
 body.display #device .path{display:block;line-height:1.8;overflow-wrap:anywhere;color:#d1dfef}
 .card canvas{display:block;width:100%;height:34px}
+#flashTabs,#memory .modes{display:flex;gap:4px;margin-bottom:6px}
+#flashTabs button,#memory .modes button{flex:1;color:var(--muted);background:#19212a;border:0}
+#flashTabs [aria-pressed=true],#memory .modes [aria-pressed=true]{background:#205382;color:white}
+#memory .address{display:flex;align-items:center;gap:5px;margin:6px 0}
+#memory input{flex:1;min-width:64px;width:0;font:13px monospace;color:inherit;background:#171b20;border:1px solid #526070;border-radius:4px;padding:4px}
+#memoryStatus,#memoryMeta{display:block;line-height:1.5;margin-bottom:4px}
+#memoryStatus{color:#95d0ff}#memoryStatus[data-error=true]{color:#ffca76}
+#memoryGrid{overflow:auto;border-radius:4px;border:1px solid #41474f;background:#171d24;max-height:calc(100vh - 300px);min-height:112px;scrollbar-width:thin}
+#memoryGrid table{width:100%;border-spacing:0;border-collapse:separate;font:12px/1.8 Consolas,monospace}
+#memoryGrid :is(td,th){color:var(--muted);padding:0 2px;text-align:center;border:none;font-weight:400;white-space:nowrap}
+#memoryGrid tr:nth-child(even){background:#202833}
+#memoryGrid th{color:#90caff}#memoryGrid thead th{position:sticky;top:0;background:#283745}
+#memoryGrid td.data{color:var(--green);font-weight:bold}#memoryGrid td.target{outline:1px solid #ffca76;outline-offset:-1px;color:#ffda95}
+@media(max-width:300px){#memoryGrid table{font-size:11px}#memory .address{flex-wrap:wrap}}
 #branchMeter{background:#1b222b;padding:9px;border-radius:5px;margin-top:8px;font-variant-numeric:tabular-nums}
 #branchMeter summary{font-size:11px;color:var(--muted)}
 #branchMeter .branch{display:grid;grid-template-columns:minmax(0,1fr) repeat(2,minmax(0,1.15fr));gap:4px;align-items:center;margin:6px 0}
@@ -213,9 +240,14 @@ select,input[type=number]{color:inherit;background:#171b20;border:1px solid #586
 #device .modes{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:3px;border-radius:6px;background:#10171e;margin:6px 0}
 #device .modes button{border:0;background:transparent;color:var(--muted)}
 #device .modes [aria-pressed=true]{background:#205382;color:#e8f6ff}
-#device .field.range{grid-template-columns:57px minmax(0,1fr) 10px minmax(0,1fr) 60px}
+#device .field.range{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:3px 0 8px}
+#device .field.range label{min-width:0;display:grid;gap:3px;color:var(--muted);font-size:11px}
+#device .field.range input{color:var(--fg);font-size:13px}
+#device .field.range label:last-child,#device .field.range label:last-child input{color:#95d0ff;border-color:#3979ad}
+#device .fieldName{display:flex;justify-content:space-between;align-items:baseline;margin-top:9px;font-size:12px}
+#device .fieldName output{font-size:13px}
 #device output{text-align:right;color:var(--green);font:12px Consolas,monospace}
-#device .field.timing{grid-template-columns:57px minmax(0,1fr) 28px minmax(0,1fr)}
+#device .field.timing{grid-template-columns:auto minmax(0,1fr) auto;font-size:12px}
 #device .field.timing input{text-align:center}
 #device .note{margin-top:7px;line-height:1.4}
 #device .commit{display:block;width:100%;margin-top:8px}
@@ -225,7 +257,7 @@ select,input[type=number]{color:inherit;background:#171b20;border:1px solid #586
 #device .title{margin:8px 0 4px}
 body.sensor #device{margin:0}
 body.sensor #instance{padding:7px 9px}
-@media(max-width:275px){#device .field{grid-template-columns:48px 21px minmax(0,1fr) 21px 35px;gap:2px}#device .field.range{grid-template-columns:46px 1fr 8px 1fr 42px}#device .field.timing{grid-template-columns:48px 1fr 26px 1fr}}
+@media(max-width:275px){#device .field{grid-template-columns:48px 21px minmax(0,1fr) 21px 35px;gap:2px}#device .field.range{gap:3px}}
 #transport{margin-top:7px;display:grid;grid-template-columns:1fr 1fr;gap:6px}
 
 #scopeReadout{font:12px/1.7 Consolas,"Microsoft YaHei",sans-serif;color:#d5e3ed;white-space:pre-wrap;margin-bottom:6px}
@@ -239,8 +271,8 @@ body.sensor #instance{padding:7px 9px}
  .controller #steps,.controller #file,.controller #tip,.controller #exampleInfo{margin:4px 0}
  .controller #tip{font-size:11px}
  .controller .pad{padding:4px 5px}
+ .controller footer .muted{display:flex;align-items:center;flex-wrap:wrap;column-gap:4px}
  .controller footer .muted br{display:none}
- .controller footer time{margin-left:4px}
  .controller #firmware{gap:3px}
  .controller #uart{min-height:68px}
 }
@@ -281,9 +313,13 @@ nav{overflow-x:auto;scrollbar-width:thin}
 <header>
  <div class="row between"><div class="row" id="chipRow">
  <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 1v4m6-4v4M9 19v4m6-4v4M1 9h4m-4 6h4m14-6h4m-4 6h4M9 9h6v6H9z"/></svg>
- <strong id="chip">器件</strong></div><span id="status" role="status">正在连接</span></div>
- <ol id="steps" aria-label="固件仿真步骤" hidden><li><b>1</b>导入固件</li><li><b>2</b>顶部 ▶ 开始</li><li><b>3</b>观察结果</li></ol>
+ <strong id="chip">器件</strong><button id="pinGuide" hidden title="引脚与接线" aria-label="引脚与接线">ⓘ</button></div><span id="status" role="status">正在连接</span></div>
+ <ol id="steps" aria-label="固件仿真步骤" hidden><li><b>1</b>导入固件</li><li><b>2</b>开始仿真</li><li><b>3</b>观察结果</li></ol>
  <div class="row controls" id="targetRow" hidden><span class="muted" id="originChip"></span><button id="map" disabled>更换主控 / 引脚</button></div>
+ <div class="row controls" id="runActions" hidden>
+  <button id="startPrelude" title="点一次，在 Prelude 中同时运行固件和电路仿真">开始</button><button id="pausePrelude">暂停</button>
+  <button id="resumePrelude">继续</button><button id="stopPrelude">停止</button>
+ </div>
  <div id="file">等待仿真会话</div>
  <div id="firmwareSummary" hidden></div>
  <input id="buildFiles" type="file" webkitdirectory multiple hidden>
@@ -318,6 +354,19 @@ nav{overflow-x:auto;scrollbar-width:thin}
   </div>
   <div id="screenNote"></div>
  </div>
+ <div id="flashTabs" hidden aria-label="SPI Flash 页面">
+  <button id="flashOverview" aria-pressed="true">器件状态</button><button id="flashMemory" aria-pressed="false">存储数据</button>
+ </div>
+ <div id="memory" hidden>
+  <div class="modes"><button id="memoryNow">当前内容</button><button id="memoryLast">最近编程快照</button></div>
+  <form id="memoryJump" class="address"><input id="memoryAddress" aria-label="十六进制地址" value="0x000000" spellcheck="false">
+   <button>跳转</button><button type="button" id="memoryPrev">上一页</button><button type="button" id="memoryNext">下一页</button></form>
+  <small id="memoryStatus" role="status"></small><small id="memoryMeta"></small>
+  <div id="memoryGrid" hidden tabindex="0" aria-label="十六进制存储数据"><table>
+   <thead><tr><th>地址</th><th>+0</th><th>+1</th><th>+2</th><th>+3</th><th>+4</th><th>+5</th><th>+6</th><th>+7</th></tr></thead>
+   <tbody id="memoryRows"></tbody>
+  </table></div>
+ </div>
  <div id="cards" class="cards"></div><div id="device"></div>
  <form id="generator" hidden>
   <label for="generatorMode">输出模式</label>
@@ -340,10 +389,22 @@ nav{overflow-x:auto;scrollbar-width:thin}
  <section id="branchMeter" hidden>
   <div class="row between"><strong>当前采样</strong><small>压降 · 电流</small></div>
   <div id="branchRows"></div>
+  <small id="signalCurrentNote" hidden>这里显示信号脚电流。芯片自身的供电电流尚未建模。</small>
   <details><summary>怎样看正负号？</summary><small>箭头表示参考方向。压降等于起点电压减去终点电压，负电流表示实际方向相反。浮空时显示 —。此处为当前仿真时刻的读数，捕获短脉冲请用图上的仪器。</small></details>
  </section>
 </section>
 <section id="pins" role="tabpanel">
+ <div id="circuitSummary" hidden>
+  <div class="row between">
+   <div class="row"><strong id="circuitState"></strong><time id="circuitTime"></time></div>
+   <button id="meter" title="打开电压电流表，选择测量点或支路">电压电流表</button>
+  </div>
+  <div id="circuitReading" hidden>
+   <strong id="circuitPath"></strong>
+   <span><span id="voltageLabel">压降</span> <b id="circuitVoltage"></b></span>
+   <span>电流 <b id="circuitCurrent"></b></span>
+  </div>
+ </div>
  <div id="controlsDC" class="row between"><span>供电 · 直流模型</span><input type="number" id="vdd" aria-label="供电电压" min="3" max="3.6" step="0.05" required> V <button id="setV">应用</button></div>
  <div id="fields" class="row between"><h3>GPIO 引脚</h3><small id="pinPhase"></small></div>
  <div class="measureTools">
@@ -435,7 +496,7 @@ const logOnly=false;
 const $ = id => document.getElementById(id);
 const tabs = document.querySelectorAll('[role=tab]');
 const bus = eda.sys_MessageBus;
-const command = name => bus.publish('esp-cosim-control-v51',typeof name==='object'?{...name,slot}:name);
+const command = name => bus.publish('prelude-control-v1',typeof name==='object'?{...name,slot}:name);
 installGrip((width,height)=>command({type:logOnly?'logResize':'resize',width,height}),logOnly);
 if(logOnly){
  document.body.className='controller logOnly';
@@ -509,7 +570,7 @@ for(const tab of tabs) tab.onclick=()=>{
 };
 const phases={
  empty:['待导入','选择本地合并镜像，或打开「示例固件」。'],
- armed:['待开始','点顶部 ▶ 开始，暂停与继续也使用顶部工具栏。'],
+ armed:['待开始','点「开始」，暂停与继续也使用运行按钮。'],
  running:['运行中','可查看引脚、固件日志与串口。'],
  paused:['已暂停','单步推进至下次采样变化，或点继续。']
 };
@@ -559,7 +620,7 @@ pick.onchange=()=>{
 };
 function sendBuild(files,sources,flash){
  const build=slot+'-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
- const topic='esp-cosim-build-'+build;
+ const topic='prelude-build-'+build;
  const sub=bus.subscribe(topic,async request=>{
   if(request.done){finish(request.ok);return;}
   const {index,offset,length}=request;
@@ -735,6 +796,8 @@ for(const id of controls) $(id).onclick=()=>{
 };
 $('openClock').onclick=()=>command('clock');
 $('wave').onclick=()=>command('analyzer');
+$('meter').onclick=()=>command('meter');
+$('pinGuide').onclick=()=>{if(ownerUid)command({type:'pinGuide',uid:ownerUid})};
 let lastDevices='',lastLog='',lastChannels='';
 let draftRandomUid;
 let frozen=false,scopeData,lastScope='',scopeRun;
@@ -884,12 +947,117 @@ function cards(sensor) {
   return card;
  }));
 }
+const hex=(n,digits=6)=>n.toString(16).padStart(digits,'0').toUpperCase();
+let memoryOwner, memoryRun, memoryOpen=false, lastProgram=false, address=0, memoryKey='', memoryTask;
+function memoryMessage(text,error=false){
+ $('memoryStatus').textContent=text;
+ $('memoryStatus').dataset.error=String(error);
+}
+function clearMemory(text){
+ $('memoryGrid').hidden=true;
+ $('memoryRows').replaceChildren();
+ $('memoryMeta').textContent='';
+ memoryMessage(text);
+}
+function requestMemory(){
+ if(!memoryOpen||!memoryOwner||!memoryRun)return;
+ command({type:'storagePage',uid:memoryOwner,startedAt:memoryRun,address:address&~255,lastProgram});
+}
+function showMemory(reply){
+ if(!memoryOpen||!memoryRun||reply?.uid!==memoryOwner||reply.startedAt!==memoryRun||
+    reply.lastProgram!==lastProgram||reply.address!==(address&~255))return;
+ const page=reply.page;
+ if(!page)return clearMemory('本次运行还没有已完成的页编程。');
+ if(page.bytes?.length!==256||(!lastProgram&&page.address!==reply.address))return;
+ const base=page.address,offset=lastProgram?0:address-base;
+ const cells=[];
+ for(let i=0;i<256;i+=8){
+  const tr=el('tr','');tr.append(el('th',hex(base+i)));
+  for(let j=i;j<i+8;j++){
+   const value=page.bytes[j];
+   const td=el('td',hex(value,2),value===255?'':'data');
+   td.title='0x'+hex(base+j)+' · '+value;
+   if(!lastProgram&&j===offset)td.classList.add('target');
+   tr.append(td);
+  }
+  cells.push(tr);
+ }
+ const grid=$('memoryGrid'),reset=grid.hidden;
+ $('memoryRows').replaceChildren(...cells);
+ grid.hidden=false;
+ if(reset)grid.scrollTop=Math.max(0,cells[offset>>3].offsetTop-cells[0].offsetTop);
+ const count=page.bytes.filter(b=>b!==255).length;
+ memoryMessage((lastProgram?'历史快照':'当前页')+' · '+hex(base)+'–'+hex(base+255)+' · '+(count?count+' 字节非 FF':'全 FF'));
+ const places=[];
+ if(page.lastProgramAddress!=null)places.push('上次编程页 '+hex(page.lastProgramAddress));
+ if(page.lastEraseAddress!=null)places.push('上次擦除扇区 '+hex(page.lastEraseAddress));
+ $('memoryMeta').textContent=places.join(' · ');
+}
+function memoryView(){
+ const enabled=!!memoryOwner;
+ $('flashTabs').hidden=!enabled;
+ $('flashOverview').setAttribute('aria-pressed',String(!memoryOpen));
+ $('flashMemory').setAttribute('aria-pressed',String(memoryOpen));
+ $('memory').hidden=!memoryOpen;
+ $('cards').hidden=$('device').hidden=memoryOpen;
+ if(!memoryOpen)return;
+ $('branchMeter').hidden=true;
+ $('memoryJump').hidden=lastProgram;
+ $('memoryNow').setAttribute('aria-pressed',String(!lastProgram));
+ $('memoryLast').setAttribute('aria-pressed',String(lastProgram));
+ $('memoryPrev').disabled=address<256;
+ $('memoryNext').disabled=address>=0x3FFF00;
+ $('tip').textContent=lastProgram?'只读 · 保留最近一次编程完成时的整页，擦除后仍可对照。':'只读 · 每页 256 字节，地址范围 000000–3FFFFF。';
+}
+function selectMemory(open,history=false,next=address){
+ memoryOpen=open;lastProgram=history;address=next;
+ $('memoryAddress').value='0x'+hex(address);
+ if(memoryOpen&&!memoryTask)memoryTask=bus.subscribe('prelude-telemetry-v1-storage-'+slot,showMemory);
+ if(!memoryOpen){memoryTask?.cancel();memoryTask=undefined;}
+ clearMemory(memoryRun?'正在读取…':'启动仿真后可查看本次运行的数据。');
+ memoryView();
+ $('instance').scrollTop=0;
+ if(!open){$('tip').textContent='由固件通过 SPI 读写。每次启动从空白 Flash 开始。';poll();}
+ else requestMemory();
+}
+$('flashOverview').onclick=()=>selectMemory(false);
+$('flashMemory').onclick=$('memoryNow').onclick=()=>selectMemory(true);
+$('memoryLast').onclick=()=>selectMemory(true,true);
+$('memoryPrev').onclick=()=>selectMemory(true,false,(address&~255)-256);
+$('memoryNext').onclick=()=>selectMemory(true,false,(address&~255)+256);
+$('memoryJump').onsubmit=e=>{
+ e.preventDefault();
+ const text=$('memoryAddress').value.trim();
+ if(!/^(?:0x)?[0-9a-f]{1,6}$/i.test(text)||parseInt(text,16)>0x3FFFFF)
+  return memoryMessage('请输入 000000–3FFFFF 内的十六进制地址。',true);
+ selectMemory(true,false,parseInt(text,16));
+};
+function updateMemory(s,owner,flash){
+ const run=flash&&!s.wiringEdited&&['running','paused'].includes(s.phase)?s.startedAt:undefined;
+ if(memoryOwner!==owner){
+  memoryTask?.cancel();memoryTask=undefined;
+  memoryOwner=owner;memoryOpen=lastProgram=false;address=0;memoryKey='';
+  clearMemory('');
+ }
+ if(memoryRun!==run){
+  memoryRun=run;
+  memoryKey='';
+  clearMemory(run?'正在读取…':'启动仿真后可查看本次运行的数据。');
+ }
+ memoryView();
+ const key=JSON.stringify([run,flash?.programs,flash?.erases]);
+ if(!memoryOpen){memoryKey=key;return;}
+ if(key!==memoryKey){memoryKey=key;requestMemory();}
+}
 function branchMeter(s){
  const rows=s.branches?.filter(p=>p.uid===s.selected)??[];
- $('branchMeter').hidden=!rows.length;
+ $('branchMeter').hidden=memoryOpen||!rows.length;
+ const signal=rows.some(p=>p.path?.endsWith(' → VSS'));
+ $('signalCurrentNote').hidden=!signal;
+ $('signalCurrentNote').textContent=rows.some(p=>p.path?.startsWith('VDD → GND'))?'VDD 为模型估算的芯片供电电流。信号脚电流单独显示。':'仅显示信号脚电流，未计入芯片自身供电。';
  $('branchRows').replaceChildren(...rows.map(p=>{
   const row=el('div','','branch');
-  row.append(el('span',p.path),el('output',unit(p.drop,'V')),el('output',unit(p.ma,'mA')));
+  row.append(el('span',p.path),el('output',unit(p.drop,'V')),el('output',Number.isFinite(p.ma)&&p.ma!==0&&Math.abs(p.ma)<0.001&&p.path?.startsWith('VDD → GND')?unit(p.ma*1000,'µA'):unit(p.ma,'mA')));
   return row;
  }));
 }
@@ -973,7 +1141,7 @@ function adjustmentHint(s, locked) {
  if(s.wiringEdited)return '接线已变更，请先重新核对接线。';
  if(locked)return '等待仿真内核就绪。';
  if(s.paused)return '暂停时可修改输入。时钟保持暂停，继续或单步后固件读取新值。';
- return '输入数值后按回车或点设置。随机变化按仿真时间推进。';
+ return s.variation||draftRandomUid===s.sensor?.uid?'按仿真时间更新，暂停时保持当前读数。':'输入数值后按回车或点设置。';
 }
 function renderDevices(s) {
  const selected=s.devices.find(d=>d.uid===s.selected);
@@ -991,6 +1159,8 @@ function renderDevices(s) {
  $('busAddress').textContent=!endpoint?'':s.wiringEdited||endpoint.address==null?'I²C · 地址待核验':
   'I²C · 7 位地址 0x'+endpoint.address.toString(16).toUpperCase().padStart(2,'0');
  $('chip').textContent=owner?owner.ref+' · '+owner.model:s.ref;
+ const storageChip=category==='storage'?s.storage?.find(p=>p.uid===s.selected):undefined;
+ updateMemory(s,category==='storage'?s.selected:undefined,storageChip);
  if(controller)return;
  if(generator){
   $('branchMeter').hidden=true;
@@ -1007,7 +1177,7 @@ function renderDevices(s) {
  const draftRandom=!!sensor&&draftRandomUid===sensor.uid&&!variation;
  const load=s.loads.find(p=>p.uid===s.selected);
  const lamp=category==='led'&&s.leds.find(p=>p.uid===s.selected);
- const flash=category==='storage'&&s.storage?.find(p=>p.uid===s.selected);
+ const flash=storageChip;
  if(display){
   $('cards').replaceChildren();
   drawScreen(s,owner,active);
@@ -1015,7 +1185,7 @@ function renderDevices(s) {
   $('tip').textContent='环境设置 · 最近 48 次变化　/　完整数据帧 '+(sensor.reads??0)+' 次';
   cards(sensor);
  }else if(category==='storage'){
-  $('tip').textContent='由固件通过 SPI 读写。每次启动从空白 Flash 开始。';
+  if(!memoryOpen)$('tip').textContent='由固件通过 SPI 读写。每次启动从空白 Flash 开始。';
   metrics([['容量',flash?.capacity?flash.capacity/1048576+' MiB':'—'],['状态',active&&flash?(flash.busy?'忙':'就绪'):'待启动'],['编程次数',flash?.programs??'—'],['擦除次数',flash?.erases??'—']]);
  }else if(load){
   $('tip').textContent='沿箭头方向流过电阻的电流为正，反向为负。';
@@ -1038,13 +1208,13 @@ function renderDevices(s) {
  if(variation&&lastDevices===signature){
   for(const [i,field] of sensor.inputs.entries()){
    const live=$('live'+i);
-   if(live)live.textContent=field.value.toFixed(1);
+   if(live)live.textContent='当前 '+field.value.toFixed(1)+' '+field.unit;
   }
  }
  if(signature===lastDevices)return;
  lastDevices=signature;
  const detail=$('device');
- detail.hidden=!selected;
+ detail.hidden=!selected||memoryOpen;
  if(!selected)return;
  detail.replaceChildren(el('small',selected.reason));
  if(load?.r){
@@ -1095,58 +1265,63 @@ function renderDevices(s) {
  modes.append(manual,random);
  detail.append(modes);
  const setVariation=config=>command({type:'variation',uid:sensor.uid,config});
- const showDraft=uid=>{draftRandomUid=uid;renderDevices(s);};
+ const showDraft=uid=>{
+  draftRandomUid=uid;
+  renderDevices(s);
+  $('device').querySelector('.modes').scrollIntoView({block:'start'});
+ };
  manual.onclick=()=>{
   draftRandomUid=undefined;
   if(variation)setVariation(null);
-  else renderDevices(s);
+  else $('runActions').hidden=true;
+ renderDevices(s);
  };
  random.onclick=()=>{if(!randomShown)showDraft(sensor.uid);};
  const fieldLabel=f=>fieldName(f)+' '+f.unit;
  const limits=el('details','');
- limits.open=randomShown;
+ limits.open=false;
  limits.append(el('summary','模型允许的输入范围'));
  for(const field of sensor.inputs)
   limits.append(el('small',fieldName(field)+' '+field.min+'～'+field.max+' '+field.unit,'path'));
  detail.append(limits);
  if(randomShown){
-  const settings=variation||{periodMs:1000,seed:Math.floor(Math.random()*2147483647)+1,
-   ranges:sensor.inputs.map(f=>{
-    const span=Math.max(0.1,Math.min((f.max-f.min)/20,Math.max(1,Math.abs(f.value)/10)));
-    return {name:f.name,min:Math.max(f.min,Number((f.value-span).toFixed(1))),
-     max:Math.min(f.max,Number((f.value+span).toFixed(1)))};
-   })};
+  const defaults={temperature:2,humidity:5,illuminance:50,pressure:5,rateX:20,rateY:20,rateZ:20};
+  const settings=variation||{periodMs:500,ranges:sensor.inputs.map(f=>{
+   const maxStep=Math.min(f.max-f.min,defaults[f.name]??1);
+   const span=3*maxStep;
+   return {name:f.name,min:Math.max(f.min,Number((f.value-span).toFixed(1))),
+    max:Math.min(f.max,Number((f.value+span).toFixed(1))),maxStep};
+  })};
   const number=(label,value,min,max,step=0.1)=>{
    const input=el('input','');
    Object.assign(input,{type:'number',value,min,max,step,required:true});
    input.setAttribute('aria-label',label);
    return adjustable(input);
   };
-  const titles=el('div','','field range');
-  for(const text of ['参数','下限','','上限','当前'])titles.append(el('small',text));
-  for(const i of [1,3])titles.children[i].style.textAlign='center';
-  titles.lastChild.style.textAlign='right';
-  detail.append(titles);
   const ranges=sensor.inputs.map((field,i)=>{
-   const row=el('div','','field range');
-   const label=fieldLabel(field);
-   const lo=number(label+'下限',settings.ranges[i].min,field.min,field.max);
-   const hi=number(label+'上限',settings.ranges[i].max,field.min,field.max);
-   const live=el('output',field.value.toFixed(1));live.id='live'+i;
-   row.append(el('span',label),lo,el('small','–'),hi,live);detail.append(row);
-   return {name:field.name,lo,hi};
+   const row=el('div','','field range'),heading=el('div','','fieldName');
+   const label=fieldLabel(field),range=settings.ranges[i];
+   const lo=number(label+'下限',range.min,field.min,field.max);
+   const hi=number(label+'上限',range.max,field.min,field.max);
+   const step=number(label+'每次最多 ±',range.maxStep??Math.max(1,Math.round(range.max-range.min))/10,0,field.max-field.min);
+   const live=el('output','当前 '+field.value.toFixed(1)+' '+field.unit);live.id='live'+i;
+   heading.append(el('span',label),live);
+   for(const [text,input] of [['下限',lo],['上限',hi],['每次最多 ±',step]]){
+    const title=el('label',text);title.append(input);row.append(title);
+   }
+   detail.append(heading,row);
+   return {name:field.name,lo,hi,step};
   });
   const period=number('周期（秒）',settings.periodMs/1000,0.1,3600,0.1);
-  const seed=number('随机种子',settings.seed,1,2147483647,1);
   const timing=el('div','','field timing');
-  timing.append(el('span','周期 (s)'),period,el('span','种子'),seed);
+  timing.append(el('span','每隔'),period,el('span','秒仿真时间变化一次'));
   const apply=adjustable(el('button',variation?'应用随机参数':'启用随机','commit'));
-  const note=el('small','随机值限制在所填上下限。确认后按仿真时间逐步变化，相同初值和种子可复测。','note');
+  const note=el('small','从当前值随机增减，不超出上下限。填 0 固定该项。','note');
   detail.append(timing,apply,note);
   apply.onclick=()=>{
    if(![...detail.querySelectorAll('input')].every(input=>input.reportValidity()))return;
    if(ranges.some(r=>r.lo.valueAsNumber>r.hi.valueAsNumber)){note.textContent='下限不能大于上限。';return;}
-   setVariation({periodMs:Math.round(period.valueAsNumber*1000),seed:seed.valueAsNumber,ranges:ranges.map(r=>({name:r.name,min:r.lo.valueAsNumber,max:r.hi.valueAsNumber}))});
+   setVariation({periodMs:Math.round(period.valueAsNumber*1000),ranges:ranges.map(r=>({name:r.name,min:r.lo.valueAsNumber,max:r.hi.valueAsNumber,maxStep:r.step.valueAsNumber}))});
    note.textContent='已提交随机参数。';
   };
   return;
@@ -1181,13 +1356,20 @@ function renderHistory(s){
  }
  $('uartTitle').textContent=s.previous?'上次运行 · 串口':'原始串口';
 }
+const runActions=['startPrelude','pausePrelude','resumePrelude','stopPrelude'];
+for(const action of runActions)$(action).onclick=()=>command({type:'transport',uid:ownerUid,action});
 function guide(s){
+ $('runActions').hidden=!s.integrated;
+ $('startPrelude').disabled=!s.file||s.connected||s.acceptance||s.hostActive||!!s.controllers?.some(c=>!c.file);
+ $('pausePrelude').disabled=!s.hostActive||s.paused;
+ $('resumePrelude').disabled=!s.hostActive||!s.paused;
+ $('stopPrelude').disabled=!s.hostActive;
  const running=s.phase==='running'||s.phase==='paused';
  const locked=s.acceptance||s.connected||(s.integrated&&s.hostActive);
  const blocked=s.integrated&&!locked&&!running&&s.emptyValues?.length>0;
  const stage=running&&(s.us>0||s.debug)?2:s.file?1:0;
  $('steps').hidden=!s.integrated||blocked;
- $('steps').children[1].lastChild.textContent=s.debugEnabled?'运行或调试':'顶部 ▶ 开始';
+ $('steps').children[1].lastChild.textContent=s.debugEnabled?'运行或调试':'开始仿真';
  $('tip').classList.toggle('blocked',!!blocked);
  for(const [i,step] of [...$('steps').children].entries()){
   step.classList.toggle('done',i<stage);
@@ -1221,7 +1403,7 @@ function guide(s){
  $('firmwareSummary').style.color=s.flashFault?'#ffca76':'';
  const key=s.flashSaved||s.flashFault?JSON.stringify([s.mcuUid,s.file,s.firmwareSummary]):'';
  if(key!==eraseKey||locked){eraseKey=key;cancelErase();}
- $('unload').title=key?'删除这颗主控在本机保存的固件和数据，其他主控不受影响':'卸载当前会话的固件';
+ $('unload').title=key?'删除这颗主控在本机保存的固件和数据，其他主控不受影响':s.exampleSaved?'清除此主控记住的内置示例':'卸载当前会话的固件';
  $('unload').disabled=(!s.file&&!s.flashFault)||locked;
  if(!s.integrated)return;
  if(blocked){
@@ -1230,22 +1412,46 @@ function guide(s){
   $('status').dataset.phase='blocked';
   $('tip').textContent=refs+' 的“值”为空。请补全该属性'+(s.direct?'':'或从原图更新仿真页')+'，再点底部「检查 ERC」。';
  }
- else if(s.acceptance)$('tip').textContent='MCP 验收按指定时间推进。顶部开始将结束验收并重启仿真。';
- else if(s.hostActive&&!s.coupled)$('tip').textContent='联算未启动，请点顶部停止并检查绑定。';
+ else if(s.acceptance)$('tip').textContent='MCP 验收按指定时间推进。请先停止验收再开始本地运行。';
+ else if(s.hostActive&&!s.coupled)$('tip').textContent='联算未启动，请点Prelude 菜单停止并检查绑定。';
+ else if(s.followHost)$('tip').textContent='已跟随 EDA 播放。用原生播放栏暂停或停止可同时控制两端。此处仅控制 Prelude。';
  else if(s.debugEnabled&&s.paused&&!s.hostActive)$('tip').textContent='当前图页已暂停调试。可执行一条指令，或按时间采样。';
- else if(s.debugEnabled&&s.paused)$('tip').textContent='在「调试」中逐条执行，或点顶部 ▶ 继续。';
- else if(s.paused)$('tip').textContent='电路与固件已暂停。点顶部 ▶ 继续，或单步采样。';
- else if(!s.file)$('tip').textContent='选本地文件或示例，导入后再点顶部 ▶。';
+ else if(s.debugEnabled&&s.paused)$('tip').textContent='在「调试」中逐条执行，或点「继续」。';
+ else if(s.paused)$('tip').textContent='电路与固件已暂停。点「继续」，或单步采样。';
+ else if(!s.file)$('tip').textContent='选本地文件或示例，导入后再点「开始」。';
  else if(!running&&s.controllers?.some(c=>!c.file))$('tip').textContent='还需导入固件 · '+s.controllers.filter(c=>!c.file).map(c=>c.ref).join('、');
- else if(!running&&s.debugEnabled)$('tip').textContent='点顶部 ▶ 运行，或在「调试」中从复位入口单步。';
- else if(!running)$('tip').textContent='点顶部 ▶ 启动电路和固件。若未通过，请查看底部 ERC 的致命错误。';
- else if(s.stalled)$('tip').textContent='仿真时间已至少 3 秒没有变化。请确认图页在前台，点顶部暂停再继续。';
- else if(s.us===0)$('tip').textContent='已收到顶部启动指令，等待首个电路采样。';
- else $('tip').textContent='按引脚查看电平和电流。双击图上器件可查看读数或调整输入。';
+ else if(!running)$('tip').textContent='点一次「开始」，Prelude 会同时运行固件和电路仿真。'+(s.debugEnabled?'也可在「调试」中从复位入口单步。':'');
+ else if(s.stalled)$('tip').textContent='仿真时间已至少 3 秒没有变化。请确认图页在前台，点Prelude 菜单暂停再继续。';
+ else if(s.us===0)$('tip').textContent='Prelude 已启动，等待首个电路采样。';
+ else $('tip').textContent='在「引脚」中查看联算读数，双击图上器件可调整输入。';
 }
 // Read only the current snapshot. A pin filter is local to this MCU's frame.
 // Branch subscriptions use device identities, never part numbers or net names.
 const unit=(v,suffix)=>Number.isFinite(v)?(Math.abs(v)<0.0005?0:v).toFixed(3)+' '+suffix:'—';
+function showCircuit(s,sampled){
+ $('circuitSummary').hidden=!s.integrated;
+ if(!s.integrated)return;
+ const active=s.coupled&&(s.phase==='running'||s.phase==='paused')&&!s.wiringEdited;
+ const state=s.wiringEdited?'edited':!active?'idle':s.stalled?'stalled':s.phase;
+ $('circuitState').dataset.state=state;
+ $('circuitState').textContent=({edited:'接线已更改',idle:'等待联算',stalled:'联算未推进',paused:'联算已暂停',running:'电路联算中'})[state];
+ $('circuitTime').textContent=active&&Number.isFinite(s.us)?(s.us/1000).toFixed(3)+' ms':'';
+ $('meter').disabled=false;
+ const row=$('circuitReading');
+ row.hidden=!active||!sampled;
+ if(row.hidden)return;
+ // One solved branch, never a sum of unrelated currents. Fall back to a
+ // connected package pin on boards without a readable resistor.
+ const valid=r=>r.ref&&Number.isFinite(r.drop)&&Number.isFinite(r.ma);
+ const load=s.loads?.find(r=>/^R1$/i.test(r.ref)&&valid(r))||s.loads?.find(valid);
+ const pin=!load&&s.pins.find(p=>p.connected&&s.terminalNames?.[p.io]&&!s.unmappedPins?.includes(p.io)
+   &&p.quality!=='floating'&&Number.isFinite(p.volts)&&Number.isFinite(p.ma));
+ $('circuitPath').textContent=load?[load.ref,load.path].filter(Boolean).join(' '):pin?pinName(s,pin.io):'暂无有效读数';
+ $('voltageLabel').textContent=load?'压降':'电压';
+ $('circuitVoltage').textContent=unit(load?load.drop:pin?.volts,'V');
+ $('circuitCurrent').textContent=unit(load?load.ma:pin?.ma,'mA');
+ row.title=load?'所示支路的瞬时值。负电流表示实际方向与箭头相反。':'引脚对地电压。电流为正表示从主控流出。';
+}
 function pinCurrent(p){
  if(!Number.isFinite(p.ma)||!Number.isFinite(p.volts)||p.quality==='floating')return '—';
  const direction=Math.abs(p.ma)<0.0005?'':p.ma>0?'流出 ':'流入 ';
@@ -1561,7 +1767,7 @@ function showDebug(s){
  $('debugLive').hidden=!data;
  if(data)$('clock').textContent=data.us.toFixed(4)+' µs';
  $('debugState').textContent=s.acceptance?'MCP 正在验收，结束后可调试。':s.debugEdited?'接线已更改，请停止后重新启动。':
-  !s.file?'请先在上方导入当前主控的固件。':s.phase==='running'?'在顶部暂停，即可查看寄存器和执行单条指令。':
+  !s.file?'请先在上方导入当前主控的固件。':s.phase==='running'?(s.followHost?'点「暂停」后查看寄存器。':'点「暂停」，即可查看寄存器和执行单条指令。'):
   ready?'使用本页接线和当前固件，从第一条指令前暂停。':data?'':'请检查图页和固件，或停止当前仿真。';
  if(!data)return;
  $('debugAddress').placeholder=data.ram?'0x'+debugHex(data.ram.start):'十六进制地址';
@@ -1611,6 +1817,9 @@ function render(s) {
  ownerUid=selected;
  const own=s.controllers?.find(c=>c.uid===selected);
  const source=s.controllers?own:selected&&selected===s.mcuUid?s:undefined;
+ $('pinGuide').hidden=!(s.direct&&ownerUid&&source);
+ $('pinGuide').disabled=false;
+ if(!source)$('circuitSummary').hidden=true;
  if(source&&!s.compact&&!$('firmware').hidden)renderFirmware({...source,startedAt:s.startedAt});
  if(logOnly){
   seen=Date.now();
@@ -1633,7 +1842,7 @@ function render(s) {
  const active=s.phase!=='empty';
  const [,tip]=phases[s.phase];
 
- $('clock').textContent=active?(s.us/1000).toFixed(3)+' ms':'—';
+ $('clock').textContent=active&&Number.isFinite(s.us)?(s.us/1000).toFixed(3)+' ms':'—';
  $('status').textContent=phaseLabel(s);
  $('status').dataset.phase=s.stalled?'stalled':s.phase;
  $('wave').hidden=!!s.integrated;
@@ -1644,11 +1853,13 @@ function render(s) {
   plotSignals(s);
   return;
  }
+ $('runActions').hidden=true;
  renderDevices(s);
  if(selected!==s.mcuUid)return;
  guide(s);
  showDebug(s);
  const sampled=!s.wiringEdited&&(s.phase==='running'||s.phase==='paused')&&(s.us>0||!!s.debug);
+ showCircuit(s,sampled);
  if(lastV!==s.vdd){lastV=s.vdd;$('vdd').value=s.vdd;}
  $('setV').onclick=()=>{if($('vdd').reportValidity())command({type:'electrical',uid:selected,value:$('vdd').valueAsNumber})};
  if(!s.compact&&(!$('history').hidden||!$('serial').hidden))renderHistory(s);
@@ -1660,9 +1871,9 @@ function render(s) {
  $('transport').style.gridTemplateColumns=s.integrated?'1fr':'';
  $('openClock').disabled=$('wave').disabled=false;
  let instruction='点控制条「开始联算」，运行后可暂停或单步采样。';
- if(s.hostPaused) instruction=s.coupled?'用控制条暂停或继续，点顶部停止结束。':'保持官方暂停，点控制条「开始联算」。';
+ if(s.hostPaused) instruction=s.coupled?'用控制条暂停或继续，点Prelude 菜单停止结束。':'保持官方暂停，点控制条「开始联算」。';
  else if(s.nativeLights) instruction='请点官方暂停，再从控制条开始联算。';
- else if(s.hostActive) instruction='请先在顶部停止官方仿真。';
+ else if(s.hostActive) instruction=s.followHost?'请先停止当前图页的联算。':'请先在主控面板停止联算。';
  else if(!active) instruction='请先导入固件。';
  else if(s.coupled) instruction=s.paused?'联算已暂停。可单步采样，或点控制条「继续」。':'当前显示电气求解的读数。可用控制条暂停。';
  if(!s.integrated)$('tip').textContent=s.standalone?instruction:tip;
@@ -1696,19 +1907,22 @@ function render(s) {
   scrollSerial();
  }
 }
-const subscription=bus.subscribe('esp-cosim-telemetry-v51',render);
+const subscription=bus.subscribe('prelude-telemetry-v1',render);
 function poll() {
  if(document.hidden)return;
  command({type:'poll',logs:!$('firmware').hidden||!$('history').hidden||!$('serial').hidden});
  if(Date.now()-seen>2800&&!busy) {
+  if(memoryOpen){memoryRun=undefined;clearMemory('连接已断开，请重新打开器件。');}
   $('status').textContent='未连接';
+  $('circuitSummary').hidden=true;
+  $('clock').textContent='—';
   $('tip').textContent='数据已停止更新。请回到仿真图双击器件。工程副本可从原图更新。';
   $('flashControls').disabled=$('build').disabled=true;
-  for(const id of [...controls,'examples','openClock','wave','debugStart','instruction','debugStop','debugRead','debugRun']) $(id).disabled=true;
+  for(const id of [...controls,...runActions,'examples','openClock','wave','meter','pinGuide','debugStart','instruction','debugStop','debugRead','debugRun']) $(id).disabled=true;
  }
 }
 const timer=setInterval(()=>{if(phase==='running'||Date.now()-seen>1000)poll();},400);
-window.addEventListener('pagehide',()=>{clearInterval(timer);subscription.cancel();clearFlash()},{once:true});
+window.addEventListener('pagehide',()=>{clearInterval(timer);memoryTask?.cancel();subscription.cancel();clearFlash()},{once:true});
 command('snapshot');
 </script>
 </body>

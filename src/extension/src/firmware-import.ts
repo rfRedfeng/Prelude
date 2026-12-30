@@ -62,7 +62,7 @@ async function readFlash(target: Target, topic: string, files: FlashEntry[], bas
 	return flash.write(inputs, base);
 }
 
-const buildTopic = (selection: BuildSelection) => 'esp-cosim-build-' + selection.build;
+const buildTopic = (selection: BuildSelection) => 'prelude-build-' + selection.build;
 
 // Reading the last chunk does not mean a write succeeded. A page or target
 // change during import can still prevent the controller from binding it.

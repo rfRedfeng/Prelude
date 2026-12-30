@@ -64,12 +64,12 @@ function panel({ secure = true, allowed = true, choose } = {}) {
 	};
 	const bus = {
 		publish(topic, message) {
-			assert.equal(topic, 'esp-cosim-control-v51');
+			assert.equal(topic, 'prelude-control-v1');
 			assert.equal(message.slot, 7);
 			messages.push(structuredClone(message));
 		},
 		subscribe(topic, fn) {
-			assert.equal(topic, 'esp-cosim-telemetry-v51-com-7');
+			assert.equal(topic, 'prelude-telemetry-v1-com-7');
 			events.render = fn;
 			return {
 				cancel() { delete events.render; },

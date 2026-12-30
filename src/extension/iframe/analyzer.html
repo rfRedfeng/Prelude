@@ -138,12 +138,12 @@ footer{padding-right:25px}
 import { decode, protocols } from '../../core/measurement/decode.mjs';
 'use strict';
 const $=id=>document.getElementById(id);
-const bus=eda.sys_MessageBus,topic='esp-cosim-telemetry-v51';
+const bus=eda.sys_MessageBus,topic='prelude-telemetry-v1';
 const slot=-1;
 let s,shot,job,session,showLive=true,analog=true,chosen=-1;
 let wave={a:0,b:1e6,rows:[],channels:[],frames:[]},left=0,width=1e6;
 let lastPins='',drag,mouse,latest=0,dirty=false,error='';
-const send=(type,fields={})=>bus.publish('esp-cosim-control-v51',{slot,type,startedAt:s?.startedAt,...fields});
+const send=(type,fields={})=>bus.publish('prelude-control-v1',{slot,type,startedAt:s?.startedAt,...fields});
 installGrip((width,height)=>send('resize',{width,height}),true);
 const stamp=ps=>Math.abs(ps)>=1e9?(ps/1e9).toFixed(4)+' ms':Math.abs(ps)>=1e6?(ps/1e6).toFixed(3)+' µs':(ps/1e3).toFixed(1)+' ns';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));

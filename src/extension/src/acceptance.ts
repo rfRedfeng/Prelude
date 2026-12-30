@@ -40,7 +40,7 @@ export class Acceptance {
 		if (this.run !== run)
 			throw new Error('验收已停止');
 		if (!active || view.connected || view.ownsOutput)
-			throw new Error('已离开配对的仿真页或顶部仿真已启动');
+			throw new Error('已离开配对的仿真页或Prelude 仿真已启动');
 	}
 
 	async start(view: NativePage, image: Image, asset: (name: string) => Promise<Uint8Array>, inputs: Map<string, Input[]>, images?: ReadonlyMap<string, Image>, setup?: Pick<RuntimeConfig, 'electrical' | 'variations' | 'generators'>) {

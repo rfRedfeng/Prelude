@@ -7,7 +7,7 @@ mkdir -p "$out"
 out=$(cd "$out" && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-cp -r "$src"/main "$src"/CMakeLists.txt "$src"/sdkconfig.defaults "$work/"
+cp -r "$src"/main "$src"/CMakeLists.txt "$src"/sdkconfig.defaults "$src"/version.txt "$work/"
 cd "$work"
 export IDF_COMPONENT_MANAGER=0
 for target in at map text; do

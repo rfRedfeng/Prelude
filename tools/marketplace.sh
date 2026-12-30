@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Build one profile at a time. Nothing here installs an extension or uploads a file.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export PRELUDE_PROFILE=${1:-marketplace}
+case "$PRELUDE_PROFILE" in marketplace|compat|development) ;; *) echo '可选 marketplace / compat / development' >&2; exit 2 ;; esac
+version=$(python3 src/tools/version.py)
+python3 tools/release.py --source
+if [[ "$PRELUDE_PROFILE" == compat ]]; then
+    for image in f103cb f411ce classic c6 soc-f407 cube-led p4rev3; do
+        if [[ ! -s "src/lab/debug-engines/$image.bin" ]]; then
+            echo "兼容测试缺少 $image.bin，请按 src/tools/debug/README.md 另行构建调试用例。" >&2
+            exit 1
+        fi
+    done
+fi
+python3 src/tools/prelude/prepare.py
+python3 examples/prepare.py --verify
+export COSIM_F429=1 COSIM_F429_DIR="$PWD/src/lab/stm32-f4"
+export COSIM_PAGE="$PWD/src/examples/baseline/plugin/lamps.json"
+export COSIM_THERMAL_PAGE="$PWD/src/examples/baseline/plugin/thermal.json"
+export COSIM_EEXT="$PWD/src/extension/build/dist/$PRELUDE_PROFILE/Prelude-$version.eext"
+npm --prefix src/extension run typecheck
+npm --prefix src/extension run build
+python3 tools/release.py --profile "$PRELUDE_PROFILE" --check "$COSIM_EEXT"
+node examples/verify.mjs "$COSIM_EEXT"
+(
+    cd src/extension
+    node --expose-gc --test --test-isolation=none build/tests/{adjustments,example-placement,lab-catalogue,library-search,display-window,pin-guide,package,firmware-persistence}.test.mjs \
+        ../tests/sensor-buses/{w25q32,sensor-power}.test.mjs ../tests/lceda/package.test.mjs ../tests/f429/plugin.mjs
+)
+dest="out/$PRELUDE_PROFILE"
+mkdir -p "$dest"
+cp "$COSIM_EEXT" "$dest/Prelude-$version.eext"
+(cd "$dest"; sha256sum "Prelude-$version.eext" | tee SHA256SUMS)

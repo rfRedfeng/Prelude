@@ -22,4 +22,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes --title "Prelude $GITHUB_REF_NAME"
+          releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | [.tag_name,.draft] | @tsv')
+          state=$(awk -v ref="$GITHUB_REF_NAME" '$1==ref {print $2}' <<< "$releases")
+          case "$state" in
+            true) echo '保留已有草稿，附件由维护者核对' ;;
+            '') gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes --title "Prelude $GITHUB_REF_NAME" ;;
+            *) echo '标签已有正式版本或多个同名草稿，停止' >&2; exit 1 ;;
+          esac

@@ -1,7 +1,8 @@
 // Prelude: extension entry for EDA simulation pages and per-device controls.
+import type { ExampleId } from './example-placement.ts';
 import type { Command } from './controller.ts';
 import './processor-packages.ts';
-import loadKernel from 'simulide-kernel';
+export { selfCheck, diagnose } from './diagnostics.ts';
 import extensionConfig from '../extension.json' with { type: 'json' };
 import { authorizedSource, status as currentPage, installRemote, respond } from './automation.ts';
 import { Controller, tag } from './controller.ts';
@@ -12,7 +13,7 @@ import { directContext } from './native.ts';
 import { readPage } from './sheet.ts';
 
 const tell = (text: string) => eda.sys_Message.showToastMessage(text, undefined, 5);
-const info = (text: string, title = '嵌入式仿真') => eda.sys_Dialog.showInformationMessage(text, title);
+const info = (text: string, title = 'Prelude') => eda.sys_Dialog.showInformationMessage(text, title);
 const errorText = (e: unknown) => e instanceof Error ? e.message : String(e);
 async function dispatch(command: Command) {
 	try {
@@ -79,14 +80,17 @@ export function placeTemperatureLab() {
 export function placeMqttLab() {
 	return placeLab(true);
 }
-async function placeLab(mqtt: boolean) {
+export function placePwmLab() { return placeLab(false, 'pwm'); }
+export function placeDisplayLab() { return placeLab(false, 'displays'); }
+export function placeBusLab() { return placeLab(false, 'buses'); }
+async function placeLab(mqtt: boolean, example?: ExampleId) {
 	try {
 		const { project, frame, items } = await directContext();
 		if (items.length)
 			return tell('请新建一张空白 SimulIDE 页，不覆盖已有内容');
-		return await eda.sys_MessageBus.publish(labTopic, { project, frame, mqtt });
+		return await eda.sys_MessageBus.publish(labTopic, { project, frame, mqtt, example });
 	}
-	catch (e) { info(errorText(e), '无法放置温控灯'); }
+	catch (e) { info(errorText(e), '无法放置示例'); }
 }
 
 async function placeInstrument(spec: typeof scope) {
@@ -99,7 +103,7 @@ async function placeInstrument(spec: typeof scope) {
 			return;
 		throw new Error('未找到仪器');
 	}
-	catch (e) { tell(`${errorText(e)}，可从下方「库 → EDA-Cosim → 仪器仪表」选择${spec.title}`); }
+	catch (e) { tell(`${errorText(e)}，可从下方「库 → Prelude → 仪器仪表」选择${spec.title}`); }
 }
 
 export function placeScope() {
@@ -161,8 +165,12 @@ export function stop() {
 	return dispatch('stop');
 }
 export function openPanel() {
-	return eda.sys_IFrame.openIFrame('/iframe/index.html', 1180, 780, 'esp-cosim-panel');
+	return eda.sys_IFrame.openIFrame('/iframe/index.html', 1180, 780, 'prelude-panel');
 }
+export function startPrelude() { return dispatch('startPrelude'); }
+export function pausePrelude() { return dispatch('pausePrelude'); }
+export function resumePrelude() { return dispatch('resumePrelude'); }
+export function stopPrelude() { return dispatch('stopPrelude'); }
 export function about() {
-	info(integrated ? '绑定固件后，直接使用顶部开始、暂停、继续和停止，同步控制电路与固件。' : loadKernel ? '联算控制条显示固件与电路共用的时钟。图上灯效需先在顶部启动并暂停，再点控制条「开始联算」。' : 'ESP32-C3 与 SHT31 · 直流近似 · 载入固件后，用顶部开始、暂停和继续同步控制固件。', `Prelude v${extensionConfig.version}`);
+	return info('双击主控选择固件，用「Prelude → 运行」开始、暂停或停止。双击器件查看日志、屏幕或仪器。\n教程 ' + extensionConfig.homepage, 'Prelude v' + extensionConfig.version);
 }

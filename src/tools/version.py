@@ -20,6 +20,13 @@ def main():
         ROOT / "tools/eda-cosim-mcp/server.py": rb'^VERSION = "([^"]+)"\r?$',
         ROOT / "tools/cosim-mcp/server.mjs": rb"^const VERSION = '([^']+)';\r?$",
     }
+    for project in [*(ROOT.parent / "examples").glob("0*/firmware"),
+                    *(ROOT / "tools/prelude/firmware").glob("*/version.txt"),
+                    *(ROOT / "examples").glob("mqtt-temperature/version.txt")]:
+        record = project if project.is_file() else project / "version.txt"
+        if not record.is_file():
+            parser.error(f"缺少示例固件版本 {record}")
+        clients[record] = rb"^v([^\r\n]+)\r?$"
     original = manifest.read_bytes()
     current = json.loads(original)["version"]
     if not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", current):
@@ -30,7 +37,7 @@ def main():
         originals[path] = path.read_bytes()
         matches = list(re.finditer(pattern, originals[path], re.M))
         if len(matches) != 1 or matches[0][1] != current.encode():
-            parser.error(f"CLI 或 MCP 与插件版本不一致，请检查 {path.name} 的 VERSION")
+            parser.error(f"CLI、MCP 或固件与插件版本不一致，请检查 {path.name}")
         spans[path] = matches[0].span(1)
     if action == "show":
         print(f"v{current}")

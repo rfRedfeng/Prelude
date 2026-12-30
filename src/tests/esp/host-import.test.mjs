@@ -23,7 +23,7 @@ async function host(eda, read) {
 // The only connection between the panel's FileList and the importer is the
 // message bus. Record each slice and send deliberately stale replies first.
 function folder(sources, transform = bytes => bytes) {
-  const build = '3-test-build', topic = 'esp-cosim-build-' + build;
+  const build = '3-test-build', topic = 'prelude-build-' + build;
   const files = sources.map(({ name, size }) => ({ name, size }));
   const reads = [];
   let done = 0, receive, ok;

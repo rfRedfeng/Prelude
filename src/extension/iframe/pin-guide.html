@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prelude · 引脚与接线</title>
+<style>
+:root{color-scheme:dark;--bg:#272b31;--fg:#edf2f6;--muted:#acb7c3;--blue:#80c5ff;--line:#41474f;--green:#58e0af}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--fg);font:13px/1.55 "Segoe UI","Microsoft YaHei",sans-serif}
+header{padding:14px 16px 10px}
+#category{font-size:12px;color:var(--muted)}
+h1{font-size:16px;line-height:1.4;margin:5px 0;font-weight:600;overflow-wrap:anywhere}
+#ref{font:600 15px Consolas,monospace;color:var(--green);margin-right:10px}
+p{margin:0}
+#summary{color:#d2dce5}
+#toolbar{display:flex;align-items:center;gap:10px;padding:0 16px 12px}
+input,button{font:inherit;border:1px solid #58636e;border-radius:5px;background:#20242a;color:var(--fg);padding:5px 9px}
+input{flex:1;min-width:0}
+input:focus,button:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+button{background:#264567;cursor:pointer}
+#count{color:var(--muted);font-variant-numeric:tabular-nums}
+main{min-height:0;overflow:auto;flex:1;border-block:1px solid var(--line)}
+table{width:100%;table-layout:fixed;border-collapse:collapse}
+th,td{padding:8px 9px;text-align:left;vertical-align:top;overflow-wrap:anywhere}
+th{position:sticky;top:0;background:#343a42;font-size:12px;color:#cbd4dd;font-weight:500}
+th:first-child,td:first-child{padding-left:16px;width:25%}
+th:nth-child(2){width:20%}
+td{border-top:1px solid var(--line)}
+td:first-child{font:600 13px/1.55 Consolas,monospace;color:var(--blue)}
+td small{display:inline-block;min-width:25px;margin-right:5px;color:var(--muted);font:12px/1.55 Consolas,monospace}
+td:nth-child(2){color:#b9d8ed}
+tr.warn td{color:#ffd090}
+tr:hover{background:#303943}
+footer{padding:8px 16px;color:var(--muted);font-size:12px}
+#empty,#wait{padding:18px;text-align:center;color:var(--muted)}
+@media(max-width:440px){body{font-size:12px}header{padding:8px 10px}h1{font-size:14px}#toolbar{padding:0 10px 8px}td,th{padding:6px}th:first-child,td:first-child{padding-left:10px;width:26%}td small{display:block}footer{padding:5px 10px}}
+@media(max-height:330px){header{padding:4px 10px}h1{margin:0}#category,footer{display:none}#toolbar{padding:4px 10px}}
+</style>
+</head>
+<body>
+<div id="wait" role="status"><p id="status">正在读取所选器件的引脚…</p><button hidden id="retry">重新读取</button></div>
+<header hidden>
+<div id="category"></div>
+<h1><span id="ref"></span><span id="title"></span></h1>
+<p id="summary"></p>
+</header>
+<div id="toolbar" hidden>
+<input type="search" id="filter" placeholder="查找脚号、名称或用途" aria-label="查找脚号、名称或用途" autocomplete="off">
+<span id="count" aria-live="polite"></span>
+</div>
+<main hidden>
+<table aria-label="实际符号引脚及仿真接线">
+<thead><tr><th>脚号 / 名称</th><th>用途</th><th>仿真接法</th></tr></thead>
+<tbody id="pins"></tbody>
+</table>
+<p id="empty" hidden>没有匹配的引脚，请换个关键词。</p>
+</main>
+<footer hidden>只读说明 · 仅列出当前图符上的引脚。接线建议适用于 Prelude 仿真。</footer>
+<script>
+(() => {
+'use strict';
+const el = id => document.getElementById(id);
+let bus, subscription, retry, current, tries = 0;
+function render() {
+ const query = el('filter').value.trim().toLowerCase();
+ const hits = current.pins.filter(p => [p.number,p.name,p.purpose,p.connection].some(s => s.toLowerCase().includes(query)));
+ const rows = document.createDocumentFragment();
+ for (const pin of hits) {
+  const row = document.createElement('tr');
+  if (pin.purpose === '待核对') row.className = 'warn';
+  const number = document.createElement('small');
+  number.textContent = pin.number;
+  row.insertCell().append(number, pin.name);
+  row.insertCell().textContent = pin.purpose;
+  row.insertCell().textContent = pin.connection;
+  rows.append(row);
+ }
+ el('pins').replaceChildren(rows);
+ el('count').textContent = hits.length + ' / ' + current.pins.length + ' 脚';
+ el('empty').hidden = !!hits.length;
+ document.querySelector('main').scrollTop = 0;
+}
+function receive(data) {
+ if (!Array.isArray(data?.pins)) return;
+ current = data;
+ clearTimeout(retry);
+ el('wait').hidden = true;
+ for (const item of document.querySelectorAll('header,#toolbar,main,footer')) item.hidden = false;
+ for (const key of ['category','title','ref']) el(key).textContent = data[key];
+ el('summary').textContent = data.overview;
+ el('filter').value = '';
+ render();
+}
+function request() {
+ if (current) return;
+ try {
+  bus = eda.sys_MessageBus;
+  subscription ??= bus.subscribe('prelude-pin-guide-state-v1', receive);
+  bus.publish('prelude-pin-guide-request-v1', { type: 'snapshot' });
+ } catch { /* A newly opened iframe can take a moment to receive the SDK. */ }
+ if (current) return;
+ if (++tries < 6) retry = setTimeout(request, tries * 180);
+ else {
+  el('status').textContent = '未收到引脚资料。请回到图页双击器件，或重试。';
+  el('retry').hidden = false;
+ }
+}
+el('filter').addEventListener('input', render);
+el('retry').onclick = () => {
+ tries = 0;
+ el('retry').hidden = true;
+ el('status').textContent = '正在读取所选器件的引脚…';
+ request();
+};
+window.addEventListener('pagehide', () => {
+ clearTimeout(retry);
+ subscription?.cancel();
+}, {once:true});
+request();
+})();
+</script>
+</body>
+</html>

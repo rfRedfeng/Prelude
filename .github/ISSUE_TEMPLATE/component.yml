@@ -1,4 +1,4 @@
-name: 新增主控、器件或求解器
+name: 新增主控、器件、引擎或求解器
 description: 一起确定模型接口与验收电路
 title: "[Model] "
 body:
@@ -22,3 +22,13 @@ body:
       description: 写出最小电路、正常读数与断线、错址或超范围时应观察到的差异。
     validations:
       required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 拟接入的判据
+      description: 如有实现计划，请列出验收用例路径、可重建的固件入口、预期首次偏差和两实例隔离检查。
+  - type: textarea
+    id: coverage
+    attributes:
+      label: 哪些能力仍未验证？
+      description: 分开注明 SDK、仿真、客户端和实板测试范围，说明尚不支持的接口与时序。

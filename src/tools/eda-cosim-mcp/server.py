@@ -1,4 +1,4 @@
-"""Optional stdio MCP bridge to the installed EDA-Cosim extension."""
+"""Optional stdio MCP bridge to the installed Prelude extension."""
 import asyncio
 import json
 import os
@@ -13,7 +13,7 @@ from contracts import (
     ToolError, catalog, encode, obj, require, thermal_prompt, validate,
 )
 
-EXTENSION = "da6f02cde1cd4384abe56140588973b1"
+EXTENSION = "2e5226685b954c85b44a0765bcf6c44b"
 PROTOCOL = "2025-06-18"
 VERSION = "1.0.0"
 INFO = {"name": "eda-cosim", "version": VERSION}
@@ -23,12 +23,12 @@ MAX_IMAGE = 4 * 1024 * 1024
 CODE = """return await new Promise(resolve=>{
  const q=__CLI__.args;
  const finish=r=>{task.cancel();clearTimeout(timer);resolve(r)};
- const task=eda.sys_MessageBus.subscribe('eda-cosim-reply-v1',r=>{
+ const task=eda.sys_MessageBus.subscribe('prelude-reply-v1',r=>{
    if(r && r.id===q.id) finish(r);
  });
  const timer=setTimeout(()=>finish({id:q.id,ok:false,error:'插件应答超时，请先检查状态，勿重复提交'}),115000);
  try {
-   Promise.resolve(eda.sys_MessageBus.publish('eda-cosim-request-v1',q))
+   Promise.resolve(eda.sys_MessageBus.publish('prelude-request-v1',q))
      .catch(()=>finish({id:q.id,ok:false,error:'消息发布失败'}));
  } catch(e) {finish({id:q.id,ok:false,error:'消息发布失败'});}
 });"""

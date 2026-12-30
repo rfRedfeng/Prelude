@@ -72,8 +72,8 @@ with tempfile.TemporaryDirectory() as work, sync_playwright() as pw:
         page = browser.new_page(viewport=dict(width=860, height=640), offline=True)
         page.set_default_timeout(3000)
         page.on('pageerror', lambda error: errors.append(str(error)))
-        page.add_init_script(script=bus.replace('esp-cosim-control-v51', 'cosim-map-control-v1')
-                                     .replace('esp-cosim-telemetry-v51', 'cosim-map-state-v1'))
+        page.add_init_script(script=bus.replace('prelude-control-v1', 'prelude-map-control-v1')
+                                     .replace('prelude-telemetry-v1', 'prelude-map-state-v1'))
         page.goto(html.as_uri())
         page.evaluate('s => window.deliver(s)', json.loads(capture.read_text()))
         assert not errors, errors

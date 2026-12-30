@@ -160,6 +160,9 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             ("samples", {"frame": "f", "ref": "LA1", "startedAt": literal, "id": 5, "index": 1}),
             ("apply", {"frame": "f", "bindings": {"chip": {"profile": "test", "pins": {"1": literal}}}, "remember": ["chip"]}),
             ("firmware", {"frame": "f", "example": "thermal"}),
+            ("firmware", {"frame": "f", "example": "pwm"}),
+            ("firmware", {"frame": "f", "example": "displays"}),
+            ("firmware", {"frame": "f", "example": "buses"}),
             ("start", {"frame": "f"}),
             ("page_debug", {"frame": "f", "uid": "U1", "core": 1, "op": "runToPC", "address": 0x40000457}), ("advance", {"frame": "f", "us": 250000}),
             ("input", {"frame": "f", "name": literal, "ref": "SW5", "value": 0}),
@@ -168,7 +171,7 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             await self.client.call("cosim_" + method, {"session": "s", **params})
             item = self.host.requests[-1]["params"]["arguments"]["input"]
             self.assertEqual(item["session"], "s")
-            self.assertEqual(item["extUuid"], "da6f02cde1cd4384abe56140588973b1")
+            self.assertEqual(item["extUuid"], "2e5226685b954c85b44a0765bcf6c44b")
             self.assertEqual(item["timeout"], 120000)
             self.assertEqual(item["code"], server.CODE)
             self.assertNotIn(literal, item["code"])

@@ -2,12 +2,6 @@ import type { DisplayFrame } from '../../core/contracts/index.ts';
 import type { DisplayPlacement } from './display-layout.ts';
 import { displayMarkers } from './display-markers.ts';
 
-interface ScreenWindow {
-	readonly closed: boolean;
-	update: (frames: DisplayFrame[], warn: (text: string) => void) => Promise<void>;
-	close: () => Promise<void>;
-}
-
 type Canvas = Pick<DMT_EditorControl, 'generateIndicatorMarkers' | 'removeIndicatorMarkers'>;
 
 // Pro owns a single temporary marker layer per tab. The controller serializes
@@ -15,8 +9,6 @@ type Canvas = Pick<DMT_EditorControl, 'generateIndicatorMarkers' | 'removeIndica
 // implicit focused document and never write simulation samples into the sheet.
 export class SheetDisplays {
 	private painted = false;
-	private floating = false;
-	private fallback?: ScreenWindow;
 	private pending?: Promise<void>;
 	private disabled = false;
 	private last = '';
@@ -26,9 +18,8 @@ export class SheetDisplays {
 	private placement: ReadonlyMap<string, DisplayPlacement>;
 	private warn: (message: string) => void;
 
-	constructor(tab: string, api: Canvas, placement: ReadonlyMap<string, DisplayPlacement>, warn: (message: string) => void, fallback?: ScreenWindow) {
+	constructor(tab: string, api: Canvas, placement: ReadonlyMap<string, DisplayPlacement>, warn: (message: string) => void) {
 		this.tab = tab;
-		this.fallback = fallback;
 		this.api = api;
 		this.placement = placement;
 		this.warn = warn;
@@ -40,15 +31,15 @@ export class SheetDisplays {
 	}
 
 	async refresh(read: () => DisplayFrame[], force = false) {
-		if (this.disabled || this.pending || this.fallback?.closed || (!force && Date.now() < this.next))
+		if (this.disabled || this.pending || (!force && Date.now() < this.next))
 			return;
 		this.next = Date.now() + 80;
 		try {
 			this.pending = this.draw(read());
 			await this.pending;
 		}
-		catch {
-			this.unavailable('仿真显示屏更新失败');
+		catch (error) {
+			this.unavailable('仿真显示屏更新失败' + (error instanceof Error ? ' · ' + error.message : ''));
 		}
 		finally {
 			this.pending = undefined;
@@ -57,35 +48,23 @@ export class SheetDisplays {
 
 	private async draw(frames: DisplayFrame[]) {
 		if (!frames.length) return;
-		if (!this.floating) {
-			const key = JSON.stringify(frames.map(d => [d.uid, d.on, d.pixels]));
-			if (this.last === key) return;
-			// Never guess a tab from its title or draw on the focused document.
-			// Some SimulIDE canvases also reject markers with a valid tab ID.
-			try {
-				if (await this.paint(frames)) {
-					this.last = key;
-					return;
-				}
-			}
-			catch { /* Fall back to individual windows for this run. */ }
-			this.floating = true;
-		}
-		if (this.disabled) return;
-		if (!this.fallback) return this.unavailable('当前仿真页无法使用临时标记');
-		await this.fallback.update(frames, this.warn);
-	}
-
-	private async paint(frames: DisplayFrame[]) {
+		// A missing marker layer is normal on some simulation tabs. Rendering
+		// in an explicitly opened device inspector is independent of this layer.
 		if (!this.tab || !this.api?.generateIndicatorMarkers || !this.api?.removeIndicatorMarkers
-			|| frames.some(d => !this.placement.has(d.uid)))
-			return false;
-		if (this.painted && !await this.remove()) return false;
-		if (this.disabled) return false;
+			|| frames.some(d => !this.placement.has(d.uid))) {
+			this.disabled = true;
+			return;
+		}
+		const key = JSON.stringify(frames.map(d => [d.uid, d.on, d.pixels]));
+		if (this.last === key) return;
+		if (this.painted && !await this.remove())
+			return this.unavailable('无法清除上一帧临时标记');
+		if (this.disabled) return;
 		const marks = frames.flatMap(d => displayMarkers(d, this.placement.get(d.uid)!));
 		const color = { r: 24, g: 181, b: 206, alpha: 1 };
 		this.painted = await this.api.generateIndicatorMarkers(marks, color, 0.92, false, this.tab);
-		return this.painted;
+		if (this.painted) this.last = key;
+		else this.disabled = true;
 	}
 
 	private async remove() {
@@ -99,14 +78,6 @@ export class SheetDisplays {
 		// Closing a tab may dispose its session while the editor is still
 		// processing the last draw. Wait before clearing that exact tab.
 		await this.pending?.catch(() => {});
-		if (this.floating) {
-			try {
-				await this.fallback?.close();
-			}
-			catch {
-				this.warn('请手动关闭仿真显示屏');
-			}
-		}
 		if (!this.painted) return;
 		try {
 			if (await this.remove()) return;

@@ -21,7 +21,7 @@ import { mqttThermal } from './mqtt-fixture.mjs';
 // messages. The other client is independent of the plugin's packet codec.
 const peerScript = `
 import sys, paho.mqtt.client as mqtt
-client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="cosim-lab-read", protocol=mqtt.MQTTv311)
+client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="prelude-lab-read", protocol=mqtt.MQTTv311)
 client.on_subscribe = lambda *args: print("ready")
 client.on_message = lambda c, u, m: print(m.topic, m.payload.decode())
 client.connect("127.0.0.1", 51883)
@@ -79,7 +79,7 @@ if (process.env.COSIM_TEST_INTEGRATED && process.env.COSIM_TEST_MQTT_HOST === '1
 				},
 			};
 			const { version } = JSON.parse(readFileSync('extension.json'));
-			const zip = await JSZip.loadAsync(readFileSync(`build/dist/local-simulide-cosim_v${version}.eext`), { checkCRC32: true });
+			const zip = await JSZip.loadAsync(readFileSync(`build/dist/compat/Prelude-v${version}.eext`), { checkCRC32: true });
 			const asset = name => zip.file(`dist/${name}`).async('uint8array');
 			const board = mqttThermal();
 			const binding = configureMqtt({ baud: 115200, config: { ...defaultMqttConfig(), url }, authorizedUrl: url, bridgeCode });

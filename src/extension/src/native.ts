@@ -17,7 +17,7 @@ import { coordinate } from './coordinator.ts';
 import { channels, intensity, plan, savedSupplies } from './devices.ts';
 import { displayLayout } from './display-layout.ts';
 import { Draft } from './draft.ts';
-import { canonicalWire, instrumentWires, matchesMeterLeads, routes, savedWireOrder } from './instrument-wires.ts';
+import { canonicalWire, instrumentWires, matchesMeterLeads, routes } from './instrument-wires.ts';
 import { connect, locate } from './instrument.ts';
 import { readLabPage } from './lab-page.ts';
 import { hasLabController, monitorProperties } from './lab-parts.ts';
@@ -25,7 +25,6 @@ import { instruments, measuredNetworks, measuredPins } from './meters.ts';
 import { connectNamedSignals } from './named-signals.ts';
 import { placementAngle, placementResolver } from './placement.ts';
 import { terminals } from './probes.ts';
-import { DisplayWindow } from './display-window.ts';
 import { displayReadings } from './readings.ts';
 import { SheetDisplays } from './sheet-displays.ts';
 import { body, definition, isSerialProfile, mqttProfile } from './registry.ts';
@@ -78,7 +77,7 @@ export async function pairedFrame(hasLabSession?: (direct: boolean) => boolean |
 		return;
 	const frame = await sheet();
 	if (hasLabSession && !await hasLabSession(direct))
-		throw new Error('请点顶部停止，双击本页主控导入固件，再点开始');
+		throw new Error('请在 Prelude 菜单停止，双击本页主控导入固件，再点开始');
 	check(await sheet() === frame, '恢复期间已切换图页，请重新开始');
 	return frame;
 }
@@ -278,6 +277,7 @@ export class NativePage {
 	private selectionChanged = false;
 	private preselected = false;
 	forwardMeters = false;
+	followHost = false;
 	paused = false;
 	// Only the exclusive solver may send native simulation frames.
 	ownsOutput = false;
@@ -527,10 +527,15 @@ export class NativePage {
 			this.contacts.set(key, { uid: sw.uid, closed: value === 'true' });
 		}
 		this.xml = xml;
+		this.connectOutputs();
+	}
+
+	// No host XML, output channel IDs or native engine session are needed.
+	connectOutputs() {
 		this.connected = true;
 		if (this.board.pinSimulation && this.board.parts.some(p => p.model === 'display')) {
 			this.displays = new SheetDisplays(this.map.target, eda.dmt_EditorControl, displayLayout(this.board),
-				message => eda.sys_Message.showToastMessage(message, undefined, 5), new DisplayWindow());
+				message => eda.sys_Message.showToastMessage(message, undefined, 5));
 		}
 	}
 
@@ -586,7 +591,7 @@ export class NativePage {
 
 	async reset() {
 		this.switchIds = [];
-		this.selectionChanged = this.preselected = this.forwardMeters = false;
+		this.selectionChanged = this.preselected = this.forwardMeters = this.followHost = false;
 		this.ownsOutput = false;
 		this.paused = false;
 		this.xml = '';
@@ -610,7 +615,7 @@ export class NativePage {
 			return;
 		if (this.displays)
 			await this.renderDisplays(sim, this.paused);
-		if (!this.forwardMeters && !this.lights.size)
+		if (typeof PRELUDE_COMPAT === 'undefined' || !PRELUDE_COMPAT || (!this.forwardMeters && !this.lights.size))
 			return;
 		for (const [uid, channel] of this.lights) {
 			const sample = sim.engine.lightSamples.get(uid);
@@ -626,7 +631,7 @@ export class NativePage {
 	}
 
 	async render(sim?: Simulation) {
-		if (!this.connected || !this.lights.size)
+		if (typeof PRELUDE_COMPAT === 'undefined' || !PRELUDE_COMPAT || !this.connected || !this.lights.size)
 			return;
 		const values = this.board.leds.map((led) => {
 			const channel = this.lights.get(led.uid);
@@ -1130,7 +1135,8 @@ async function materialize(page: Doc, target: string, raw: Source, prepared: Awa
 					: [];
 			});
 			design.devices = savedSupplies(design.devices, supplies);
-			design.wires = savedWireOrder(design.wires, map.wires, map.wireState);
+			// Keep source and planned wire indices aligned until restorePairOrder
+			// replays the original routes and regenerates their numbered supplies.
 			check(mapped.length === design.devices.length + originalParts(board).length && map.bodies.length === design.devices.length + originalParts(board).length - 1, '目标页器件已改变');
 			restorePairOrder(view, mapped);
 			for (const { part } of board.controllers) {

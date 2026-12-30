@@ -1,31 +1,40 @@
 # 维护与发布文档站
 
-本手册的 Markdown 位于仓库 `docs/manual/`。GitHub 可直接浏览这些源文件，VitePress 还会生成带侧边栏、本地搜索和页内目录的静态网站。
+Markdown、首页组件和开发例程在 `docs/manual/`，静态网站由 VitePress 生成。搜索索引随网站提供。独立扩展包、编译器、ROM 和固件均无需放入网站。
 
 ## 本地预览
 
-在仓库根目录用 Node.js 24 执行。
+在仓库根目录用 Node.js 24.14+ 的 24.x 执行。开发服务器用于编辑时即时预览。
 
 ```bash
 npm --prefix docs/manual ci --ignore-scripts
 npm --prefix docs/manual run dev
 ```
 
-检查正式产物时，执行下面两条。静态站生成在 `docs/manual/.vitepress/dist/`。
+构建后检查部署子路径、导航、图片和开发例程。以下命令在 Bash 执行，根域名部署时把 `/Prelude/` 改成 `/`。预览网址以终端输出为准。
 
 ```bash
+export DOCS_BASE=/Prelude/
+node docs/manual/examples/sensor.mjs
+node docs/manual/examples/engine.mjs
 npm --prefix docs/manual run build
+node docs/manual/.vitepress/check.mjs
 npm --prefix docs/manual run preview
 ```
 
-## 用 GitHub Pages 发布
+静态目录为 `docs/manual/.vitepress/dist/`。如果单独托管，保留这个目录下的全部文件和目录层次。不要直接用 `file://` 打开入口，使用静态服务器访问。移动到其他子路径时按新的 `DOCS_BASE` 重建，并核对图标、搜索和锚点。
 
-1. 在准备承载文档的 GitHub 仓库里，打开 **Settings → Pages**，将 Source 选为 **GitHub Actions**。
-2. 将文档和 `.github/workflows/docs.yml` 合入默认分支。到 **Actions → Prelude 文档**，选择默认分支并运行工作流。
-3. 在工作流部署完成后打开 `github-pages` 环境给出的地址。项目子路径由 Pages 配置提供，编辑链接取当前仓库及默认分支。
+## GitHub Pages 部署
 
-当前工作流会对涉及手册的拉取请求做构建检查。首次和后续上线由默认分支上的手动运行触发。源码、实验归档、芯片固件和 EEXT 都在静态输出目录之外。需要同步公开来源或二进制时，按仓库的发布流程单独审核。页面设置与子路径依据 [GitHub Pages 发布来源说明](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)和 [VitePress 部署说明](https://vitepress.dev/guide/deploy#github-pages)。
+[Prelude 文档工作流](https://github.com/rfRedfeng/Prelude/blob/main/.github/workflows/docs.yml)检查 PR 和 `main` 推送。仓库私有时只运行构建与测试，不运行 Pages 部署。GitHub 提醒即使仓库为私有，Pages 内容也可能公开访问。详见 [GitHub Pages 发布来源](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)。
 
-## 写下一篇页面
+1. 确认仓库和文档均可公开后，在 **Settings → Pages** 将 Source 设为 **GitHub Actions**。建议为 `github-pages` 环境指定仅允许默认分支部署。
+2. 首次部署在 **Actions → Prelude 文档 → Run workflow** 选择默认分支，明确勾选「已确认公开发布本次教程」。未勾选时只做构建。工作流按 Pages 提供的路径生成站点，上传静态目录后自动部署。
+3. 根据部署结果中的网址打开主页。试用导航、两次 29 °C 的逻辑示意、搜索「示波器」和跳转到示例工程。确认可达后再在扩展广场和 GitHub 首页使用该入口。项目默认地址预计为 `https://rfredfeng.github.io/Prelude/`，实际地址以部署结果为准。
+4. 如后续需要每次推送 `main` 自动部署，在仓库的 **Settings → Secrets and variables → Actions → Variables** 添加变量 `PRELUDE_PAGES_AUTO`，值为 `true`。删除该变量即可恢复手动确认。若需纠正文档，先修订默认分支，再重新构建和部署。
 
-在 `docs/manual` 新建 Markdown，用一个一级标题说明任务。给教程写准备条件、操作、预期结果和可诊断的反例。手册页之间使用相对 Markdown 链接。编辑 `docs/manual/.vitepress/config.mts` 将页面放到对应侧栏。合入前在本地检查目标页面和外链。
+部署子路径和构建目录参见 [VitePress 部署说明](https://vitepress.dev/guide/deploy#github-pages)。
+
+## 新增一篇教程
+
+在 `docs/manual/` 新建 Markdown，用一个一级标题说明任务。写清准备条件、操作、预期结果、故障对照和恢复方式。手册页之间使用相对 Markdown 链接。在 `docs/manual/.vitepress/config.mts` 中添加导航。引擎和器件教程应尽量引用可执行源码，避免维护重复代码。

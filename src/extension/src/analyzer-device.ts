@@ -1,6 +1,6 @@
 import type { Board, Wire } from './board.ts';
 import type { Connection, Terminal } from './probes.ts';
-import { logic } from './instrument-library.ts';
+import { isInstrumentPort, logic } from './instrument-library.ts';
 import { body } from './registry.ts';
 
 // One native schematic primitive owns all five pins. Neither a net name
@@ -27,21 +27,22 @@ export async function restoreAnalyzerValue(parts: ISCH_PrimitiveComponent[], ens
 		return;
 	const saved = matches[0];
 	const props = saved.getState_OtherProperty();
-	if (props?.['Cosim Port'] !== logic.name || String(props.Value ?? '').trim())
+	const port = props?.['Cosim Port'];
+	if (!props || !isInstrumentPort(logic, port) || String(props.Value ?? '').trim())
 		return;
 	const expected = await readAnalyzer(saved);
 	const api = eda.sch_PrimitiveComponent;
 	await ensure();
 	const current = await api.get(expected.id);
 	const attrs = current?.getState_OtherProperty();
-	if (!current || attrs?.['Cosim Port'] !== logic.name || String(attrs.Value ?? '').trim()
+	if (!current || attrs?.['Cosim Port'] !== port || String(attrs.Value ?? '').trim()
 		|| JSON.stringify(await readAnalyzer(current)) !== JSON.stringify(expected)) {
 		throw new Error('逻辑分析仪已变动，请重新核验');
 	}
 	await ensure();
-	const updated = await api.modify(expected.id, { otherProperty: { ...attrs, Value: logic.name } });
+	const updated = await api.modify(expected.id, { otherProperty: { ...attrs, Value: port } });
 	const check = await api.get(expected.id);
-	if (!updated || check?.getState_OtherProperty()?.Value !== logic.name
+	if (!updated || check?.getState_OtherProperty()?.Value !== port
 		|| JSON.stringify(await readAnalyzer(check)) !== JSON.stringify(expected)) {
 		throw new Error(`${expected.ref} 型号未写入，请检查仿真图的“值”属性`);
 	}
@@ -53,7 +54,7 @@ export async function readAnalyzer(p: ISCH_PrimitiveComponent): Promise<Analyzer
 	const id = p.getState_PrimitiveId();
 	const pins = await eda.sch_PrimitiveComponent.getAllPinsByPrimitiveId(id);
 	const header = props?.['Cosim Port'] === 'C138801';
-	if (!isAnalyzer(p) || !/^LA[1-9]\d*$/.test(ref) || pins?.length !== channels.length
+	if (!isAnalyzer(p) || (!header && !isInstrumentPort(logic, props?.['Cosim Port'])) || !/^LA[1-9]\d*$/.test(ref) || pins?.length !== channels.length
 		|| props?.['Sim Model'] !== body('probe').uuid || props?.['Sim Model Title'] !== 'PRV') {
 		throw new Error('分析仪身份、模型或输入脚数量已改变');
 	}

@@ -1,8 +1,11 @@
+import type { BundledExample } from './firmware-examples.ts';
+import { isBundledExample } from './firmware-examples.ts';
+
 export interface FlashRecord {
 	name: string;
 	bytes: Uint8Array;
 	summary?: string;
-	example?: 'thermal';
+	example?: BundledExample;
 }
 
 export class FlashUnavailable extends Error {}
@@ -14,7 +17,7 @@ const pending = new WeakMap<SYS_FileSystem, Promise<void>>();
 
 // Keep user-supplied text out of paths. The exact identity is checked again
 // inside the file, so the filename alone can never bind an image to a chip.
-function stem(key: string) {
+export function stem(key: string) {
 	let hash = 0xCBF29CE484222325n;
 	for (let i = 0; i < key.length; i++)
 		hash = BigInt.asUintN(64, (hash ^ BigInt(key.charCodeAt(i))) * 0x100000001B3n);
@@ -39,7 +42,7 @@ function checksum(data: Uint8Array) {
 function valid(record: FlashRecord) {
 	return typeof record.name === 'string' && !!record.name
 		&& (record.summary === undefined || typeof record.summary === 'string')
-		&& (record.example === undefined || record.example === 'thermal')
+		&& (record.example === undefined || isBundledExample(record.example))
 		&& record.bytes.length > 0 && record.bytes.length <= maxBytes;
 }
 
@@ -131,7 +134,7 @@ export class FlashStore {
 		if (!root || !/^(?:[a-z]:[\\/]|\/|\\\\)/i.test(root) || typeof Blob !== 'function')
 			throw new FlashUnavailable('当前客户端不支持本地 Flash 文件');
 		const sep = root.includes('\\') ? '\\' : '/';
-		const directory = `${root.replace(/[\\/]+$/, '')}${sep}EDA-Cosim-Flash-v1`;
+		const directory = `${root.replace(/[\\/]+$/, '')}${sep}Prelude-Flash-v1`;
 		const base = `${directory}${sep}${stem(key)}`;
 		const paths = ['a', 'b'].map(slot => `${base}.${slot}.bin`);
 		const slots: { path: string; generation: number; record?: FlashRecord }[] = [];

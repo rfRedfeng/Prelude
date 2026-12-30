@@ -37,7 +37,8 @@ test('插件自带独立符号和器件，搜索、预览、按 ID 获取都来�
 	const list = await device.getList({ query: { wd: '逻辑分析仪' } });
 	assert.equal(list.count, 1);
 	assert.equal((await symbol.getList({ query: { wd: 'LA4' }, page: 2, pageSize: 1 })).lists.length, 0);
-	assert.equal((await device.getList({ query: { wd: 'SENSOR' } })).count, 0);
+	assert.ok((await device.getList({ query: { wd: 'SENSOR' } })).count >= 5);
+	assert.equal((await device.getList({ query: { wd: 'missing-device-unknown' } })).count, 0);
 	const entry = await device.getDetail(list.lists[0].uuid);
 	const item = await symbol.getDetail(entry.symbol.uuid);
 	assert.equal(item.name, entry.name);
@@ -103,9 +104,11 @@ test('启动和菜单在不同上下文中共用同一次扩展库注册，目�
 	assert.deepEqual(ids, ['live-library', 'live-library', 'live-library']);
 	assert.equal(registrations.length, 1);
 	const [{ name, providers: { symbol, device } }] = registrations;
-	assert.equal(name, 'EDA-Cosim');
+	assert.equal(name, 'Prelude');
 	for (const provider of [symbol, device]) {
-		assert.deepEqual(await provider.getClassificationTree(), [{ name: '仪器仪表' }, { name: '主控' }, { name: '传感器' }, { name: '通信' }, { name: '存储器' }, { name: '显示屏' }]);
+		const categories = (await provider.getClassificationTree()).map(c => c.name);
+		for (const name of ['仪器仪表', '主控 · 完整封装', '主控 · ESP 虚拟转接', '传感器', '通信', '存储器', '显示屏'])
+			assert.ok(categories.includes(name), name);
 		assert.equal((await provider.getList({ query: { classification: ['其他'] } })).count, 0);
 		const list = await provider.getList({ query: { classification: ['仪器仪表'], wd: 'LA1' } });
 		assert.equal(list.count, 1);
@@ -171,7 +174,7 @@ test('同一目录列出后续注册的仪器，新条目不会继承逻辑分�
 		symbolId: 'c'.repeat(32),
 	});
 	const list = await device.getList({ query: { classification: ['仪器仪表'] } });
-	assert.deepEqual(list.lists.map(entry => entry.name).sort(), [logic.name, spec.name, '信号发生器'].sort());
+	assert.deepEqual(list.lists.map(entry => entry.value).sort(), [logic.name, spec.name, '信号发生器'].sort());
 	const item = await device.getDetail(spec.deviceId);
 	assert.equal(item.attributes['Cosim Instrument'], spec.model);
 	assert.equal(item.attributes['Sim Model'], undefined);

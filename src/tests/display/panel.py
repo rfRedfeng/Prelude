@@ -12,23 +12,13 @@ LAB = ROOT / 'lab/display'
 BUS = """
 const subscriptions = new Map();
 window.eda = {sys_MessageBus: {
-  publish(topic, message) {
-    const prefix='esp-cosim-display-ready-v2-';
-    if (topic.startsWith(prefix) && message==='ready') {
-      const slot=topic.slice(prefix.length);
-      window.readySlot=slot;
-      const frame=window.initialFrames?.[slot];
-      if (frame) window.deliverDisplay(slot,frame);
-    }
-  },
+  publish() {},
   subscribe(topic, callback) {
     subscriptions.set(topic, callback);
     return {cancel() { subscriptions.delete(topic); }};
   }
 }};
-window.deliver = snapshot => subscriptions.get('esp-cosim-telemetry-v51')(snapshot);
-window.deliverDisplay = (slot,frame) => subscriptions.get('esp-cosim-display-v2-'+slot)?.(frame);
-window.subscribed = topic => subscriptions.has(topic);
+window.deliver = snapshot => subscriptions.get('prelude-telemetry-v1')(snapshot);
 """
 # Read back the center of every dot, including cell gaps and dark pixels.
 SAMPLE = """(c,{width,height}) => {
@@ -83,63 +73,6 @@ def exercise(page, directory, states):
     assert not errors, errors
 
 
-def floating(page, directory, states):
-    errors = []
-    page.on('pageerror', lambda e: errors.append(str(e)))
-    first, last = ([state['displays'][0] for state in pair]
-                   for pair in zip(states['oled'], states['lcd']))
-    # Static OLED replies during ready. LCD replies only after the page loads.
-    page.add_init_script(script='window.initialFrames=' + json.dumps(first[:1]))
-    html = directory / 'windows.html'
-    html.write_text('<style>body{margin:0;width:272px;background:#15191f}iframe{display:block;border:0;width:100%}</style>'
-                    '<iframe src="displays.html" height="158"></iframe>'
-                    '<iframe src="../dist/display-1.html" height="78"></iframe>')
-    page.set_viewport_size(dict(width=272, height=236))
-    page.goto(html.as_uri())
-    oled, lcd = page.frames[1:]
-
-    def check(window, frame):
-        assert not errors, errors
-        canvas = window.locator('canvas')
-        assert canvas.count() == 1 and canvas.is_visible()
-        assert frame['ref'] in canvas.get_attribute('aria-label')
-        assert canvas.evaluate(SAMPLE, frame) == frame['pixels']
-        assert window.evaluate("""() => document.documentElement.scrollWidth<=innerWidth
-                                && document.documentElement.scrollHeight<=innerHeight""")
-
-    assert oled.evaluate('readySlot') == '0' and lcd.evaluate('readySlot') == '1'
-    check(oled, first[0])
-    assert not lcd.locator('canvas').is_visible()
-    for window in (oled, lcd):
-        window.evaluate('frame=>deliverDisplay(1,frame)', first[1])
-    check(lcd, first[1])
-    check(oled, first[0])
-    for window in (oled, lcd):
-        window.evaluate('frame=>deliverDisplay(0,frame)', last[0])
-    check(oled, last[0])
-    check(lcd, first[1])
-    assert oled.evaluate("""() => {
-      window.dispatchEvent(new Event('pagehide'));
-      return !subscribed('esp-cosim-display-v2-0');
-    }""")
-    # A new frame for the remaining screen must not touch the closed one.
-    oled.evaluate('frame=>deliverDisplay(0,frame)', first[0])
-    lcd.evaluate('frame=>deliverDisplay(1,frame)', last[1])
-    check(oled, last[0])
-    check(lcd, last[1])
-    page.screenshot(path=LAB / 'floating.png')
-    page.set_viewport_size(dict(width=230, height=150))
-    page.goto((directory.parent / 'dist/display-15.html').as_uri())
-    assert page.evaluate('readySlot') == '15'
-    assert not page.locator('canvas').is_visible()
-    page.evaluate('frame=>deliverDisplay(15,frame)', last[0])
-    check(page, last[0])
-    assert page.evaluate("""() => {
-      window.dispatchEvent(new Event('pagehide'));
-      return !subscribed('esp-cosim-display-v2-15');
-    }""")
-
-
 def snapshot(page, directory, states):
     # Put four live plugin windows in a single capture. No reconstructed pixels.
     html = directory / 'capture.html'
@@ -170,7 +103,7 @@ def main():
     with TemporaryDirectory() as work, sync_playwright() as pw:
         directory = Path(work) / 'iframe'
         directory.mkdir()
-        for name in ['firmware.html', 'displays.html', 'sizing.js', 'display-pixels.js']:
+        for name in ['firmware.html', 'sizing.js', 'display-pixels.js']:
             path = 'iframe/' + name
             if args.eext:
                 with ZipFile(args.eext) as pkg:
@@ -183,24 +116,12 @@ def main():
             else:
                 data = (ROOT / 'extension' / path).read_bytes()
             (directory / name).write_bytes(data)
-        dist = directory.parent / 'dist'
-        dist.mkdir()
-        template = (directory / 'displays.html').read_bytes()
-        assert template.count(b'const slot=0;') == 1
-        for slot in range(1, 16):
-            data = template.replace(b'const slot=0;', f'const slot={slot};'.encode())
-            path = dist / f'display-{slot}.html'
-            if args.eext:
-                with ZipFile(args.eext) as pkg:
-                    assert pkg.read('dist/' + path.name) == data, f'package/source mismatch in {path.name}'
-            path.write_bytes(data)
         browser = pw.chromium.launch(headless=True)
         try:
             page = browser.new_page(viewport=dict(width=350, height=495), offline=True)
             page.set_default_timeout(2500)
             exercise(page, directory, states)
             snapshot(page, directory, states)
-            floating(page, directory, states)
             print('OLED + LCD iframe pixel checks passed', browser.version, args.eext or 'source')
         finally:
             browser.close()

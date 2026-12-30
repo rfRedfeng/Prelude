@@ -2,10 +2,10 @@ import type { BindingRow, Choice, Choices, RawPage } from './bindings.ts';
 import type { Board } from './board.ts';
 import { bindingState, compileBindings } from './bindings.ts';
 
-const configKey = 'cosim.bindings.v1';
+const configKey = 'prelude.bindings.v1';
 const frameId = 'cosimBindings';
-const control = 'cosim-map-control-v1';
-const telemetry = 'cosim-map-state-v1';
+const control = 'prelude-map-control-v1';
+const telemetry = 'prelude-map-state-v1';
 
 interface Settings {
 	variants: Record<string, Choices>;

@@ -26,6 +26,13 @@ jobs:
       - run: node src/tools/prelude/stm32.mjs && git diff --exit-code -- docs/manual/stm32.md
       - run: npm --prefix src/extension ci --ignore-scripts
       - run: npm --prefix src/extension run typecheck
+      - name: Verify store identity, portable projects, library and flash isolation
+        run: |
+          python3 tools/release.py --source
+          python3 -B src/tools/prelude/prepare_test.py
+          python3 examples/prepare.py
+          cd src/extension
+          node --test --test-isolation=none build/tests/{adjustments,example-placement,lab-catalogue,library-search,experiment-boundaries,pin-guide,display-window}.test.mjs ../tests/esp/{paired-resume,flash-store}.test.mjs ../tests/sensor-buses/{w25q32,sensor-power}.test.mjs
   acceptance:
     name: Firmware and sensors
     runs-on: ubuntu-24.04

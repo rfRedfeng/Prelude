@@ -29,7 +29,7 @@ button:disabled{opacity:.57;cursor:default}
 </main>
 <script>
 const bus=eda.sys_MessageBus;
-const send=msg=>bus.publish('esp-cosim-control-v51',msg);
+const send=msg=>bus.publish('prelude-control-v1',msg);
 const byId=id=>document.getElementById(id);
 const state=byId('state'),time=byId('time'),run=byId('run'),end=byId('end');
 let current,seen=0;
@@ -74,7 +74,7 @@ run.onclick=()=>{
  control(current.phase==='running'?'pause':current.phase==='paused'?'resume':'play');
 };
 end.onclick=()=>control('stop');
-const sub=bus.subscribe('esp-cosim-telemetry-v51',render);
+const sub=bus.subscribe('prelude-telemetry-v1',render);
 function poll(){
  if(document.hidden)return;
  const idle=Date.now()-seen;

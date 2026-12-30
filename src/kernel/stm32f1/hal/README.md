@@ -1,6 +1,6 @@
 # STM32F103C8T6 硬件 I²C1、GPIO 与中断
 
-Prelude V1.0.0 内置 STM32CubeF1 中断温控示例。使用内置示例无需编译器和服务。实际运行由图页顶部开始触发。
+Prelude V1.0.0 内置 STM32CubeF1 中断温控示例。使用内置示例无需编译器和服务。实际运行由「Prelude → 运行 → 开始」触发。
 
 ## 在插件中使用
 
@@ -33,7 +33,7 @@ extension/node_modules/.bin/tsc -p kernel/tsconfig.json
 
 [应用源码](main.c)调用官方 [HAL I²C 驱动 v1.1.10](https://github.com/STMicroelectronics/stm32f1xx-hal-driver/blob/v1.1.10/Src/stm32f1xx_hal_i2c.c)，采用 [ST CMSIS Device F1 v4.3.5](https://github.com/STMicroelectronics/cmsis-device-f1/tree/v4.3.5) 启动文件与 [Arm CMSIS 5.9.0](https://github.com/ARM-software/CMSIS_5/tree/5.9.0) 头文件。HAL 源码未改。寄存器与脚位依据 [RM0008](https://www.st.com/resource/en/reference_manual/rm0008-stm32f101xx-stm32f102xx-stm32f103xx-and-stm32f107xx-reference-manual-stmicroelectronics.pdf) 和 [ST 数据手册](https://www.st.com/resource/en/datasheet/stm32f103c8.pdf)。
 
-[成包配置](../../../extension/config/runtime.ts)校验内核、默认固件和许可。集成包沿用本地 SimulIDE 集成构建条件。重映射、独立对端固件仅留在实验目录。测试包已通过[模拟宿主](../../../extension/build/tests/package.test.mjs)换绑、导入、错镜像拒绝、顶部启动与原生灯电流检查。F103 基准型号已在 Windows 专业版运行独立时钟五步温控，其他型号见[型号清单](../../../../docs/manual/stm32.md)。顶部原生运行另验。另见[供电、向量和取指检查](../../../tests/stm32/README.md)。
+[成包配置](../../../extension/config/runtime.ts)校验内核、默认固件和许可。独立包使用内置 F103 引擎。重映射、独立对端固件仅留在实验目录。测试包已通过[模拟宿主](../../../extension/build/tests/package.test.mjs)换绑、导入、错镜像拒绝、「Prelude → 运行 → 开始」与原生灯电流检查。F103 基准型号已在 Windows 专业版运行独立时钟五步温控，其他型号见[型号清单](../../../../docs/manual/stm32.md)。顶部原生运行另验。另见[供电、向量和取指检查](../../../tests/stm32/README.md)。
 
 ## 验收边界
 

@@ -43,7 +43,7 @@ test('首次读取和空卸载均不建目录。重启后保留中文及二进�
     Object.assign(globalThis, { TextEncoder, TextDecoder });
   }
   assert.equal(dirs.size, 1);
-  assert.match([...files.keys()][0], /^C:\\用户\\文档\\LCEDA-Pro\\EDA-Cosim-Flash-v1\\[0-9a-f]{16}\.a\.bin$/);
+  assert.match([...files.keys()][0], /^C:\\用户\\文档\\LCEDA-Pro\\Prelude-Flash-v1\\[0-9a-f]{16}\.a\.bin$/);
 });
 
 test('同名元件跨工程、图页、UID、目标和器件分别寻址。键、文件名不能变成路径', async () => {
@@ -55,7 +55,7 @@ test('同名元件跨工程、图页、UID、目标和器件分别寻址。键�
   await Promise.all(keys.map((k, i) => store.write(k, records[i])));
   assert.equal(files.size, keys.length);
   for (const path of files.keys())
-    assert.match(path, /^\/local\/data\/EDA-Cosim-Flash-v1\/[0-9a-f]{16}\.a\.bin$/);
+    assert.match(path, /^\/local\/data\/Prelude-Flash-v1\/[0-9a-f]{16}\.a\.bin$/);
   for (const [i, k] of keys.entries()) assert.deepEqual(await open().read(k), records[i]);
   const [a, b] = files.keys();
   files.set(a, files.get(b));
@@ -175,4 +175,32 @@ test('正文上限为整 16 MiB。过长描述、过大文件和空输入均被�
   const [name] = files.keys();
   files.set(name, { size: 18 * 1024 * 1024, arrayBuffer() { assert.fail('too large to read'); } });
   await assert.rejects(open().read(key), /损坏/);
+});
+
+test('每份内置程序的选择在重开后可恢复，未登记的示例标识无法写入', async () => {
+  const { open } = desktop();
+  for (const example of ['thermal', 'pwm', 'displays']) {
+    const record = { ...first, example };
+    await open().write(key, record);
+    assert.deepEqual(await open().read(key), record);
+  }
+  await assert.rejects(open().write(key, { ...first, example: 'misc.bin' }), /无效/);
+  assert.equal((await open().read(key)).example, 'displays');
+});
+
+test('Prelude 对旧扩展的缓存目录不读不写', async () => {
+  const { open, dirs, files } = desktop('/workspace');
+  const old = '/workspace/EDA-Cosim-Flash-v1';
+  await open().write(key, first);
+  const [[id, image]] = files;
+  files.clear();
+  dirs.clear();
+  dirs.add(old);
+  const existing = old + '/' + id.split('/').at(-1);
+  files.set(existing, image);
+  assert.equal(await open().read(key), undefined);
+  await open().write(key, next);
+  assert.deepEqual(await open().read(key), next);
+  await open().write(key, undefined);
+  assert.deepEqual([...files], [[existing, image]]);
 });

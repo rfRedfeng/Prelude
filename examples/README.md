@@ -1,9 +1,53 @@
 # Prelude 示例工程
 
-每个目录提供一份独立的嘉立创专业版 `.epro2` 与对应 ESP-IDF 固件源码。可在一个新工程里导入并打开仿真页。先按[固件开发指南](../docs/固件开发指南.md)编译本例的完整合并镜像，然后在仿真页绑定给本例 MCU。
+安装 [Prelude](../docs/manual/quickstart.md) 后即可体验四个配套工程。每个 `.epro2` 都带有仿真页及工程库，配套的 ESP32-C3 和 STM32F429IG 固件已放在扩展里，无需安装开发工具。
 
-- [01 温控灯](01-Temperature-LED/README.md)
-- [02 PWM 与仪器](02-PWM-Instruments/README.md)
-- [03 LCD 与 OLED](03-LCD-OLED/README.md)
+| 工程文件 | 在 U1 的「示例固件」中选择 | 实验步骤 |
+| --- | --- | --- |
+| [Prelude-01.epro2](01-Temperature-LED/Prelude-01.epro2) | 温控灯 | [设置温度，观察回差，排查错接线](01-Temperature-LED/README.md) |
+| [Prelude-02.epro2](02-PWM-Instruments/Prelude-02.epro2) | PWM 与仪器 | [测 PWM 周期和 I²C 应答](02-PWM-Instruments/README.md) |
+| [Prelude-03.epro2](03-LCD-OLED/Prelude-03.epro2) | LCD 与 OLED | [检查两块屏幕的总线和画面](03-LCD-OLED/README.md) |
+| [Prelude-04.epro2](04-Bus-Display/Prelude-04.epro2) | 三总线与 OLED | [综合读数、SPI Flash 和可选 MQTT 上报](04-Bus-Display/README.md) |
 
-固件和图页分开。移动或重开工程时，按[示例工程手册](../docs/示例工程手册.md)确认图页配对，并重新绑定本例镜像。
+## 启动、保存和重开
+
+1. 将每份文件分别导入嘉立创 EDA 专业版的新工程。01 首次打开时先打开普通原理图，保留该标签页，再切到配套仿真页。02、03 和 04 直接打开已有的仿真页。也可在空白仿真页用「高级 → Prelude → 示例」选择对应电路。
+2. 停机时双击仿真页上的 U1，按表选择内置固件，切到「固件日志」。选择「高级 → Prelude → 运行 → 开始」。01～03 使用 ESP32-C3，04 使用 STM32F429IG。接线和程序不同，请按工程选固件。
+3. 结束时先导出需要的波形或日志，停止后保存工程。重开同一工程和图页，检查 U1 的固件名称和本机 Flash 状态，再从复位开始运行。Flash 不保存上次的程序计数器或波形。
+4. 本机 Flash 按工程、图框、源页、器件标识及硬件配置区分，镜像不会写入工程包。迁移、换机、从旧扩展升级或本机存储不可用时，重新选择内置固件。自编译的程序请另存完整镜像，在目标工程重新导入。详见[固件与恢复](../docs/manual/firmware.md)。
+
+## 修改固件
+
+01～03 的 `firmware/` 目录含完整 ESP-IDF 项目。激活 ESP-IDF 5.5.6 环境，在仓库根目录按需运行其中一条命令。
+
+```sh
+python examples/01-Temperature-LED/firmware/build.py
+python examples/02-PWM-Instruments/firmware/build.py
+python examples/03-LCD-OLED/firmware/build.py
+```
+
+在对应的 `firmware/build/` 中选用 `temperature-led-c3.bin`、`pwm-layout-c3.bin` 或 `cat-typing-c3.bin`。这些文件已合并引导程序、分区表和应用。停止仿真，双击 U1 选「导入固件」，导入对应合并镜像后再次开始。要恢复发布版，重新选择内置示例即可。
+
+04 使用 Arm GCC 13.2.1 和 objcopy 2.42，[编译说明](04-Bus-Display/README.md#修改编译及验收)给出了构建命令和产物位置。
+
+## 验收发布输入
+
+以下命令面向维护者。用 Python 3.10 或更新版本检查工程结构与版本。重建时使用 ESP-IDF 5.5.6、RISC-V 编译器 `esp-14.2.0_20260121` 及 esptool 4.13.0。若已在其他路径编译，请从干净的源码副本开始，以免沿用旧的 CMake 缓存。
+
+```sh
+python examples/prepare.py
+python examples/prepare.py --build
+bash examples/04-Bus-Display/firmware/build.sh
+python examples/prepare.py --verify
+```
+
+`--build` 依次编译前三个 C3 项目，核对固件版本和 [SHA-256 清单](../src/REBUILD-INPUTS.sha256)，全部匹配后才写入 `src/lab/prelude-examples/`。`--verify` 核验四份固件及配套工程。修改源码后试验自己的固件时，用前一节的单项构建命令即可。
+
+用 Node.js 24.14 或更新版本，从已构建的扩展包提取引擎、ROM 和四个固件进行自动化回放。将最后一个参数换成安装包的实际位置。
+
+```sh
+npm --prefix src/extension ci --ignore-scripts
+node examples/verify.mjs Prelude-v1.0.0.eext
+```
+
+已有本地构建输入时，可省略包路径，改读 `src/lab/debug-engines/c3.wasm`、`src/lab/c3-core/c3.rom`、`src/lab/stm32-f4/stm32f429.wasm` 和已核验的示例镜像。前三例使用配套的 CircuitIR 参考电路，覆盖程序重载、同位号跨工程隔离、温控灯错线恢复、PWM 与 I²C 采集、LCD 文字及 OLED 两帧逐像素核对。第四例从工程库引脚和接线重建电路，验证多传感器采集、OLED 内容、串口与离线 MQTT 上报。实际 `.epro2` 导入、图页交互和窗口渲染仍需在[客户端验收](../docs/manual/compatibility.md)。

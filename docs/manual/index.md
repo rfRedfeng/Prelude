@@ -1,43 +1,41 @@
 ---
 layout: home
-title: Prelude 文档
+title: Prelude 使用与开发手册
 hero:
   name: Prelude
-  text: 嵌入式仿真手册
-  tagline: 选择主控与引擎，加载 ESP-IDF 或 STM32 HAL 固件，用日志、指令和波形检查接线。
+  text: 让原理图，运行起来。
+  tagline: 在嘉立创 EDA 专业版中运行固件。选择图中两次 29 °C 的采样，看看温控灯为何一次灭、一次亮。
   actions:
     - theme: brand
-      text: 开始第一个实验
+      text: 安装与快速开始
       link: /quickstart
     - theme: alt
-      text: 查支持的芯片
+      text: 查看芯片支持
       link: /chips
 features:
-  - title: 芯片与登记制
-    details: 按料号、封装和目标 ID 查询主控与引擎，确认模型覆盖的外设。
-    link: /chips
-  - title: 编译与加载
-    details: 选择 ESP-IDF 编译目录、合并镜像或 STM32 主 Flash BIN。
-    link: /firmware
-  - title: 日志与指令调试
-    details: 跟随串口输出，按 TAG 筛选，查看 PC、寄存器与 RAM。
-    link: /debug
-  - title: 从原理图开始
-    details: 按实例匹配模型，核对脚号和网络，转换到独立仿真页。
-    link: /conversion
-  - title: 观察器件和波形
-    details: 手选 GPIO，查看屏幕、日志、示波器、逻辑分析仪和电表。
-    link: /measure
-  - title: 扩展组件
-    details: 为插件和独立求解接入同一个传感器、屏幕或仪器模型。
-    link: /developer
+  - title: 01　温控灯
+    details: 把 SHT31 从 29 °C 调到 30 °C。看固件打印、IO7 电平和灯支路电流，找出错接的导线。
+    link: /quickstart#温控灯教程
+    linkText: 观察温度回差
+  - title: 02　PWM 与虚拟仪器
+    details: 拨动两只开关，同时接入示波器与逻辑分析仪，测量呼吸灯周期并解码 I²C。
+    link: /pwm
+    linkText: 对照两台仪器
+  - title: 03　LCD 与 OLED
+    details: 让两块屏幕共用一条总线。循着写地址和应答，检查字符和像素是否真的送到了对应器件。
+    link: /displays
+    linkText: 排查一块黑屏
 ---
 
-## 选择路线
+## 从哪里继续
 
-| 你现在要做的事 | 阅读顺序 |
+在空白仿真页选择「高级 → Prelude → 示例」，可一次放置电路并绑定配套固件。三个入门实验之后，试试 [04 F429 三总线与 OLED](buses.md)，在同一块屏幕核对光照、气压、温湿度、三轴角速度和外置 Flash。也可以用 [MQTT 温控灯](https://github.com/rfRedfeng/Prelude/blob/main/docs/reference/mqtt.md) 联调已授权的消息服务。
+
+| 目标 | 建议顺序 |
 | --- | --- |
-| 学生第一次上手 | [温控灯教程](quickstart.md) → [接仪器并核对读数](measure.md) |
-| 验证自己的程序 | [查芯片](chips.md) → [核对原图脚号](conversion.md) → [加载固件](firmware.md) → [看日志与单步](debug.md) |
-| 在 CI 或 AI 中复测 | [命令行与 Prelude MCP](headless.md) |
-| 新增器件或编写文档 | [开发者指南](developer.md) · [器件开发计划](roadmap.md) · [文档站维护](publishing.md) |
+| 验证自己的程序 | [查芯片](chips.md) → [转换原理图](conversion.md) → [加载固件](firmware.md) → [看日志与单步](debug.md) |
+| 检查接线 | [器件清单](compatibility.md) → [仪器与协议](measure.md) → [故障排查](troubleshooting.md) |
+| 自动复测 | [CLI 与 Prelude MCP](headless.md) → [CI 验收](components.md#把实验接入-ci) |
+| 编写组件 | [三层架构](developer.md) → [新增器件和替换引擎](components.md) → [路线图](roadmap.md) |
+
+本手册对应 Prelude v1.0.0。首页按温控固件的两个阈值演示预期灯态，完整实验在插件内执行。

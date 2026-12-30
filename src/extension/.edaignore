@@ -19,7 +19,5 @@
 debug.log
 
 /.edaignore
-/README.md
-/CHANGELOG.md
 /README.*.md
 /.sdk-manifest.json

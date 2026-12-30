@@ -15,9 +15,12 @@ terminals = {int(pin['role'][2:]): pin for pin in model['pins'] if re.fullmatch(
 assert len(terminals) == 13 and 17 not in terminals
 bus = panel['BUS'] + """
 window.watches = [];
+window.panelActions = [];
 const publish = eda.sys_MessageBus.publish;
 eda.sys_MessageBus.publish = (topic, data) => {
-  if (topic==='esp-cosim-control-v51' && data?.type==='pinWatch') watches.push(structuredClone(data));
+  if (topic==='prelude-control-v1' && data?.type==='pinWatch') watches.push(structuredClone(data));
+  if (topic==='prelude-control-v1' && (data==='meter' || ['pinGuide','transport'].includes(data?.type)))
+    panelActions.push(structuredClone(data));
   publish(topic, data);
 };
 """
@@ -28,6 +31,7 @@ def snapshot(slot, selected, extra=False):
     own = state['controllers'][slot] if slot else state
     state.update(phase='running', startedAt='2026-12-30T06:00:00.000Z', us=1240320,
                  hostActive=True, coupled=True, standalone=True)
+    state['devices'] = state['devices'].copy()
     state['devices'].extend(dict(ref=ref, uid=ref, category='display', model=kind)
                             for ref, kind in [('OLED1', 'SSD1306'), ('LCD1', 'LCD1602')])
     if slot:
@@ -141,6 +145,60 @@ def exercise(page, work, slot, screenshots):
     assert not page.evaluate('commands.length')
 
 
+def circuit_summary(page, work, slot):
+    page.goto((work / f'panel-{slot}.html').as_uri())
+    data = snapshot(slot, [])
+    data.update(direct=True, standalone=False, phase='armed', hostActive=False, coupled=False, us=0,
+                loads=[dict(ref='R1', drop=None, ma=None), dict(ref='R2', drop=-1.25, ma=-0.25, path='2 → 1')])
+    if slot:
+        data['controllers'][0]['file'] = 'other.bin'
+    guide, readings = page.locator('#pinGuide'), page.locator('#circuitReading')
+
+    def send(**values):
+        data.update(values)
+        page.evaluate('s=>deliver(s)', data)
+
+    send()
+    assert guide.is_visible() and guide.get_attribute('title') == '引脚与接线'
+    assert readings.is_hidden() and '点一次「开始」' in page.locator('#tip').inner_text()
+    guide.click()
+    page.locator('#startPrelude').click()
+    send(phase='running', coupled=True, hostActive=True)
+    assert readings.is_hidden()
+    send(us=123456)
+    page.locator('#meter').click()
+    uid = f'U{slot + 1}'
+    assert page.evaluate('panelActions') == [
+        dict(type='pinGuide', slot=slot, uid=uid),
+        dict(type='transport', slot=slot, uid=uid, action='startPrelude'), 'meter']
+    assert page.locator('#circuitTime').inner_text() == '123.456 ms'
+    assert all(t in readings.inner_text() for t in ['R2 2 → 1', '-1.250 V', '-0.250 mA'])
+    for width, height in [(292, 365), (350, 495), (350, 530)]:
+        page.set_viewport_size(dict(width=width, height=height))
+        assert page.evaluate("""() => document.documentElement.scrollWidth<=innerWidth+1 &&
+            [...document.querySelectorAll('#circuitSummary,#circuitReading,#pinGuide,#meter')].every(n=>
+              n.scrollWidth<=n.clientWidth+1 && n.getBoundingClientRect().right<=innerWidth+1)""")
+    send(stalled=True)
+    assert '未推进' in page.locator('#circuitState').inner_text()
+    send(stalled=False, phase='paused', paused=True, loads=[dict(ref='R1', drop=0, ma=0, path='1 → 2')])
+    assert '暂停' in page.locator('#circuitState').inner_text()
+    assert '0.000 mA' in readings.inner_text()
+    send(loads=[])
+    assert 'IO4' in readings.inner_text() and '0.021 V' in readings.inner_text()
+    chip = data['controllers'][slot] if slot else data
+    for pin in chip['pins']:
+        pin.update(quality='floating')
+    send()
+    assert '暂无有效读数' in readings.inner_text() and not re.search(r'\d', readings.inner_text())
+    send(wiringEdited=True)
+    assert readings.is_hidden() and not page.locator('#circuitTime').inner_text()
+    send(direct=False)
+    assert guide.is_hidden()
+    data['panels'][slot] = None
+    send(direct=True)
+    assert guide.is_hidden() and page.locator('#circuitSummary').is_hidden()
+
+
 def log_example(page, work, screenshots):
     page.set_viewport_size(dict(width=720, height=460))
     page.goto((work / 'log-0.html').as_uri())
@@ -183,10 +241,11 @@ def main():
             page.add_init_script(script=bus)
             for slot in (0, 1):
                 exercise(page, work, slot, args.screenshots)
+                circuit_summary(page, work, slot)
             if args.screenshots:
                 log_example(page, work, args.screenshots)
             assert not errors, errors
-            print('GPIO selection, model terminals, watch isolation and removal passed', browser.version)
+            print('GPIO watches, per-controller pin guides, meter and live electrical readings passed', browser.version)
         finally:
             browser.close()
 

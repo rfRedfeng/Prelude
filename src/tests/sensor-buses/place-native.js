@@ -2,7 +2,7 @@
 const recipe = __CLI__.args;
 const api = eda.sch_PrimitiveComponent;
 const wires = eda.sch_PrimitiveWire;
-const library = await eda.sys_MessageBus.rpcCall('cosim-instrument-library-v1', undefined, 5000);
+const library = await eda.sys_MessageBus.rpcCall('prelude-instrument-library-v1', undefined, 5000);
 const system = await eda.lib_LibrariesList.getSystemLibraryUuid();
 if (!library || !system) throw new Error('设备库未就绪');
 async function guard() {

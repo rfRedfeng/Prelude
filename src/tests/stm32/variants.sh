@@ -21,6 +21,7 @@ fi
 node tests/stm32/variants.mjs "$tmp"
 
 if [[ -n ${COSIM_EEXT:-} ]]; then
+  export PRELUDE_PROFILE="${PRELUDE_PROFILE:-marketplace}"
   export COSIM_STM32_VARIANTS="$tmp" COSIM_F429=1 COSIM_TEST_INTEGRATED=1
   export COSIM_PAGE="$PWD/examples/baseline/plugin/lamps.json" COSIM_THERMAL_PAGE="$PWD/examples/baseline/plugin/thermal.json"
   (cd extension && node --test --test-isolation=none --test-name-pattern='F103RE、F407VG、F429ZI' build/tests/package.test.mjs)

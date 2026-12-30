@@ -3,13 +3,14 @@ import type { Definition } from '../contracts/index.ts';
 export type Input = Definition['inputs'][number] & { value: number };
 export interface Variation {
 	periodMs: number;
-	seed: number;
-	ranges: { name: string; min: number; max: number }[];
+	// Older recorded runs can still supply their original sequence.
+	seed?: number;
+	ranges: { name: string; min: number; max: number; maxStep?: number }[];
 }
 
 export function validVariation(inputs: Input[], config: Variation) {
 	if (!config || !Number.isInteger(config.periodMs) || config.periodMs < 100 || config.periodMs > 3600000
-		|| !Number.isInteger(config.seed) || config.seed < 1 || config.seed > 2147483647
+		|| (config.seed !== undefined && (!Number.isInteger(config.seed) || config.seed < 1 || config.seed > 2147483647))
 		|| !Array.isArray(config.ranges) || config.ranges.length !== inputs.length) {
 		return false;
 	}
@@ -17,12 +18,29 @@ export function validVariation(inputs: Input[], config: Variation) {
 		const range = config.ranges[i];
 		return range?.name === field.name && Number.isFinite(range.min) && Number.isFinite(range.max)
 			&& range.min >= field.min && range.max <= field.max && range.min <= range.max
+			&& (range.maxStep === undefined || (Number.isFinite(range.maxStep) && range.maxStep >= 0
+				&& range.maxStep <= field.max - field.min && Number.isInteger(range.maxStep * 10)))
 			&& [range.min, range.max].every(value => Number.isInteger(value * 10));
 	});
 }
 
-// Per sensor, per boot. Advance with the emulator clock only. The walk moves
-// by at most 10% of each configured span per tick (one decimal resolution).
+// Draw a nonzero movement from the allowed tenths on either side of the
+// current value. Sampling inside the bounds avoids sticking at a limit.
+// Keep fractional manual inputs (e.g. 1013.25 hPa) within the exact step.
+function move(value: number, min: number, max: number, maxStep: number, draw: number) {
+	const size = Math.round(maxStep * 10);
+	const down = Math.min(size, Math.floor((value - min) * 10 + 1e-8));
+	const up = Math.min(size, Math.floor((max - value) * 10 + 1e-8));
+	if (down + up <= 0) {
+		if (size === 0 || min === max) return value;
+		return value - min >= max - value ? min : max;
+	}
+	const pick = Math.floor(draw * (down + up));
+	const delta = pick - down + (pick >= down ? 1 : 0);
+	return Math.max(min, Math.min(max, Number((value + delta / 10).toFixed(10))));
+}
+
+// Per sensor, per boot. Advance with the emulator clock only.
 export class Environment {
 	private state = 1;
 	private due = 0;
@@ -50,7 +68,7 @@ export class Environment {
 			throw new Error('随机输入配置超出模型范围');
 		this.config = config;
 		if (config) {
-			this.state = config.seed;
+			this.state = config.seed ?? Math.floor(Math.random() * 4294967296);
 			this.due = simUs + config.periodMs * 1000;
 		}
 		for (const [index, field] of manual.entries()) {
@@ -66,11 +84,14 @@ export class Environment {
 		if (!config || simUs < this.due)
 			return;
 		for (const [index, field] of this.inputs.entries()) {
-			const { min, max } = config.ranges[index];
+			const { min, max, maxStep } = config.ranges[index];
 			this.state = (Math.imul(this.state, 1664525) + 1013904223) >>> 0;
+			const draw = this.state / 4294967296;
+			// Preserve the old walk for recordings made before per-field steps.
 			const step = Math.max(1, Math.round(max - min));
-			const delta = Math.floor(this.state / 4294967296 * (2 * step + 1)) - step;
-			const next = Math.round(field.value * 10 + delta) / 10;
+			const delta = Math.floor(draw * (2 * step + 1)) - step;
+			const next = maxStep === undefined ? Math.round(field.value * 10 + delta) / 10
+				: move(field.value, min, max, maxStep, draw);
 			if (!this.apply(field.name, Math.min(max, Math.max(min, next))))
 				throw new Error('随机输入未写入模型');
 		}

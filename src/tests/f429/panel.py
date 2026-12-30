@@ -21,7 +21,7 @@ const subscriptions = new Map();
 window.sent = [];
 window.eda = { sys_MessageBus: {
   publish(topic, payload) {
-    if (topic !== 'esp-cosim-control-v51') throw Error('Unexpected command bus ' + topic);
+    if (topic !== 'prelude-control-v1') throw Error('Unexpected command bus ' + topic);
     if (payload.type !== 'poll') window.sent.push(payload);
   },
   subscribe(topic, callback) {
@@ -29,7 +29,7 @@ window.eda = { sys_MessageBus: {
     return {cancel() { subscriptions.delete(topic); }};
   },
 }};
-window.deliver = snapshot => subscriptions.get('esp-cosim-telemetry-v51')(snapshot);
+window.deliver = snapshot => subscriptions.get('prelude-telemetry-v1')(snapshot);
 """
 
 

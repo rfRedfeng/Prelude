@@ -6,7 +6,7 @@ import { Recorder } from '../../src/signals/recorder.ts';
 
 const html = readFileSync(new URL('../../iframe/scope.html', import.meta.url), 'utf8');
 const code = html.split('<script type="module">')[1].split('</script>')[0];
-const telemetry = 'esp-cosim-telemetry-v51';
+const telemetry = 'prelude-telemetry-v1';
 const clips = [
 	{ channel: 'GND', net: 'g', label: 'GND' },
 	{ channel: 'D2', net: 'pin', label: 'U2.7' },
