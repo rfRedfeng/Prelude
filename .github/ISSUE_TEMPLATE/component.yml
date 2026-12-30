@@ -1,0 +1,24 @@
+name: 新增主控、器件或求解器
+description: 一起确定模型接口与验收电路
+title: "[Model] "
+body:
+  - type: input
+    id: model
+    attributes:
+      label: 型号、封装或算法名称
+    validations:
+      required: true
+  - type: textarea
+    id: spec
+    attributes:
+      label: 依据与实现范围
+      description: 附公开规格书链接、需要的引脚和协议、已有引擎的来源和许可证。
+    validations:
+      required: true
+  - type: textarea
+    id: test
+    attributes:
+      label: 怎样验证
+      description: 写出最小电路、正常读数与断线、错址或超范围时应观察到的差异。
+    validations:
+      required: true

@@ -1,0 +1,17 @@
+name: 功能建议或文档问题
+description: 提议改进工作流程、示例或使用手册
+title: "[Request] "
+body:
+  - type: textarea
+    id: scenario
+    attributes:
+      label: 你想完成什么，在哪一步受阻？
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望的行为或文档改动
+      description: 如果愿意负责实现，请注明可以承担的部分。
+    validations:
+      required: true

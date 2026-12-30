@@ -1,0 +1,25 @@
+name: Prelude release draft
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  check:
+    uses: ./.github/workflows/ci.yml
+  draft:
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check plugin and MCP versions
+        run: test "$GITHUB_REF_NAME" = "$(python3 src/tools/version.py)"
+      - name: Create draft for the verified tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes --title "Prelude $GITHUB_REF_NAME"

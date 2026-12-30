@@ -1,0 +1,35 @@
+name: 故障复现
+description: 报告安装、图页、固件或测量结果异常
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: 使用最小合成工程。请勿上传私有原理图、固件、账号、令牌或未经脱敏的日志。
+  - type: dropdown
+    id: host
+    attributes:
+      label: 复现入口
+      options: [嘉立创 EDA, CLI, 独立 MCP, 图页 MCP, 构建或文档]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 环境和版本
+      description: 填写系统、客户端或 Node 版本、Prelude 标签或提交号，使用安装包时附 SHA-256。
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 最小复现步骤
+      description: 从哪个示例开始，主控型号、引脚和输入时序有什么变化？
+    validations:
+      required: true
+  - type: textarea
+    id: observations
+    attributes:
+      label: 预期、实测和首处差异
+      description: 尽量提供仿真时间、单位、端口和复现频率。
+    validations:
+      required: true
