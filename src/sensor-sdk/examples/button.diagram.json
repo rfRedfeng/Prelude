@@ -1,0 +1,90 @@
+{
+  "sheet": "Sim1",
+  "source": {
+    "sheet": "P1",
+    "uid": "source-btn",
+    "ref": "SW1",
+    "library": "local",
+    "device": "virtual-switch",
+    "symbol": "two-pin",
+    "x": 20,
+    "y": 40,
+    "rotation": 0,
+    "mirror": false,
+    "manufacturer": "Virtual Lab",
+    "mpn": "BTN-2",
+    "footprint": "header-2",
+    "pins": [
+      {
+        "number": "1",
+        "label": "1",
+        "x": 10,
+        "y": 40,
+        "net": "N0"
+      },
+      {
+        "number": "2",
+        "label": "2",
+        "x": 30,
+        "y": 40,
+        "net": "N1"
+      }
+    ]
+  },
+  "placed": {
+    "view": "contact",
+    "display": {
+      "mode": "original",
+      "interaction": "contact"
+    },
+    "sourceUid": "source-btn",
+    "sourceSheet": "P1",
+    "ref": "SW1",
+    "device": "virtual-switch",
+    "library": "local",
+    "symbol": "two-pin",
+    "x": 20,
+    "y": 40,
+    "rotation": 0,
+    "mirror": false,
+    "pins": [
+      {
+        "number": "1",
+        "label": "1",
+        "x": 10,
+        "y": 40,
+        "net": "N0",
+        "role": "A"
+      },
+      {
+        "number": "2",
+        "label": "2",
+        "x": 30,
+        "y": 40,
+        "net": "N1",
+        "role": "B"
+      }
+    ],
+    "model": "lab.button",
+    "sheet": "Sim1",
+    "primitiveId": "button-1"
+  },
+  "steps": [
+    {
+      "op": "action",
+      "action": "selected"
+    },
+    {
+      "op": "action",
+      "action": "Down"
+    },
+    {
+      "op": "action",
+      "action": "Down"
+    },
+    {
+      "op": "action",
+      "action": "Up"
+    }
+  ]
+}

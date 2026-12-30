@@ -1,0 +1,23 @@
+{
+  "steps": [
+    {
+      "op": "transact",
+      "address": 72,
+      "request": [
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "name": "temperature",
+      "value": 30.5
+    },
+    {
+      "op": "transact",
+      "address": 72,
+      "request": [
+        0
+      ]
+    }
+  ]
+}

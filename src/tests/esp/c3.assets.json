@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "firmware": [
+    {
+      "uid": "U1",
+      "target": "esp32c3",
+      "engine": "esp32sim",
+      "asset": "temperature-led-c3.bin"
+    }
+  ],
+  "resources": [
+    {
+      "id": "temperature-led-c3.bin",
+      "sha256": "ddea1d6b7f900463cd5049976aaa96253bf3e5c2df3baf07dcbb092bd3f1575d"
+    },
+    {
+      "id": "c3.wasm",
+      "sha256": "52da2e7249e2ec4819421f7d50e746d689b95651da955ae28a9f865dce0c43bd"
+    },
+    {
+      "id": "c3.rom",
+      "sha256": "19ac22e08707df926fb0cf4c54795d4067b983fae8635f396ded173a6d78fc3c"
+    }
+  ]
+}

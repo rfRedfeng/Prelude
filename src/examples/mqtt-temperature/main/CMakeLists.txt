@@ -1,0 +1,6 @@
+idf_component_register(SRCS "main.c" INCLUDE_DIRS "." REQUIRES esp_driver_i2c esp_driver_gpio esp_driver_uart)
+if(UART_TEXT)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE UART_TEXT=1)
+elseif(MQTT_MAPPING)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE MQTT_MAPPING=1)
+endif()

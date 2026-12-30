@@ -1,0 +1,23 @@
+{
+  "steps": [
+    {
+      "op": "transact",
+      "profile": "pulse-demo",
+      "request": [
+        1
+      ]
+    },
+    {
+      "op": "set",
+      "name": "temperature",
+      "value": 30.5
+    },
+    {
+      "op": "transact",
+      "profile": "pulse-demo",
+      "request": [
+        1
+      ]
+    }
+  ]
+}

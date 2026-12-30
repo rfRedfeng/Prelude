@@ -1,0 +1,92 @@
+// Shared by the EDA transient engine and the standalone component test bench.
+// Positive branch current flows from a to b. Fixed potentials are in volts.
+/**
+ * @typedef {{ a: string, b: string, r: number, drop: number }} Branch
+ * @param {Map<string, number>} fixed
+ * @param {Set<string>} nodes
+ * @param {Branch[]} branches
+ * @param {{ a: string, b: string, amps: number }[]} sources
+ * @returns {Map<string, number>}
+ */
+export function voltages(fixed, nodes, branches, sources = []) {
+  const free = [...nodes].filter(n => !fixed.has(n));
+  const count = free.length;
+  if (count > 128)
+    throw new Error('当前节点求解器仅支持 128 个未知节点');
+  const index = new Map(free.map((n, i) => [n, i]));
+  const matrix = free.map((_, i) => {
+    const row = new Float64Array(count + 1);
+    row[i] = 1e-12; // numerical reference for disconnected islands, not a pull-down
+    return row;
+  });
+  function stamp(a, b, r, drop) {
+    const i = index.get(a);
+    if (i === undefined)
+      return;
+    const j = index.get(b);
+    matrix[i][i] += 1 / r;
+    if (j !== undefined)
+      matrix[i][j] -= 1 / r;
+    matrix[i][count] += ((fixed.get(b) ?? 0) + drop) / r;
+  }
+  for (const { a, b, r, drop } of branches) {
+    if (!(r > 0) || !Number.isFinite(r) || !Number.isFinite(drop))
+      throw Error('支路参数无效');
+    stamp(a, b, r, drop);
+    stamp(b, a, r, -drop);
+  }
+  for (const { a, b, amps } of sources) {
+    const out = index.get(a);
+    const into = index.get(b);
+    if (out !== undefined)
+      matrix[out][count] -= amps;
+    if (into !== undefined)
+      matrix[into][count] += amps;
+  }
+  // The conductance matrix is symmetric positive definite after regularization.
+  for (let k = 0; k < count; k++) {
+    const pivot = matrix[k][k];
+    if (!(pivot > 0))
+      throw new Error('电路矩阵奇异');
+    for (let i = k + 1; i < count; i++) {
+      const ratio = matrix[i][k] / pivot;
+      if (!ratio)
+        continue;
+      for (let j = k + 1; j <= count; j++) matrix[i][j] -= ratio * matrix[k][j];
+    }
+  }
+  const result = new Map(fixed);
+  for (let i = count - 1; i >= 0; i--) {
+    let rhs = matrix[i][count];
+    for (let j = i + 1; j < count; j++) rhs -= matrix[i][j] * result.get(free[j]);
+    const v = rhs / matrix[i][i];
+    if (!Number.isFinite(v))
+      throw new Error('无法求解节点电压');
+    result.set(free[i], v);
+  }
+  return result;
+}
+
+// A stabilizing matrix diagonal is not a physical reference. Include only
+// active, conductive branches and capacitor companions, not ideal currents.
+/**
+ * @param {Map<string, number>} fixed
+ * @param {Set<string>} nodes
+ * @param {{a: string, b: string}[]} parts
+ * @param {Set<string>} floating
+ * @returns {Set<string>}
+ */
+export function floatingNodes(fixed, nodes, parts, floating = new Set()) {
+  floating.clear();
+  for (const n of nodes)
+    if (!fixed.has(n)) floating.add(n);
+  let before;
+  do {
+    before = floating.size;
+    for (const { a, b } of parts) {
+      if (!floating.has(a)) floating.delete(b);
+      else if (!floating.has(b)) floating.delete(a);
+    }
+  } while (floating.size && before !== floating.size);
+  return floating;
+}

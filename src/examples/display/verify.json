@@ -1,0 +1,49 @@
+{
+  "version": 2,
+  "name": "F103 双屏顺序点亮，按下与松开 SW1",
+  "steps": [
+    {
+      "us": 150000,
+      "checks": [
+        { "kind": "display", "uid": "U2", "field": "on", "equals": false },
+        { "kind": "display", "uid": "U3", "field": "on", "equals": true },
+        { "kind": "display", "uid": "U3", "field": "backlight", "equals": true },
+        { "kind": "display", "uid": "U3", "field": "line", "row": 0, "equals": "STM32F103  READY" }
+      ]
+    },
+    {
+      "us": 200000,
+      "checks": [
+        { "kind": "display", "uid": "U2", "field": "on", "equals": true },
+        { "kind": "display", "uid": "U2", "field": "pixel", "x": 95, "y": 42, "equals": true },
+        { "kind": "display", "uid": "U2", "field": "pixel", "x": 115, "y": 42, "equals": false },
+        { "kind": "display", "uid": "U3", "field": "line", "row": 1, "equals": "PA0 LOW    #0000" }
+      ]
+    },
+    {
+      "us": 250000,
+      "inputs": [{ "uid": "SW1", "name": "closed", "value": true }],
+      "checks": [
+        { "kind": "display", "uid": "U2", "field": "pixel", "x": 95, "y": 42, "equals": false },
+        { "kind": "display", "uid": "U2", "field": "pixel", "x": 115, "y": 42, "equals": true },
+        { "kind": "display", "uid": "U3", "field": "line", "row": 1, "equals": "PA0 HIGH   #0001" }
+      ]
+    },
+    {
+      "us": 100000,
+      "checks": [
+        { "kind": "display", "uid": "U2", "field": "pixel", "x": 115, "y": 42, "equals": true },
+        { "kind": "display", "uid": "U3", "field": "line", "row": 1, "equals": "PA0 HIGH   #0001" }
+      ]
+    },
+    {
+      "us": 250000,
+      "inputs": [{ "uid": "SW1", "name": "closed", "value": false }],
+      "checks": [
+        { "kind": "display", "uid": "U2", "field": "pixel", "x": 95, "y": 42, "equals": true },
+        { "kind": "display", "uid": "U2", "field": "pixel", "x": 115, "y": 42, "equals": false },
+        { "kind": "display", "uid": "U3", "field": "line", "row": 1, "equals": "PA0 LOW    #0002" }
+      ]
+    }
+  ]
+}

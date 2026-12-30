@@ -1,0 +1,36 @@
+{
+  "$schema": "../sensor.schema.json",
+  "version": 1,
+  "id": "lab.lux.custom",
+  "category": "sensor",
+  "match": {
+    "manufacturer": "Virtual Lab",
+    "mpn": "LAB-LUX-01",
+    "footprint": "header-4"
+  },
+  "pins": [
+    { "number": "1", "label": "CMD", "role": "CMD" },
+    { "number": "2", "label": "DATA", "role": "DATA" },
+    { "number": "3", "label": "VDD", "role": "VDD" },
+    { "number": "4", "label": "GND", "role": "GND" }
+  ],
+  "bus": {
+    "kind": "custom",
+    "profile": "lab-lux-v1",
+    "ports": ["CMD", "DATA"]
+  },
+  "inputs": [
+    { "name": "illuminance", "unit": "lx", "min": 0, "max": 6553.5, "initial": 100 }
+  ],
+  "rules": [
+    { "request": [16], "reply": [], "next": "selected" },
+    {
+      "state": "selected",
+      "request": [32],
+      "reply": [
+        { "input": "illuminance", "format": "u16be", "scale": 10, "offset": 0 }
+      ],
+      "next": "idle"
+    }
+  ]
+}

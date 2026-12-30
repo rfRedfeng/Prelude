@@ -1,0 +1,121 @@
+import type { PinDevice } from '../contracts/index.ts';
+import type { RuntimeCircuit } from '../circuit/types.ts';
+import type { Branch, BranchReading, CircuitSolver } from '../solver/index.ts';
+import { PinChannel } from '../solver/pin-channel.ts';
+
+// Board assemblers install trusted components. A generic external pin device
+// receives only the levels on its own terminals through the narrower attach().
+export interface PeripheralComponent {
+	readonly ref?: string;
+	readonly channel?: PinChannel;
+	readonly labels?: readonly string[];
+	readonly next?: number; // absolute simulation ticks
+	readonly queued?: boolean;
+	advance?(us: number): void;
+	stamp?(branches: Branch[]): void;
+	observe?(now: number, net: CircuitSolver): boolean;
+	sample?(now: number, net: CircuitSolver): void;
+	stop?(): void;
+}
+
+export class Peripherals {
+	private components = new Map<string, PeripheralComponent>();
+	private stopped = false;
+
+	install(uid: string, component: PeripheralComponent) {
+		if (this.stopped)
+			throw Error('外设调度已停止');
+		if (!uid?.trim() || this.components.has(uid))
+			throw Error('外设缺少标识或重复接入 · ' + uid);
+		this.components.set(uid, component);
+	}
+
+	attach(board: Pick<RuntimeCircuit, 'parts' | 'omitted'>, device: PinDevice) {
+		const available = new Set(board.parts.flatMap(part => part.nets.slice(1)));
+		if (!device.uid || !device.ref || !device.nets.size || board.parts.some(p => p.uid === device.uid)
+			|| board.omitted?.some(p => p.uid === device.uid))
+			throw Error('外部引脚器件缺少标识或重复接入');
+		for (const [id, net] of device.nets) {
+			if (!Number.isSafeInteger(id) || id < 0 || !available.has(net) || net.startsWith('\0'))
+				throw Error('外部引脚器件连接无效 · ' + net);
+		}
+		this.install(device.uid, {
+			ref: device.ref,
+			channel: new PinChannel(new Map(device.nets), device.port),
+			get next() { return device.next; },
+			stop: () => device.stop?.(),
+		});
+	}
+
+	get queued() {
+		for (const component of this.components.values())
+			if (component.queued) return true;
+		return false;
+	}
+
+	get next() {
+		let due = Infinity;
+		for (const [uid, component] of this.components) {
+			const tick = component.next ?? Infinity;
+			if (tick !== Infinity && (!Number.isSafeInteger(tick) || tick < 0))
+				throw Error('外设调度时刻无效 · ' + uid);
+			due = Math.min(due, tick);
+		}
+		return due;
+	}
+
+	advance(us: number) {
+		for (const component of this.components.values())
+			component.advance?.(us);
+	}
+
+	stamp(branches: Branch[]) {
+		for (const component of this.components.values())
+			component.stamp?.(branches);
+		for (const component of this.components.values())
+			component.channel?.stamp(branches);
+	}
+
+	// Never short-circuit: all participants must see the same solved network.
+	observe(now: number, net: CircuitSolver) {
+		let changed = false;
+		for (const component of this.components.values())
+			if (component.channel?.sample(net, now)) changed = true;
+		for (const component of this.components.values())
+			if (component.observe?.(now, net)) changed = true;
+		return changed;
+	}
+
+	// Called after the last same-tick re-solve.
+	sample(now: number, net: CircuitSolver) {
+		for (const component of this.components.values())
+			component.sample?.(now, net);
+	}
+
+	measurements(net: CircuitSolver, selected?: ReadonlySet<string>) {
+		const result: BranchReading[] = [];
+		if (!net.v.size) return result;
+		for (const [uid, { channel, ref, labels }] of this.components) {
+			if (!channel || (selected && !selected.has(uid))) continue;
+			channel.measure(net);
+			for (const [io, { volts, ma }] of channel.ports) {
+				const pin = labels?.[io] ?? String(io);
+				// PinChannel is positive out of the device. This path is into VSS.
+				result.push({ uid, ref: ref ?? uid, path: `${pin} → VSS`, drop: volts, ma: volts === null ? null : ma ? -ma : 0 });
+			}
+		}
+		return result;
+	}
+
+	stop() {
+		if (this.stopped) return;
+		this.stopped = true;
+		const errors: unknown[] = [];
+		for (const component of this.components.values()) {
+			try { component.stop?.(); }
+			catch (error) { errors.push(error); }
+		}
+		this.components.clear();
+		if (errors.length) throw new AggregateError(errors, '外设释放失败');
+	}
+}

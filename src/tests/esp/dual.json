@@ -1,0 +1,129 @@
+{
+  "version": 1,
+  "supply": {
+    "power": "3V3",
+    "ground": "GND",
+    "volts": 3.3
+  },
+  "parts": [
+    {
+      "uid": "U9",
+      "ref": "U9",
+      "profile": "espressif.c3-wroom-02-n4.rev1",
+      "version": 1,
+      "terminals": {
+        "VDD": "3V3",
+        "EN": "3V3",
+        "IO4": null,
+        "IO5": "tx",
+        "IO6": null,
+        "IO7": null,
+        "IO8": null,
+        "IO9": null,
+        "GND": "GND",
+        "IO10": null,
+        "RXD": null,
+        "TXD": null,
+        "IO18": null,
+        "IO19": null,
+        "IO3": null,
+        "IO2": null,
+        "IO1": null,
+        "IO0": null,
+        "EP": "GND"
+      }
+    },
+    {
+      "uid": "IC8",
+      "ref": "IC8",
+      "profile": "espressif.c3-wroom-02-n4.rev1",
+      "version": 1,
+      "terminals": {
+        "VDD": "3V3",
+        "EN": "3V3",
+        "IO4": "long",
+        "IO5": null,
+        "IO6": "rx",
+        "IO7": "mirror",
+        "IO8": null,
+        "IO9": null,
+        "GND": "GND",
+        "IO10": null,
+        "RXD": null,
+        "TXD": null,
+        "IO18": null,
+        "IO19": null,
+        "IO3": null,
+        "IO2": null,
+        "IO1": null,
+        "IO0": null,
+        "EP": "GND"
+      }
+    },
+    {
+      "uid": "R1",
+      "ref": "R1",
+      "profile": "generic.resistor",
+      "version": 1,
+      "terminals": {
+        "P": "tx",
+        "N": "rx"
+      },
+      "ohms": 1000
+    },
+    {
+      "uid": "R9",
+      "ref": "R9",
+      "profile": "generic.resistor",
+      "version": 1,
+      "terminals": {
+        "P": "rx",
+        "N": "GND"
+      },
+      "ohms": 10000
+    },
+    {
+      "uid": "R2",
+      "ref": "R2",
+      "profile": "generic.resistor",
+      "version": 1,
+      "terminals": {
+        "P": "a",
+        "N": "mirror"
+      },
+      "ohms": 330
+    },
+    {
+      "uid": "R3",
+      "ref": "R3",
+      "profile": "generic.resistor",
+      "version": 1,
+      "terminals": {
+        "P": "b",
+        "N": "long"
+      },
+      "ohms": 330
+    },
+    {
+      "uid": "D3",
+      "ref": "D3",
+      "profile": "xinglight.green",
+      "version": 1,
+      "terminals": {
+        "K": "GND",
+        "A": "a"
+      }
+    },
+    {
+      "uid": "D7",
+      "ref": "D7",
+      "profile": "xinglight.green",
+      "version": 1,
+      "terminals": {
+        "K": "GND",
+        "A": "b"
+      }
+    }
+  ],
+  "omitted": []
+}

@@ -1,0 +1,57 @@
+{
+  "$schema": "../sensor.schema.json",
+  "version": 1,
+  "id": "lab.temp.single-wire",
+  "match": {
+    "manufacturer": "Virtual Lab",
+    "mpn": "TEMP-SINGLE-WIRE",
+    "footprint": "header-3"
+  },
+  "pins": [
+    {
+      "number": "1",
+      "label": "DATA",
+      "role": "DATA"
+    },
+    {
+      "number": "2",
+      "label": "VDD",
+      "role": "VDD"
+    },
+    {
+      "number": "3",
+      "label": "GND",
+      "role": "GND"
+    }
+  ],
+  "bus": {
+    "kind": "single-wire",
+    "profile": "pulse-demo",
+    "lowUs": 50,
+    "highUs": 70
+  },
+  "inputs": [
+    {
+      "name": "temperature",
+      "unit": "°C",
+      "min": -40,
+      "max": 125,
+      "initial": 22.5
+    }
+  ],
+  "rules": [
+    {
+      "request": [
+        1
+      ],
+      "reply": [
+        {
+          "input": "temperature",
+          "format": "i16be",
+          "scale": 100,
+          "offset": 0
+        }
+      ]
+    }
+  ]
+}

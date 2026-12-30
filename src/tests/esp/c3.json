@@ -1,0 +1,98 @@
+{
+  "version": 1,
+  "supply": {
+    "power": "3V3",
+    "ground": "GND",
+    "volts": 3.3
+  },
+  "parts": [
+    {
+      "uid": "R2",
+      "ref": "R2",
+      "profile": "generic.resistor",
+      "version": 1,
+      "terminals": {
+        "P": "SDA",
+        "N": "3V3"
+      },
+      "ohms": 10000
+    },
+    {
+      "uid": "R3",
+      "ref": "R3",
+      "profile": "generic.resistor",
+      "version": 1,
+      "terminals": {
+        "P": "SCL",
+        "N": "3V3"
+      },
+      "ohms": 10000
+    },
+    {
+      "uid": "U2",
+      "ref": "U2",
+      "profile": "sensirion.sht31-dis-b2",
+      "version": 1,
+      "terminals": {
+        "SDA": "SDA",
+        "ADDR": "GND",
+        "ALERT": null,
+        "SCL": "SCL",
+        "VDD": "3V3",
+        "NRESET": null,
+        "R": null,
+        "GND": "GND",
+        "EPAD": null
+      }
+    },
+    {
+      "uid": "U1",
+      "ref": "U1",
+      "profile": "espressif.c3-wroom-02-n4.rev1",
+      "version": 1,
+      "terminals": {
+        "VDD": "3V3",
+        "EN": "3V3",
+        "IO4": null,
+        "IO5": "SDA",
+        "IO6": "SCL",
+        "IO7": "LIGHT",
+        "IO8": null,
+        "IO9": null,
+        "GND": "GND",
+        "IO10": null,
+        "RXD": null,
+        "TXD": null,
+        "IO18": null,
+        "IO19": null,
+        "IO3": null,
+        "IO2": null,
+        "IO1": null,
+        "IO0": null,
+        "EP": "GND"
+      }
+    },
+    {
+      "uid": "R1",
+      "ref": "R1",
+      "profile": "generic.resistor",
+      "version": 1,
+      "terminals": {
+        "P": "LIGHT",
+        "N": "ANODE"
+      },
+      "ohms": 330
+    },
+    {
+      "uid": "D1",
+      "ref": "D1",
+      "profile": "xinglight.green",
+      "version": 1,
+      "terminals": {
+        "K": "GND",
+        "A": "ANODE"
+      }
+    }
+  ],
+  "omitted": []
+}

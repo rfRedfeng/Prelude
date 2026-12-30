@@ -1,0 +1,69 @@
+{
+  "$schema": "../sensor.schema.json",
+  "version": 1,
+  "id": "lab.temp.modbus-rtu",
+  "match": {
+    "manufacturer": "Virtual Lab",
+    "mpn": "TEMP-MODBUS-RTU",
+    "footprint": "header-4"
+  },
+  "pins": [
+    {
+      "number": "1",
+      "label": "A",
+      "role": "A"
+    },
+    {
+      "number": "2",
+      "label": "B",
+      "role": "B"
+    },
+    {
+      "number": "3",
+      "label": "VDD",
+      "role": "VDD"
+    },
+    {
+      "number": "4",
+      "label": "GND",
+      "role": "GND"
+    }
+  ],
+  "bus": {
+    "kind": "modbus-rtu",
+    "baud": 9600,
+    "format": "8N1",
+    "unit": 1,
+    "transport": "rs485"
+  },
+  "inputs": [
+    {
+      "name": "temperature",
+      "unit": "°C",
+      "min": -40,
+      "max": 125,
+      "initial": 22.5
+    }
+  ],
+  "rules": [
+    {
+      "request": [
+        4,
+        0,
+        0,
+        0,
+        1
+      ],
+      "reply": [
+        4,
+        2,
+        {
+          "input": "temperature",
+          "format": "i16be",
+          "scale": 100,
+          "offset": 0
+        }
+      ]
+    }
+  ]
+}

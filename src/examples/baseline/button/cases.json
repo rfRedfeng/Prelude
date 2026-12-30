@@ -1,0 +1,36 @@
+{
+  "circuit": "button",
+  "firmware": "button.bin",
+  "engine": "stm32f1-emu.gpio",
+  "ports": { "PA0": 0, "PA5": 5 },
+  "cases": [
+    {
+      "id": "button-330",
+      "steps": [
+        { "us": 40, "SW1": false, "lit": false },
+        { "us": 40, "SW1": true, "lit": true },
+        { "us": 40, "SW1": false, "lit": false }
+      ]
+    },
+    {
+      "id": "button-1k",
+      "loadOhm": 1000,
+      "steps": [
+        { "us": 40, "SW1": false, "lit": false },
+        { "us": 40, "SW1": true, "lit": true },
+        { "us": 40, "SW1": false, "lit": false }
+      ]
+    },
+    {
+      "id": "button-wrong-net",
+      "nets": { "SW1.3": "BROKEN" },
+      "steps": [
+        { "us": 40, "SW1": false, "lit": false },
+        { "us": 40, "SW1": true, "lit": false },
+        { "us": 40, "SW1": false, "lit": false }
+      ]
+    },
+    { "id": "button-no-supply", "nets": { "U1.24": "" }, "reject": "U1 .*VDD.*3V3" },
+    { "id": "button-bad-vector", "resetVector": "0x08000008", "reject": "复位向量" }
+  ]
+}

@@ -1,0 +1,114 @@
+{
+  "$schema": "../sensor.schema.json",
+  "version": 1,
+  "id": "espressif.c3-wroom-02-n4.rev1",
+  "category": "mcu",
+  "match": {
+    "manufacturer": "Espressif",
+    "mpn": "ESP32-C3-WROOM-02-N4",
+    "lcsc": "C2934560",
+    "footprint": "BULETM-SMD_ESPRESSIF_ESP32-C3-WROOM-02-N4-4MB"
+  },
+  "pins": [
+    {
+      "number": "1",
+      "label": "3V3",
+      "role": "VDD"
+    },
+    {
+      "number": "2",
+      "label": "EN",
+      "role": "EN"
+    },
+    {
+      "number": "3",
+      "label": "IO4",
+      "role": "IO4"
+    },
+    {
+      "number": "4",
+      "label": "IO5",
+      "role": "IO5"
+    },
+    {
+      "number": "5",
+      "label": "IO6",
+      "role": "IO6"
+    },
+    {
+      "number": "6",
+      "label": "IO7",
+      "role": "IO7"
+    },
+    {
+      "number": "7",
+      "label": "IO8",
+      "role": "IO8"
+    },
+    {
+      "number": "8",
+      "label": "IO9",
+      "role": "IO9"
+    },
+    {
+      "number": "9",
+      "label": "GND",
+      "role": "GND"
+    },
+    {
+      "number": "10",
+      "label": "IO10",
+      "role": "IO10"
+    },
+    {
+      "number": "11",
+      "label": "RXD",
+      "role": "RXD"
+    },
+    {
+      "number": "12",
+      "label": "TXD",
+      "role": "TXD"
+    },
+    {
+      "number": "13",
+      "label": "IO18",
+      "role": "IO18"
+    },
+    {
+      "number": "14",
+      "label": "IO19",
+      "role": "IO19"
+    },
+    {
+      "number": "15",
+      "label": "IO3",
+      "role": "IO3"
+    },
+    {
+      "number": "16",
+      "label": "IO2",
+      "role": "IO2"
+    },
+    {
+      "number": "17",
+      "label": "IO1",
+      "role": "IO1"
+    },
+    {
+      "number": "18",
+      "label": "IO0",
+      "role": "IO0"
+    },
+    {
+      "number": "19",
+      "label": "EP",
+      "role": "EP"
+    }
+  ],
+  "bus": {
+    "kind": "pins"
+  },
+  "driver": "espressif.esp32c3.v1_2_0",
+  "inputs": []
+}

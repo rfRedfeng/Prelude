@@ -1,0 +1,550 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>串口 MQTT 连接器</title>
+<style>
+:root{color-scheme:dark;--bg:#252b33;--well:#191f27;--rule:#404c5b;--border:#627488;--fg:#eef4fb;--muted:#b3c1d1;--blue:#86c9ff;--mint:#64e4bd;--amber:#ffd084;--error:#ffa994;--mono:Consolas,"Cascadia Mono","Microsoft YaHei",monospace}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;height:100vh;display:flex;flex-direction:column;color:var(--fg);background:var(--bg);font:13px/1.5 "Segoe UI","Microsoft YaHei",sans-serif;overflow-wrap:anywhere;scrollbar-color:var(--border) transparent}
+button,input,select{font:inherit;color:inherit}
+button,input:not([type=checkbox],[type=radio]),select{height:31px;border-radius:5px;border:1px solid var(--border);padding:4px 8px}
+input:not([type=checkbox],[type=radio]),select{display:block;background:var(--well);width:100%;margin-top:3px}
+input:not([type=checkbox],[type=radio]){font:13px var(--mono)}
+input::placeholder{color:#97a7ba}
+input:is([type=checkbox],[type=radio]){width:15px;height:15px;flex:none;margin:0;accent-color:var(--blue)}
+input:user-invalid{border-color:var(--error)!important}
+button{cursor:pointer;background:#343e4b;white-space:nowrap}
+button:hover:not(:disabled){border-color:var(--blue);filter:brightness(1.12)}
+button.primary{font-weight:600;background:#146db7;border-color:#4193d7;color:white;padding-inline:14px}
+button:disabled,fieldset:disabled{opacity:.6;cursor:default}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+button,summary,label:has(input:is([type=checkbox],[type=radio])){cursor:pointer}
+h1,h2,p,form,ol,pre,fieldset,legend{margin:0;padding:0;border:0}
+h1,h2,legend{font-weight:600}
+h1{font-size:15px}
+h2,legend{font-size:13px}
+small,.hint,summary{color:var(--muted);font-size:12px}
+summary{min-height:24px;color:var(--blue);line-height:24px}
+code,pre,time,.number{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.row{display:flex;align-items:center;gap:7px}
+.between{justify-content:space-between}
+header{padding:12px 15px 10px;background:#2d3540;border-bottom:1px solid var(--rule)}
+header svg{width:20px;height:20px;color:var(--blue);flex:none}
+#identity{max-width:35%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 14px var(--mono);color:var(--blue)}
+#summary{margin-top:5px;font-size:12px;color:#c2cfde}
+#status{font-size:12px;color:var(--muted);white-space:nowrap;flex:none}
+#status:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:6px;vertical-align:1px}
+#status[data-state=online]{color:var(--mint)}
+#status[data-state=warn],#errors[data-bad=true]{color:var(--amber)}
+nav{display:flex;flex:none;padding:0 14px;gap:12px;border-bottom:1px solid var(--rule)}
+nav button{flex:1;height:37px;border:0;border-bottom:2px solid transparent;background:none;border-radius:0;color:var(--muted)}
+nav [aria-selected=true]{color:var(--blue);border-bottom-color:currentColor;font-weight:600}
+#notice{padding:6px 14px;font-size:12px;color:var(--mint);background:#183c35;max-height:82px;overflow:auto}
+#notice:empty{display:none}
+#notice.bad{color:var(--error);background:#482f30}
+main,section,.scroll{flex:1;display:flex;flex-direction:column;min-height:0}
+section{overflow:auto;scrollbar-width:thin}
+#activity{padding:12px 14px 16px;gap:11px}
+.panel{border:1px solid var(--rule);border-radius:7px;background:var(--well);overflow:hidden}
+#traffic{display:grid;grid-template-columns:1fr 1fr}
+#traffic>div{padding:9px 12px}
+#traffic>div+div{border-left:1px solid var(--rule)}
+#traffic b{font-size:12px;font-weight:600}
+#traffic .number{font-size:22px;line-height:1.2}
+.rx{color:var(--mint)}
+.tx{color:var(--blue)}
+#traffic code{display:block;color:var(--muted);font-size:12px;margin-top:3px}
+#supply{padding:6px 12px;border-top:1px solid var(--rule);gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+#supply code{color:var(--fg)}
+#errors{margin-left:auto}
+#log{flex:1;min-height:143px;display:flex;flex-direction:column;gap:6px}
+#events{list-style:none;flex:1;overflow:auto;scrollbar-width:thin}
+#events li{padding:8px 10px;border-bottom:1px solid #34404e;display:grid;grid-template-columns:minmax(48px,auto) auto minmax(0,1fr);align-items:baseline;gap:6px;font-size:12px;user-select:text}
+#events li:last-child{border:0}
+#events li.empty{display:grid;place-content:center;height:100%;padding:12px;text-align:center;color:var(--muted);grid-template-columns:1fr}
+#events time{text-align:right;color:#a5b5c7;font-size:11px}
+#events b{color:var(--muted);font-weight:500}
+#events [data-type=error]{color:var(--error)}
+#events :is([data-type=pub],[data-type=ack]) b{color:var(--mint)}
+#events :is([data-type=recv],[data-type=sub]) b{color:var(--blue)}
+#events code{display:block;white-space:pre-wrap;color:#b8cce1}
+#events .payload{color:var(--fg)}
+#activity>div:not(#log){flex:none}
+#events li.empty{white-space:pre-line}
+#server,#tutorial{font-size:12px;color:var(--muted);user-select:text}
+#server{display:block;color:var(--blue);overflow:auto;max-height:55px}
+#tutorial{display:grid;gap:4px}
+#tutorial h2{color:var(--fg)}
+#tutorial code{color:var(--blue)}
+#tutorial .sample{display:grid;grid-template-columns:auto minmax(0,1fr) auto minmax(0,auto);gap:3px 8px;align-items:baseline}
+#tutorial .sample code:nth-of-type(2){color:var(--mint)}
+#tutorial button,#loopback{font-size:12px;height:27px;padding:2px 8px;flex:none}
+.alert{color:var(--amber)}
+#settings{overflow:hidden}
+.scroll{overflow:auto;padding:12px 14px;scrollbar-width:thin;scroll-padding:10px}
+fieldset{min-inline-size:0}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 10px}
+.full{grid-column:1/-1}
+.group{border-top:1px solid var(--rule);padding-top:11px;margin-top:12px}
+label{display:block;font-size:12px;color:#cdd8e5}
+label :is(input,select){color:var(--fg)}
+#split{display:grid;grid-template-columns:98px minmax(0,1fr) 74px;gap:6px 9px}
+#urlHelp,#portHelp,#warning,#loopHelp{display:block;margin-top:4px}
+#auth{display:grid;gap:8px}
+#auth label.row{align-items:flex-start}
+#auth label.row input{margin-top:2px}
+#endpointText{display:block;color:var(--blue);font-size:12px;user-select:text;white-space:pre-wrap}
+#idLength{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+#idLength[data-over=true]{color:var(--error)}
+#secretRow{display:flex;align-items:end;gap:6px}
+#secretRow button{padding-inline:7px}
+#preview{padding:9px 10px;border-radius:5px;background:var(--well);font-size:12px;color:#b9dfff;line-height:1.65;white-space:pre-wrap;user-select:text}
+footer{border-top:1px solid var(--rule);padding:9px 22px 9px 14px}
+footer small{flex:1}
+@media(max-width:355px){
+ h1{font-size:13px}header{padding:9px 10px}header svg{display:none}
+ #activity,.scroll{padding:10px}
+ #traffic>div{padding:7px 8px}
+ #traffic .number{font-size:18px}
+ #supply{padding:6px 8px;gap:6px}
+ #events li{padding:7px 6px}
+ #split{grid-template-columns:minmax(0,1fr) 74px}
+ #split label:first-child{grid-column:1/-1}
+ #tutorial .sample{grid-template-columns:auto minmax(0,1fr)}
+ #secretRow button{font-size:11px;padding-inline:5px}
+ footer{flex-wrap:wrap}
+}
+@media(max-height:430px){header{padding-block:6px}#summary{margin-top:2px}nav button{height:31px}#activity{gap:8px}footer{padding-block:6px}}
+</style>
+</head>
+<body>
+<header>
+ <div class="row between">
+  <div class="row">
+   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h16m-4-4 4 4-4 4M21 17H5m4 4-4-4 4-4"/></svg>
+   <span id="identity">MQ</span><h1>串口 MQTT 连接器</h1>
+  </div>
+  <span id="status" role="status">读取中</span>
+ </div>
+ <p id="summary">正在读取图上接线与配置</p>
+</header>
+<nav aria-label="连接器" role="tablist">
+ <button type="button" role="tab" id="activityTab" aria-selected="true" aria-controls="activity">运行状态</button>
+ <button type="button" role="tab" id="settingsTab" aria-selected="false" aria-controls="settings" tabindex="-1">连接与串口</button>
+</nav>
+<p id="notice" role="status"></p>
+<main>
+ <section id="activity" role="tabpanel" aria-labelledby="activityTab">
+  <div class="panel">
+   <div id="traffic">
+    <div>
+     <div class="row between rx"><b>RX 接收</b><span><span id="rxBytes" class="number">—</span> B</span></div>
+     <code id="rx">—</code>
+    </div>
+    <div>
+     <div class="row between tx"><b>TX 发送</b><span><span id="txBytes" class="number">—</span> B</span></div>
+     <code id="tx">—</code>
+    </div>
+   </div>
+   <div id="supply" class="row">
+    <span>VDD <code id="vdd">—</code></span><span>GND <code id="gnd">—</code></span>
+    <span id="errors">串口错误 —</span>
+   </div>
+  </div>
+  <div id="log">
+   <div class="row between"><h2>通信记录</h2><small>时间 (ms) · 最新在前</small></div>
+   <ol id="events" tabindex="0" class="panel" aria-label="连接与收发记录"></ol>
+  </div>
+  <div id="tutorial">
+   <div class="row between">
+    <h2>用 MQTTX 测试收发</h2>
+    <button type="button" id="configure">配置服务器</button>
+   </div>
+   <code id="server"></code>
+   <p id="networkNote"></p>
+   <div class="sample"><span>订阅上行</span><code id="exampleUp"></code><span>示例内容</span><code id="exampleReading"></code></div>
+   <div class="sample"><span>发布下行</span><code id="exampleDown"></code><span>控制内容</span><code id="exampleCommand"></code></div>
+   <p id="topicNote"></p>
+  </div>
+ </section>
+ <section role="tabpanel" id="settings" aria-labelledby="settingsTab" hidden>
+  <form id="config" class="scroll" aria-labelledby="settingsTab" autocomplete="off" autocapitalize="none" spellcheck="false">
+   <fieldset id="fields" disabled>
+    <div class="grid">
+     <div class="full" id="endpoint">
+      <div class="row between"><label for="url">通用 MQTT · 服务器地址</label><button id="loopback" type="button">本机示例</button></div>
+      <input inputmode="url" name="url" id="url" placeholder="ws://192.168.1.20:8083/mqtt" maxlength="512" aria-describedby="urlHelp portHelp warning loopHelp">
+      <small id="urlHelp">WS / WSS 直连 WebSocket。MQTT / MQTTS 通过本机 TCP 转接。</small>
+      <small id="portHelp" class="alert" hidden>TCP 1883 请使用 mqtt:// 地址。使用 WS 时请先开启 MQTT over WebSocket 并指定其端口。</small>
+      <small id="warning" class="alert" hidden>账号、密码和消息将明文传输。仅限可信局域网私有 IPv4、127.0.0.1 或 localhost。</small>
+      <small id="loopHelp">本机示例仅填入参考地址，请按已有 MQTT 服务器的设置修改协议、端口和路径。</small>
+      <details><summary>分开填写协议、主机、端口和路径</summary>
+       <div id="split">
+        <label>协议<select id="protocol" name="protocol"><option value="ws">WS</option><option value="wss">WSS</option><option value="mqtt">MQTT</option><option value="mqtts">MQTTS</option></select></label>
+        <label>主机<input id="host" name="host" placeholder="192.168.1.20" maxlength="253"></label>
+        <label>端口<input id="port" name="port" type="number" min="1" max="65535" placeholder="80"></label>
+        <label class="full" id="pathLabel">路径<input id="path" name="path" placeholder="/mqtt" maxlength="256"></label>
+       </div>
+      </details>
+     </div>
+     <div class="full">
+      <div class="row between"><label for="clientId">Client ID · 客户端标识</label><span id="idLength"></span></div>
+      <input id="clientId" name="clientId" required aria-describedby="idHint idLength">
+      <small id="idHint">阿里云等服务请填写完整 Client ID（含鉴权参数）、MQTT 用户名和 MQTT 密码，请勿填写设备密钥。</small>
+     </div>
+     <div class="full" id="auth">
+      <div class="grid">
+       <label>MQTT 用户名<input id="username" name="username" maxlength="512"></label>
+       <div><label for="secret">MQTT 密码</label><div id="secretRow"><input type="password" name="secret" id="secret" maxlength="4096" autocomplete="off" aria-describedby="secretHint"><button id="forget" type="button">清除</button></div></div>
+      </div>
+      <small id="secretHint">密码只在当前会话中使用。</small>
+      <div id="bridge" hidden>
+       <label>本机 TCP 转接码<input type="password" id="bridgeCode" name="bridgeCode" autocomplete="off" aria-describedby="bridgeHint bridgeState" placeholder="32 位小写十六进制"></label>
+       <small id="bridgeHint">先在配套软件的 TCP 转接界面填写完全相同的服务器地址，再粘贴转接码。每次保存都需重新填写。</small>
+       <p id="bridgeState" class="hint"></p>
+      </div>
+      <label class="row"><input type="checkbox" id="permit" name="permit"><span>允许仿真启动时连接以下地址<code id="endpointText"></code></span></label>
+     </div>
+    </div>
+    <div class="group grid">
+     <label>串口模式<select id="mode" name="mode"><option value="at">AT 指令</option><option value="transparent">文本透传</option><option value="mapping">字段映射</option></select></label>
+     <label>波特率 · 8N1<select id="baud" name="baud"><option>9600</option><option>19200</option><option>38400</option><option>57600</option><option selected>115200</option><option>230400</option><option>460800</option><option>921600</option></select></label>
+     <small id="modeHelp" class="full"></small>
+     <button class="full" type="button" id="applyExample" hidden></button>
+     <label class="full">上行主题<input id="upTopic" name="upTopic" required maxlength="128"></label>
+     <label class="full">下行主题<input id="downTopic" name="downTopic" required maxlength="128"></label>
+     <label id="upKeyLabel">上行串口键<input id="upKey" name="upKey" maxlength="32"></label>
+     <label id="downKeyLabel">下行串口键<input id="downKey" name="downKey" maxlength="32"></label>
+     <label id="upFieldLabel">上行属性<input id="upField" name="upField" maxlength="64"></label>
+     <label id="downFieldLabel">下行属性<input id="downField" name="downField" maxlength="64"></label>
+     <label>QoS<select id="qos" name="qos"><option value="0">0 · 至多一次</option><option value="1">1 · 至少一次</option></select></label>
+     <label class="row" id="retainLabel"><input id="retain" name="retain" type="checkbox">保留消息</label>
+     <details class="full"><summary>如何选择 QoS 和保留消息？</summary><p class="hint">QoS 0 不等待确认。QoS 1 等待服务器确认，接收端可能收到重复消息。保留消息让新订阅者收到该主题的最后一条保留内容。AT 模式以固件指令的参数为准。</p></details>
+     <div class="full"><h2 id="exampleTitle">固件指令示例</h2><pre id="preview"></pre></div>
+    </div>
+   </fieldset>
+  </form>
+  <footer class="row"><small id="formHint"></small><button id="restore" type="button" disabled>撤销修改</button><button class="primary" type="submit" form="config" id="save" disabled>保存配置</button></footer>
+ </section>
+</main>
+<script src="../iframe/sizing.js"></script>
+<script>
+const slot=0;
+const $=id=>document.getElementById(id);
+const bus=eda.sys_MessageBus;
+const publish=message=>bus.publish('esp-cosim-control-v51',{...message,slot});
+const command=(action,data={})=>publish({type:'mqtt',action,...data});
+installGrip((width,height)=>publish({type:'resize',width,height}),false);
+const loopback='ws://127.0.0.1:58083/mqtt';
+const ports={ws:'80',wss:'443',mqtt:'1883',mqtts:'8883'};
+const tcp=url=>/^mqtts?:/i.test(url);
+const modes={at:'AT 指令',transparent:'文本透传',mapping:'字段映射'};
+const fields=['url','clientId','username','upTopic','downTopic','upKey','downKey','upField','downField','mode'];
+const tabs=Array.from(document.querySelectorAll('[role=tab]'));
+let state,lastSeen=Date.now(),loaded='',dirty=false,saving=0,forget=false,eventsKey='',activeDraft='';
+const text=(id,value)=>{
+ const el=$(id);
+ if(el.textContent!==String(value)) el.textContent=value;
+};
+function notify(message='',bad=false){
+ $('notice').classList.toggle('bad',bad);
+ text('notice',message);
+}
+function tab(selected){
+ for(const button of tabs){
+  const enabled=button===selected;
+  button.setAttribute('aria-selected',String(enabled));
+  button.tabIndex=enabled?0:-1;
+  $(button.getAttribute('aria-controls')).hidden=!enabled;
+ }
+ selected.focus();
+}
+for(const button of tabs){
+ button.onclick=()=>tab(button);
+ button.onkeydown=e=>{
+  if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+  e.preventDefault();
+  tab(e.key==='Home'?tabs[0]:e.key==='End'?tabs.at(-1):tabs.find(t=>t!==button));
+ };
+}
+function config(){
+ const c=Object.fromEntries(fields.map(key=>[key,$(key).value]));
+ c.provider='generic';
+ c.qos=Number($('qos').value);
+ c.retain=$('retain').checked;
+ return c;
+}
+function identity(c){
+ return JSON.stringify([c.provider,c.url,c.clientId,c.username]);
+}
+function parseEndpoint(value){
+ const match=/^(ws|wss|mqtt|mqtts):\/\/([\w.-]+|\[[a-f0-9:.]+\])(?::([1-9]\d{0,4}))?(\/[\w./~-]*)?$/i.exec(value);
+ if(!match)return;
+ const [,scheme,host,port,path]=match;
+ const protocol=scheme.toLowerCase();
+ if(Number(port)>65535||path?.split('/').some(v=>v==='.'||v==='..'))return;
+ return {protocol,host,port:port||ports[protocol],path:path||''};
+}
+function endpointError(value){
+ const parts=parseEndpoint(value);
+ if(!parts)return '请填写 ws://、wss://、mqtt:// 或 mqtts:// 地址，不含账号、密码和查询参数。';
+ if(tcp(value)&&parts.path)return 'MQTT / MQTTS 地址只填写主机和端口，请移除路径。';
+ if(parts.protocol==='ws'||parts.protocol==='mqtt'){
+  if(['localhost','127.0.0.1'].includes(parts.host.toLowerCase()))return;
+  const octets=parts.host.split('.');
+  const [a,b]=octets.map(Number);
+  const privateIp=octets.length===4&&octets.every(n=>/^(0|[1-9]\d{0,2})$/.test(n)&&Number(n)<=255)
+   &&(a===10||a===172&&b>=16&&b<=31||a===192&&b===168);
+  if(!privateIp)return '明文连接仅支持私有 IPv4、127.0.0.1 或 localhost，公网请使用 WSS 或 MQTTS。';
+ }
+}
+function splitUrl(){
+ const parsed=parseEndpoint($('url').value);
+ $('protocol').value=parsed?.protocol??'ws';
+ $('host').value=parsed?.host??'';
+ $('port').value=parsed?.port??'';
+ $('path').value=parsed?.path??'';
+}
+function sync(){
+ const c=config(),mapping=c.mode==='mapping',bridged=tcp(c.url);
+ const protocol=$('protocol').value;
+ $('port').placeholder=ports[protocol];
+ $('pathLabel').hidden=$('path').disabled=protocol.startsWith('mqtt');
+ $('portHelp').hidden=tcp(c.url)||!/:1883(?:\/|$)/.test(c.url);
+ $('warning').hidden=!/^(ws|mqtt):/i.test(c.url);
+ $('bridge').hidden=$('bridgeCode').disabled=!bridged;
+ text('bridgeState',bridged&&state?.hasBridgeCode&&identity(c)===identity(state.config)?'本次仿真已准备好 TCP 转接码。':'');
+ $('permit').disabled=!c.url;
+ const size=new TextEncoder().encode(c.clientId).length;
+ text('idLength',size+' / 512 字节');
+ $('idLength').dataset.over=String(size>512);
+ $('upKeyLabel').hidden=$('downKeyLabel').hidden=!mapping;
+ $('upFieldLabel').hidden=$('downFieldLabel').hidden=!mapping;
+ $('upTopic').required=$('downTopic').required=c.mode!=='at'||!!(c.upTopic||c.downTopic);
+ for(const id of ['upKey','downKey','upField','downField']){
+  $(id).disabled=!mapping;
+  $(id).required=mapping;
+ }
+ text('endpointText',!c.url?'未配置服务器':/[@?#]/.test(c.url)?'请移除地址中的凭据、查询参数或片段':c.url);
+ const reusable=state?.hasSecret&&!forget&&identity(c)===identity(state.config);
+ $('secret').placeholder=reusable?'本次会话已设置，留空沿用':'仅本次会话有效';
+ $('forget').disabled=!reusable&&!$('secret').value;
+ text('secretHint',reusable?'已设置，留空沿用。停机后需重新授权。':'密码与授权仅在本次仿真中有效，停机后自动清除。');
+ text('modeHelp',c.mode==='at'?'主题可留空。实际发布、订阅和 QoS 以固件 AT 指令为准。':
+  mapping?'上行属性为十进制数值。连接后自动订阅下行主题，控制值为 0 或 1。':'上行逐行发送 UTF-8 文本，自动订阅下行主题并原文回传。');
+ text('exampleTitle',c.mode==='at'?'AT 示例 · 每条指令以 CRLF 结束':mapping?'映射预览 · 串口按行收发':'透传示例 · UTF-8 单行文本');
+ let example;
+ if(!c.upTopic||!c.downTopic){
+  example=c.mode==='at'?'可填入上下行主题预览 AT 指令。':'请填写上下行主题。';
+ }else if(c.mode==='at'){
+  example='AT+MQTTSUB=0,"'+c.downTopic+'",'+c.qos+'\nAT+MQTTPUB=0,"'+c.upTopic+'","hello",'+c.qos+','+Number(c.retain);
+ }else if(mapping){
+  example=c.upKey&&c.downKey&&c.upField&&c.downField?c.upKey+'=26.5  →  '+JSON.stringify({[c.upField]:26.5})+'\n'+JSON.stringify({[c.downField]:1})+'  →  '+c.downKey+'=1':'请填写串口键名和对应属性。';
+ }else{
+  example='上行  HELLO  →  '+c.upTopic+'\n下行  '+c.downTopic+'  →  原文 + CRLF\n自动订阅下行主题，每行最多 1024 字节。';
+ }
+ text('preview',example);
+}
+function loadConfig(){
+ const c=state.config;
+ for(const key of fields)$(key).value=c[key];
+ $('qos').value=String(c.qos);
+ $('baud').value=String(state.baud);
+ $('retain').checked=c.retain;
+ $('secret').value='';
+ $('bridgeCode').value='';
+ $('permit').checked=!!c.url&&state.authorized;
+ dirty=forget=false;
+ activeDraft=identity(c);
+ splitUrl();
+ sync();
+}
+function controls(){
+ const stale=Date.now()-lastSeen>4000;
+ if(saving&&Date.now()-saving>6000){
+  saving=0;
+  notify('未收到保存结果，请核对配置后重试。',true);
+ }
+ const locked=!state||state.running||saving||stale;
+ $('fields').disabled=locked;
+ $('restore').disabled=locked||!dirty;
+ $('save').disabled=locked;
+ text('formHint',stale?'等待连接器响应':saving?'正在保存…':state?.running?'停止仿真后可修改':dirty?'尚未保存':'下次启动时生效');
+ $('configure').disabled=locked;
+ if(stale){
+  text('status','失去响应');
+  $('status').dataset.state='warn';
+ }
+}
+$('configure').onclick=()=>{
+ tab($('settingsTab'));
+ $('config').scrollTop=0;
+ $('url').focus();
+};
+$('loopback').onclick=()=>{
+ $('url').value=loopback;
+ $('url').dispatchEvent(new Event('input',{bubbles:true}));
+};
+$('applyExample').onclick=()=>{
+ if(!state?.example||$('fields').disabled)return;
+ for(const key of ['upTopic','downTopic','upKey','downKey','upField','downField'])
+  $(key).value=state.example.fields[key];
+ $('upTopic').dispatchEvent(new Event('input',{bubbles:true}));
+ notify('已填入示例主题和字段。请核对串口模式和配置后保存。');
+};
+$('config').oninput=e=>{
+ const id=e.target.id;
+ if(id==='url')splitUrl();
+ if(['protocol','host','port','path'].includes(id)){
+  const protocol=$('protocol').value;
+  if(id==='protocol')$('port').value=ports[protocol];
+  const port=$('port').value,path=$('path').value;
+  const suffix=protocol.startsWith('mqtt')||!path?'':(path.startsWith('/')?'':'/')+path;
+  $('url').value=protocol+'://'+$('host').value.trim()+(port?':'+port:'')+suffix;
+ }
+ const changed=identity(config());
+ if(changed!==activeDraft){
+  $('permit').checked=false;
+  $('secret').value='';
+  $('bridgeCode').value='';
+  forget=true;
+  activeDraft=changed;
+ }
+ dirty=true;
+ notify();
+ sync();
+ controls();
+};
+$('restore').onclick=()=>{loadConfig();controls();notify()};
+$('forget').onclick=()=>{
+ $('secret').value='';
+ forget=dirty=true;
+ sync();
+ controls();
+};
+function reject(id,message){
+ notify(message,true);
+ $(id).focus();
+}
+$('config').onsubmit=e=>{
+ e.preventDefault();
+ if($('save').disabled)return;
+ const c=config();
+ const data={config:c,baud:Number($('baud').value)};
+ if(c.url){
+  const error=endpointError(c.url);
+  if(error)return reject('url',error);
+  if(tcp(c.url)){
+   const code=$('bridgeCode').value;
+   if(!/^[a-f0-9]{32}$/.test(code))return reject('bridgeCode','请填写当前地址的本机 TCP 转接码，需 32 位小写十六进制。');
+   data.bridgeCode=code;
+  }
+  if(!$('permit').checked)return reject('permit','请先核对并授权目标地址。');
+  data.authorizedUrl=c.url;
+  if($('secret').value||forget)data.secret=$('secret').value;
+  if(data.secret&&!c.username)return reject('username','使用密码时请填写用户名。');
+ }else if($('secret').value)return reject('url','使用密码前请配置服务器并授权。');
+ if(!c.clientId.trim()||new TextEncoder().encode(c.clientId).length>512)
+  return reject('clientId','请填写完整 Client ID，UTF-8 编码限 1 至 512 字节。');
+ if((c.upTopic||c.downTopic)&&(c.upTopic===c.downTopic||c.upTopic===c.downTopic+'/state'))return reject('upTopic','请使用不同的上下行主题和状态主题。');
+ notify();
+ saving=Date.now();
+ controls();
+ $('secret').value='';
+ $('bridgeCode').value='';
+ command('save',data);
+};
+function el(tag,value,cls=''){
+ const node=document.createElement(tag);
+ node.textContent=value;
+ node.className=cls;
+ return node;
+}
+function records(events,running){
+ const key=JSON.stringify([events,running]);
+ if(eventsKey===key)return;
+ eventsKey=key;
+ const log=$('events');
+ const old=log.scrollTop;
+ const labels={pub:'上行',sub:'订阅',recv:'下行',ack:'回执',status:'状态',error:'异常'};
+ const rows=events.slice().reverse().map(event=>{
+  const item=el('li','');
+  item.dataset.type=event.type;
+  const detail=el('div',event.text===labels[event.type]&&event.topic?'':event.text);
+  if(event.topic)detail.append(el('code',event.topic));
+  if(event.payload!==undefined)detail.append(el('code',event.payload,'payload'));
+  item.append(el('time',Number(event.ms).toFixed(1)),el('b',labels[event.type]||'事件'),detail);
+  return item;
+ });
+ if(!rows.length)rows.push(el('li',running?'等待连接器事件':'导入主控固件后，点击图页顶部的开始按钮。\n连接器无需加载固件。','empty'));
+ log.replaceChildren(...rows);
+ if(old>0)log.scrollTop=old;
+}
+function render(next){
+ if(!next?.config)return;
+ const first=!state||state.ref!==next.ref;
+ const c=next.config;
+ const signature=JSON.stringify([c,next.baud,next.hasSecret,next.hasBridgeCode,next.authorized]);
+ const transitioned=state&&state.running!==next.running;
+ if(transitioned||first)notify();
+ if(transitioned&&dirty){
+  $('permit').checked=false;
+  $('secret').value='';
+  $('bridgeCode').value='';
+  forget=true;
+ }
+ const reset=first||next.saved||(!dirty&&loaded!==signature);
+ state=next;
+ $('applyExample').hidden=!next.example;
+ if(next.example)text('applyExample','套用'+next.example.title+'示例');
+ lastSeen=Date.now();
+ if(first||next.saved||next.error)saving=0;
+ if(reset){
+  loaded=signature;
+  loadConfig();
+ }
+ if(next.error)notify(next.error,true);
+ else if(next.saved)notify(c.url?'已保存，仅允许连接指定地址。':'已保存串口参数，未配置服务器。');
+ text('identity',next.ref);
+ text('summary','通用 MQTT · '+modes[c.mode]+' · '+next.baud+' bps · 8N1');
+ const connected=next.running&&next.connected;
+ text('status',!c.url?'未配置服务器':next.paused?'已暂停':connected?'MQTT 已连接':!next.authorized?'待授权':next.running?'尚未连接':'已停止');
+ $('status').dataset.state=!c.url||!next.authorized||next.paused?'warn':connected?'online':next.running?'warn':'';
+ for(const key of ['rx','tx','vdd','gnd']){
+  const net=next.pins?.[key];
+  text(key,!net||net.startsWith('\0')?'未连接':net);
+ }
+ for(const key of ['rxBytes','txBytes'])text(key,next[key]??0);
+ text('errors','串口错误 '+(next.errors??0));
+ $('errors').dataset.bad=String(next.errors>0);
+ records(next.events??[],next.running);
+ text('server',c.url||'未配置服务器，请先在“连接与串口”中填写地址并授权。');
+ const local=/^\w+:\/\/(localhost|127\.0\.0\.1)[:/]/i.test(c.url+'/');
+ text('networkNote',(local?'在本机':'在局域网另一台电脑上')+'用不同的 Client ID 连接同一台 MQTT 服务器，订阅上行主题查看数据，向下行主题发布控制消息。');
+ text('exampleUp',c.upTopic||'由固件决定');
+ text('exampleDown',c.downTopic||'由固件决定');
+ text('exampleReading',!c.upTopic?'—':c.mode==='mapping'?JSON.stringify({[c.upField]:26.5}):'26.5');
+ text('exampleCommand',!c.downTopic?'—':c.mode==='mapping'?JSON.stringify({[c.downField]:1}):'1');
+ text('topicNote',c.mode==='at'?'AT 模式以主控固件的发布、订阅指令为准。':c.mode==='mapping'?'连接器自动订阅下行主题，控制值可填 1 或 0。':'透传模式下，下行文本会附加 CRLF 后发给主控。');
+ controls();
+}
+const subscription=bus.subscribe('esp-cosim-telemetry-v51-mqtt-'+slot,render);
+function poll(){
+ if(document.hidden)return;
+ controls();
+ command('poll');
+}
+const timer=setInterval(poll,500);
+window.addEventListener('pagehide',()=>{
+ clearInterval(timer);
+ $('secret').value='';
+ $('bridgeCode').value='';
+ subscription.cancel();
+},{once:true});
+poll();
+</script>
+</body>
+</html>

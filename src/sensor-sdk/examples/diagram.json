@@ -1,0 +1,119 @@
+{
+  "sheet": "Sim1",
+  "source": {
+    "sheet": "P1",
+    "uid": "source-42",
+    "ref": "U12",
+    "library": "local",
+    "device": "virtual-temp",
+    "symbol": "four-pin",
+    "x": 20,
+    "y": 40,
+    "rotation": 0,
+    "mirror": false,
+    "manufacturer": "Virtual Lab",
+    "mpn": "TEMP-I2C",
+    "footprint": "header-4",
+    "pins": [
+      {
+        "number": "1",
+        "label": "SDA",
+        "x": 10,
+        "y": 45,
+        "net": "N1"
+      },
+      {
+        "number": "2",
+        "label": "SCL",
+        "x": 10,
+        "y": 35,
+        "net": "N2"
+      },
+      {
+        "number": "3",
+        "label": "VDD",
+        "x": 30,
+        "y": 45,
+        "net": "3V3"
+      },
+      {
+        "number": "4",
+        "label": "GND",
+        "x": 30,
+        "y": 35,
+        "net": "GND"
+      }
+    ]
+  },
+  "placed": {
+    "sourceUid": "source-42",
+    "sourceSheet": "P1",
+    "ref": "U12",
+    "device": "virtual-temp",
+    "library": "local",
+    "symbol": "four-pin",
+    "x": 20,
+    "y": 40,
+    "rotation": 0,
+    "mirror": false,
+    "pins": [
+      {
+        "number": "1",
+        "label": "SDA",
+        "x": 10,
+        "y": 45,
+        "net": "N1",
+        "role": "SDA"
+      },
+      {
+        "number": "2",
+        "label": "SCL",
+        "x": 10,
+        "y": 35,
+        "net": "N2",
+        "role": "SCL"
+      },
+      {
+        "number": "3",
+        "label": "VDD",
+        "x": 30,
+        "y": 45,
+        "net": "3V3",
+        "role": "VDD"
+      },
+      {
+        "number": "4",
+        "label": "GND",
+        "x": 30,
+        "y": 35,
+        "net": "GND",
+        "role": "GND"
+      }
+    ],
+    "model": "lab.temp.i2c",
+    "primitiveId": "target-7",
+    "sheet": "Sim1",
+    "view": "original"
+  },
+  "steps": [
+    {
+      "op": "transact",
+      "address": 72,
+      "request": [
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "name": "temperature",
+      "value": 30.5
+    },
+    {
+      "op": "transact",
+      "address": 72,
+      "request": [
+        0
+      ]
+    }
+  ]
+}

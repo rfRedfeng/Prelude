@@ -1,0 +1,8 @@
+{
+  "supplyV": 3.3,
+  "upperOhm": 10000,
+  "cases": [
+    { "id": "divider-10k", "lowerOhm": 10000, "expectedV": "1.650" },
+    { "id": "divider-1k", "lowerOhm": 1000, "expectedV": "0.300" }
+  ]
+}

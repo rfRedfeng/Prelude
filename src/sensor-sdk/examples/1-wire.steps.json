@@ -1,0 +1,23 @@
+{
+  "steps": [
+    {
+      "op": "transact",
+      "rom": "280000000000001e",
+      "request": [
+        190
+      ]
+    },
+    {
+      "op": "set",
+      "name": "temperature",
+      "value": 30.5
+    },
+    {
+      "op": "transact",
+      "rom": "280000000000001e",
+      "request": [
+        190
+      ]
+    }
+  ]
+}

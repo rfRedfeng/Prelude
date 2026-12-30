@@ -1,0 +1,32 @@
+[workspace]
+resolver = "2"
+
+[workspace.package]
+version = "0.5.0"
+edition = "2021"
+license = "MIT"
+
+[package]
+name = "cosim-c3"
+version = "0.0.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib"]
+path = "lib.rs"
+
+[features]
+default = ["dep:esp32c3"]
+s3 = ["dep:esp32s3", "dep:esp-periph"]
+
+[dependencies]
+esp-periph = { path = "esp-periph", optional = true }
+esp32s3 = { path = "esp32s3", optional = true }
+esp32c3 = { path = "esp32c3", optional = true }
+esp-soc = { path = "esp-soc" }
+
+[profile.release]
+lto = "thin"
+opt-level = 3
+strip = true
+panic = "abort"

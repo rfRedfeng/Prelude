@@ -1,0 +1,222 @@
+import type { Board, Component, SymbolInstance, Wire } from './board.ts';
+import { bind, convert, optionalModelPin } from './board.ts';
+import { targets } from './firmware.ts';
+import { definition, registry } from './registry.ts';
+
+export interface RawPage {
+	symbols: SymbolInstance[];
+	components: Record<string, Component>;
+	wires: Wire[];
+}
+
+export interface Choice {
+	profile: string;
+	/** Logical model number -> actual pin number, never an array index. */
+	pins: Record<string, string>;
+}
+
+export type Choices = Record<string, Choice>;
+
+type Pin = Component['pinInfoMap'][string];
+const ignored = '仅保留原图，按开路处理，不参与求解';
+
+export interface BindingRow {
+	uid: string;
+	ref: string;
+	mpn: string;
+	footprint: string;
+	reason: string;
+	pins: Pin[];
+	choice?: Choice;
+	origin: 'auto' | 'manual' | 'template' | 'unbound';
+	templateKey: string;
+}
+
+function templateKey(props: Component['props'], pins: Pin[]) {
+	const stable = (s?: string) => s && !/^(?:null|undefined|0+|-)$/i.test(s.trim()) ? s.trim() : '';
+	const device = stable(props.Device);
+	const symbol = stable(props.Symbol);
+	if ((!device && !symbol) || !pins.length)
+		return '';
+	// No instance IDs, location, designator, value, wiring or firmware.
+	const signature = pins.map(p => [p.number, p.name]).sort(([a], [b]) => a < b ? -1 : a === b ? 0 : 1);
+	return JSON.stringify([1, device, symbol, props['Supplier Part'], props['Manufacturer Part'], props.Manufacturer, props.FootprintName, signature]);
+}
+
+function originalPins(component: Component) {
+	return Object.values(component?.pinInfoMap ?? {}).map(p => ({ ...p, number: String(p.number ?? '') }));
+}
+
+function checkSource(symbol: SymbolInstance, component: Component, pins: Pin[]) {
+	if (!symbol.id || !symbol.uid || !symbol.ref || component?.props.Designator !== symbol.ref)
+		throw new Error('请核对器件实例、位号与网表');
+	const numbers = new Set(pins.map(p => p.number));
+	const anchors = new Set(symbol.pins.map(p => String(p.number)));
+	if (numbers.size !== pins.length || anchors.size !== symbol.pins.length || anchors.size !== numbers.size
+		|| pins.some(p => !p.number.trim() || !anchors.has(p.number) || typeof p.net !== 'string' || typeof p.name !== 'string')
+		|| symbol.pins.some(p => !Number.isFinite(p.x) || !Number.isFinite(p.y))) {
+		throw new Error('原图引脚编号重复、缺少锚点或与网表不符');
+	}
+}
+
+function automatic(symbol: SymbolInstance, component: Component): Choice {
+	const part = bind(symbol, component, []);
+	const spec = definition(part.profile);
+	const props = component.props;
+	if (spec.match.mpn !== props['Manufacturer Part']?.trim()
+		&& (!spec.match.lcsc || spec.match.lcsc !== props['Supplier Part']?.trim())) {
+		throw new Error('仅按位号与数值推断，请确认型号及引脚');
+	}
+	const pins = Object.values(component.pinInfoMap);
+	if (spec.pins.some(p => !pins.some(q => String(q.number) === p.number && q.name === p.label)))
+		throw new Error('原图脚名与模型不符，请手动映射');
+	return { profile: part.profile, pins: Object.fromEntries(spec.pins.map(p => [p.number, p.number])) };
+}
+
+// Keep all original catalogue fields. The explicit profile is the binding,
+// not a fabricated manufacturer, footprint or supplier part number.
+function mapped(symbol: SymbolInstance, component: Component, pins: Pin[], choice: Choice) {
+	if (!choice?.profile || typeof choice.pins !== 'object' || !choice.pins || Array.isArray(choice.pins))
+		throw new Error('模型选择或引脚映射无效');
+	const spec = definition(choice.profile);
+	const logical = Object.keys(choice.pins);
+	if (logical.some(n => !spec.pins.some(p => p.number === n)))
+		throw new Error('映射含未知模型脚');
+	const physical: Record<string, string> = {};
+	const used = new Set<string>();
+	const anchors: SymbolInstance['pins'] = [];
+	const pinInfoMap: Component['pinInfoMap'] = {};
+	for (const { number, label, role } of spec.pins) {
+		const actual = choice.pins[number];
+		if (actual === '' || actual === undefined) {
+			if (!optionalModelPin(spec, role))
+				throw new Error(`缺少必需引脚 ${number} ${label}`);
+			continue;
+		}
+		const pin = pins.find(p => p.number === actual);
+		const anchor = symbol.pins.find(p => String(p.number) === actual);
+		if (!pin || !anchor)
+			throw new Error(`原图不存在引脚 ${actual}`);
+		if (used.has(actual))
+			throw new Error(`引脚 ${actual} 重复映射`);
+		used.add(actual);
+		physical[number] = actual;
+		anchors.push({ number, x: anchor.x, y: anchor.y });
+		pinInfoMap[number] = { number, name: label, net: pin.net };
+	}
+	const omitted = pins.filter(p => p.net && !used.has(p.number));
+	if (omitted.length)
+		throw new Error(`已接线引脚未映射 · ${omitted.map(p => `${p.number} ${p.name} (${p.net})`).join('、')}`);
+	return {
+		symbol: { ...symbol, pins: anchors, physical },
+		component: { props: component.props, pinInfoMap },
+	};
+}
+
+function inspect(symbol: SymbolInstance, component: Component, manual: Choices, templates: Choices): BindingRow {
+	const { uid, ref } = symbol;
+	const props = component?.props ?? {};
+	const pins = originalPins(component);
+	const row: BindingRow = {
+		uid,
+		ref,
+		pins,
+		mpn: props['Manufacturer Part'] || props['Supplier Part'] || '',
+		footprint: props.FootprintName || '',
+		origin: 'unbound',
+		reason: '',
+		templateKey: '',
+	};
+	try {
+		checkSource(symbol, component, pins);
+		row.templateKey = templateKey(props, pins);
+		const direct = Object.hasOwn(manual, uid);
+		if (!direct && !(row.templateKey && Object.hasOwn(templates, row.templateKey))) {
+			row.choice = automatic(symbol, component);
+			row.origin = 'auto';
+			row.reason = '料号或型号与注册模型一致，引脚编号、名称及数量已逐项核对';
+			return row;
+		}
+		const choice = direct ? manual[uid] : templates[row.templateKey];
+		row.choice = choice;
+		if (choice?.profile === 'ignore') {
+			row.reason = ignored;
+		}
+		else {
+			const item = mapped(symbol, component, pins, choice);
+			bind(item.symbol, item.component, [], choice.profile);
+		}
+		row.origin = direct ? 'manual' : 'template';
+		row.reason ||= direct ? '按此实例确认的模型及脚号映射' : '沿用同一器件、封装与引脚定义的已保存映射';
+	}
+	catch (error) {
+		row.reason = (error as Error).message;
+	}
+	return row;
+}
+
+export function bindingState(raw: RawPage, manual: Choices = {}, templates: Choices = {}) {
+	const rows = raw.symbols.map(s => inspect(s, raw.components[s.uid], manual, templates));
+	return { rows, models: bindingModels() };
+}
+
+export function bindingModels() {
+	return registry.entries('device').map(([id, spec]) => ({
+		id,
+		label: id === 'generic.resistor' ? '通用电阻' : id === 'generic.capacitor' ? '通用电容' : spec.match.mpn,
+		category: spec.category,
+		...(spec.category === 'mcu'
+			? {
+					target: targets.get(id).id,
+					engine: targets.get(id).engine,
+					architecture: targets.get(id).architecture,
+					terminalNames: Object.fromEntries([...targets.get(id).terminals].map(([name, io]) => [io, name])),
+					virtual: spec.match.footprint === 'virtual',
+				}
+			: {}),
+		pins: spec.pins.map(p => ({ ...p, optional: optionalModelPin(spec, p.role) })),
+	}));
+}
+
+export function compileBindings(raw: RawPage, choices: Choices = {}): Board {
+	const symbols: SymbolInstance[] = [];
+	const components: Record<string, Component> = Object.create(null);
+	const profiles: Record<string, string> = Object.create(null);
+	const warnings: string[] = [];
+	const remaining = new Set(Object.keys(raw.components));
+	if (Object.keys(choices).some(uid => !remaining.has(uid)))
+		throw new Error('绑定的器件已不在当前网表，请重新核对');
+	const ids = new Set<string>();
+	const refs = new Set<string>();
+	for (const symbol of raw.symbols) {
+		const { uid, id, ref } = symbol;
+		if (!remaining.delete(uid) || ids.has(id) || refs.has(ref))
+			throw new Error(`${ref} 实例重复或网表缺项`);
+		ids.add(id);
+		refs.add(ref);
+		const original = raw.components[uid];
+		try {
+			const pins = originalPins(original);
+			checkSource(symbol, original, pins);
+			const choice = Object.hasOwn(choices, uid) ? choices[uid] : automatic(symbol, original);
+			if (choice?.profile === 'ignore') {
+				warnings.push(`${ref} · ${ignored}`);
+				continue;
+			}
+			const item = mapped(symbol, original, pins, choice);
+			symbols.push(item.symbol);
+			components[uid] = item.component;
+			profiles[uid] = choice.profile;
+		}
+		catch (error) {
+			throw new Error(`${ref} · ${(error as Error).message}`);
+		}
+	}
+	if (remaining.size)
+		throw new Error('网表包含不在当前页的器件，仅支持单页');
+	const board = convert(symbols, components, raw.wires, profiles);
+	board.omitted = raw.symbols.filter(p => choices[p.uid]?.profile === 'ignore')
+		.map(p => ({ ...p, model: 'OPEN', profile: '', nets: [], props: raw.components[p.uid].props }));
+	board.warnings.push(...warnings);
+	return board;
+}

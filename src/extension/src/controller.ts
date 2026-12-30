@@ -1,0 +1,1247 @@
+import type { Request } from './automation.ts';
+import type { Board } from './board.ts';
+import type { Input, Variation } from './environment.ts';
+import type { ImageCommand } from './firmware-files.ts';
+import type { Image } from './firmware.ts';
+import type { NativePage } from './native.ts';
+import type { Plan } from './port-engine.ts';
+import type { Simulation } from './session.ts';
+import loadKernel from 'simulide-kernel';
+import { adjust } from './adjustments.ts';
+import { isAnalyzer } from './analyzer-device.ts';
+import { respond } from './automation.ts';
+import { BindingPanel } from './binding-panel.ts';
+import { defaults, solve } from './circuit.ts';
+import { ComPanel } from './com-panel.ts';
+import { debugEnabled } from './debug.ts';
+import { Draft } from './draft.ts';
+import { EditorTicker } from './editor-ticker.ts';
+import { integrated, topic } from './engine-router.ts';
+import { completeImages, FirmwareBank, selectProcessor } from './firmware-bank.ts';
+import { asset, imageFor, isImageCommand } from './firmware-files.ts';
+import { FirmwareStopped } from './firmware-log.ts';
+import { targets } from './firmware.ts';
+import { createLegacyRuntime } from './legacy-runtime.ts';
+import { clockId, openClock } from './monitor.ts';
+import { MqttPanel } from './mqtt-panel.ts';
+import { edaMqttTransport, edaTcpMqttTransport } from './mqtt/transport.ts';
+import { applyBindings, transferPage } from './native.ts';
+import { Observation } from './observation.ts';
+import { PanelChannel } from './panel-channel.ts';
+import { runInterval } from './port-session.ts';
+import { definition } from './registry.ts';
+import { isScope } from './scope-device.ts';
+import { RemoteCoordinator } from './remote.ts';
+import { readPage } from './sheet.ts';
+import { meterPins, WireEngine } from './signals/engine.ts';
+import { EmptyValues } from './simulation-values.ts';
+import { standalonePlan } from './standalone.ts';
+import { attachRecorder, createTimedRuntime } from './timed-runtime.ts';
+
+export const tag = 'esp-cosim-page-v51';
+const pageSimulation = !integrated && loadKernel ? 'standalone' : integrated;
+const engine = `${tag}-engine`;
+const mouse = `${tag}-mouse`;
+const tell = (text: string) => eda.sys_Message.showToastMessage(text, undefined, 5);
+const info = (text: string, title = '嵌入式仿真') => eda.sys_Dialog.showInformationMessage(text, title);
+const errorText = (e: unknown) => e instanceof Error ? e.message : String(e);
+const selected = () => eda.sch_SelectControl.getAllSelectedPrimitives_PrimitiveId();
+type Page = Awaited<ReturnType<typeof readPage>>;
+export type Command = 'map' | 'stage' | 'transfer' | 'convert' | ImageCommand | 'analyzer' | 'scope' | 'meter' | 'placeAnalyzer' | 'step' | 'trace' | 'stop' | 'unload' | 'clock';
+
+// Menu actions may run in separate extension contexts. Only the active page owns
+// the clock and image. Serialize rendering, refresh and disposal in that context.
+export class Controller {
+	page?: Page;
+	native?: NativePage;
+	private draft?: Draft;
+	private mapping?: BindingPanel;
+	transferring = false;
+	waitingForUpdate = false;
+	control: ISYS_MessageBusTask;
+	sim?: Simulation;
+	prepared?: Board;
+	private firmware = new FirmwareBank();
+	private mqtt = new MqttPanel();
+	private com = new ComPanel();
+	private get image() {
+		return this.native && this.firmware.images.get(this.native.board.mcu.uid);
+	}
+
+	private readonly ticker: EditorTicker;
+	queue = Promise.resolve();
+	paused = false;
+	disposed = false;
+	revision = 0;
+	holdUntil = 0;
+	private lastPick?: { id: string; time: number };
+	private settings = new Map<string, Input[]>();
+	private variations = new Map<string, Variation>();
+	history = new Observation();
+	private remote: RemoteCoordinator = new RemoteCoordinator(this.history, () => ({
+		page: this.page,
+		setInput: (uid, name, value) => {
+			const result = adjust({ type: 'input', uid, name, value }, {
+				session: this.sim,
+				board: this.native!.board,
+				standalone: this.standalone,
+				electrical: this.electrical,
+				settings: this.settings,
+				variations: this.variations,
+				record: msg => this.history.record(msg),
+			});
+			if (result?.kind !== 'sensor')
+				throw new Error(result?.kind === 'error' ? result.message : '未能设置传感器');
+		},
+		view: this.draft ?? this.native,
+		host: this.hostActive || !!this.sim || !!this.native?.connected,
+		playback: this.hostActive ? this.sim : undefined,
+		stalled: this.ticker.stalled,
+		paused: this.paused,
+		busy: this.disposed || this.transferring || this.waitingForUpdate,
+		inputs: this.settings,
+		electrical: this.electrical,
+		variations: this.variations,
+		images: this.firmware.images,
+		configure: view => this.bindingPanel(view),
+		convert: manual => this.execute(manual ? 'stage' : 'transfer', false),
+		open: uid => this.monitor(uid),
+		asset,
+		thermal: part => imageFor('thermalDemo', part),
+		bind: (part, image) => {
+			this.firmware.bind(part, image);
+			if (image)
+				this.history.record(`${part.ref} 绑定镜像 · ${image.name}`);
+			this.sendReadings();
+		},
+	}));
+
+	private panels = new PanelChannel(this.history, () => ({
+		native: this.native,
+		prepared: this.prepared,
+		image: this.image,
+		images: this.firmware.images,
+		sim: this.sim ?? this.remote.current,
+		acceptance: this.remote.running,
+		busy: this.disposed || this.transferring || this.waitingForUpdate,
+		wiringEdited: this.wiringEdited,
+		standalone: this.standalone,
+		hostActive: this.hostActive,
+		stalled: this.ticker.stalled,
+		paused: this.paused,
+		settings: this.settings,
+		variations: this.variations,
+		electrical: this.electrical,
+	}));
+
+	private electrical = defaults();
+	private hostActive = false;
+	private debugOwner?: string;
+	private hostRevision = 0;
+	private wiringEdited = false;
+	private reviewPending = false;
+
+	get standalone() {
+		return !!loadKernel && !!this.native;
+	}
+
+	constructor(page?: Page) {
+		this.page = page;
+		this.ticker = new EditorTicker(`${tag}-${page?.uuid ?? 'lab'}`, valid => this.enqueue(async () => {
+			if (!valid())
+				return;
+			await this.tick();
+			this.schedule();
+		}));
+		this.control = eda.sys_MessageBus.subscribe(topic, (command) => {
+			if (typeof command === 'object' && command) {
+				if (integrated && (command.type === 'mqtt' || command.type === 'com')) {
+					const panel = command.type === 'mqtt' ? this.mqtt : this.com;
+					const view = this.native;
+					if (!view || this.disposed || this.transferring || this.waitingForUpdate)
+						return;
+					if (command.action === 'poll')
+						return panel.receive(command, this.panels.slots, view.board, this.sim ?? this.remote.current, false);
+					return this.enqueue(async () => {
+						if (this.disposed || this.native !== view || !await view.active())
+							return;
+						panel.receive(command, this.panels.slots, view.board, this.sim, this.remote.running || this.wiringEdited || (this.hostActive && !this.sim));
+					});
+				}
+				if (command.type === 'rpc')
+					return this.request(command.q);
+				if (['resize', 'poll', 'segment', 'vcd', 'csv', 'export', 'debugMemory', 'watch'].includes(command.type))
+					return this.panels.receive(command);
+				if (integrated && command.type === 'engine') {
+					const view = this.native;
+					if (!view || this.transferring || this.waitingForUpdate || view.map.frame !== command.frame)
+						return;
+					if (command.kind === 'SESSION_START' && this.remote.running) {
+						this.remote.stop();
+						tell('已结束 MCP 验收，切换至顶部仿真');
+					}
+					if (command.kind === 'SESSION_STOP') {
+						this.hostRevision++;
+						view.ownsOutput = false;
+					}
+					const revision = this.hostRevision;
+					return this.enqueue(async () => {
+						if (view === this.native && !this.waitingForUpdate && revision === this.hostRevision) {
+							await this.integratedEvent(view, command.kind, command.data, revision);
+							this.schedule();
+						}
+					});
+				}
+				return this.enqueue(async () => {
+					if (!this.native || !await this.native.active())
+						return;
+					if (this.remote.running && command.type !== 'select' && command.type !== 'acquisition')
+						return tell('正在进行 MCP 验收，请先结束验收再修改');
+					if (command.type === 'select')
+						this.history.select(command.uid);
+					const sim = this.sim;
+					const owns = command.slot == null ? this.history.selected === command.uid : this.panels.slots[command.slot] === command.uid;
+					if (command.type === 'firmware') {
+						if (!owns || !this.native.board.controllers.some(c => c.part.uid === command.uid)
+							|| (!isImageCommand(command.action) && command.action !== 'unload' && command.action !== 'map')) {
+							return tell('目标主控已变化，请重新打开器件');
+						}
+						return this.execute(command.action, true, command.uid);
+					}
+					if (command.type === 'transport') {
+						if (integrated && ['debugStart', 'debugStop', 'instruction', 'runToPC'].includes(command.action)) {
+							if (!owns || !Number.isInteger(command.slot) || !command.uid || this.waitingForUpdate || this.transferring)
+								return tell('请在当前图页的主控面板中调试');
+							try { await this.debugTransport(command.action, command.uid, command.address); }
+							finally { this.sendReadings(); }
+							return;
+						}
+						if (!integrated && this.standalone && command.slot === 0 && owns && command.uid === this.native.board.mcu.uid)
+							await this.transport(command.action);
+						return;
+					}
+					if (integrated && command.type === 'connectClips' && this.panels.slots[command.slot] === '@analyzer') {
+						if (this.native.connected || this.hostActive)
+							return tell('请先停止仿真');
+						this.transferring = true;
+						try {
+							await this.native.patchAnalyzer(command.assignment);
+							this.history.recorder.reset();
+							this.prepared = this.native.board;
+							this.history.record('更新逻辑分析仪接线');
+						}
+						catch (e) { tell(errorText(e)); }
+						finally { this.transferring = false; }
+					}
+					if (integrated && command.type === 'meter' && this.panels.slots[command.slot] === '@scope')
+						return void await this.monitor('@meter');
+					const scope = this.panels.slots[command.slot] === '@scope';
+					const instrument = scope || this.panels.slots[command.slot] === '@analyzer';
+					if (integrated && command.type === 'acquisition' && instrument) {
+						try {
+							if ((scope || this.native.analyzer) && !this.native.connected && !this.remote.running)
+								await this.refreshAnalyzer();
+							const clips = scope ? this.native.scopeClips : this.native.clips;
+							if (!clips?.some(c => c.channel === 'GND') || clips.length < 2)
+								return tell('请在仿真图接好地夹和信号夹');
+							const recorder = scope ? this.history.scopeRecorder : this.history.recorder;
+							recorder.request(command.duration);
+						}
+						catch (e) { tell(errorText(e)); }
+					}
+					if (integrated && command.type === 'refreshWiring' && instrument && !this.native.connected) {
+						try {
+							await this.refreshAnalyzer();
+						}
+						catch (e) { tell(errorText(e)); }
+					}
+					if (!integrated && command.type === 'probe') {
+						if (this.panels.slots[command.slot] !== '@analyzer' || this.native.connected)
+							return tell('请先停止仿真');
+						try {
+							await this.native.attach(command.channel, command.io);
+							this.prepared = this.native.board;
+						}
+						catch (e) { tell(errorText(e)); }
+					}
+					if (owns && ['electrical', 'input', 'variation'].includes(command.type)) {
+						const result = adjust(command, {
+							session: sim,
+							board: this.native.board,
+							standalone: this.standalone,
+							electrical: this.electrical,
+							settings: this.settings,
+							variations: this.variations,
+							record: msg => this.history.record(msg),
+						});
+						if (!result)
+							return;
+						if (result.kind === 'error')
+							return tell(result.message);
+						if (result.kind === 'dc') {
+							this.electrical = result.electrical;
+							if (sim)
+								await this.render(sim);
+						}
+					}
+					this.sendReadings();
+				});
+			}
+			if (command === 'snapshot')
+				return this.sendReadings();
+			return this.enqueue(() => this.execute(command));
+		});
+		eda.sch_Event.addPrimitiveEventListener(tag, 'all', () => {
+			if (this.transferring)
+				return;
+			this.remote.stop();
+			if (this.native) {
+				if (this.waitingForUpdate)
+					return;
+				this.reviewPending = integrated;
+				if (this.native.map.direct) {
+					this.wiringEdited = true;
+					if (this.debugOwner) {
+						this.enqueue(async () => {
+							if (this.debugOwner) await this.stopLocal();
+							this.sendReadings();
+							tell('图页接线已修改，请重新开始调试');
+						});
+					}
+					if (this.hostActive) {
+						this.hostRevision++;
+						this.native.ownsOutput = false;
+						this.enqueue(async () => {
+							await this.halt();
+							tell('图页接线已修改，请在顶部停止后重新开始');
+						});
+					}
+					return;
+				}
+				if ((this.native.analyzer || this.native.scope) && !this.native.connected && !this.hostActive) {
+					// Moving the instrument and routing its leads are ordinary
+					// editor operations. Revalidate the whole graph before use.
+					this.wiringEdited = true;
+					return;
+				}
+				this.enqueue(async () => {
+					if (this.native && !this.native.connected && !this.hostActive) {
+						try {
+							await this.refreshAnalyzer();
+							if (this.native.analyzer || this.native.scope)
+								return this.sendReadings();
+						}
+						catch (e) {
+							// Keep the panel and imported image for correctable Value errors.
+							if (e instanceof EmptyValues) {
+								this.native.emptyValues = e.refs;
+								return this.sendReadings();
+							}
+							// Other edits invalidate the page until reconversion.
+						}
+					}
+					await this.dispose();
+					tell('图页已编辑，请在原图重新转换');
+				});
+				return;
+			}
+			this.revision++;
+			this.enqueue(async () => {
+				await this.halt();
+				tell('原图有改动，计算已停止。请更新/转换到仿真以重新读取接线。');
+			});
+		});
+	}
+
+	private syncDirect(view: NativePage) {
+		const selected = this.history.selected;
+		this.history.bind(view.board, view.board, true);
+		if (selected)
+			this.history.select(selected);
+		this.firmware.prepare(view.board);
+		this.prepared = view.board;
+		for (const p of view.board.sensors) {
+			if (!this.settings.has(p.uid))
+				this.settings.set(p.uid, definition(p.profile).inputs.map(i => ({ ...i, value: i.initial })));
+		}
+		for (const uid of this.settings.keys()) {
+			if (!view.board.sensors.some(p => p.uid === uid)) {
+				this.settings.delete(uid);
+				this.variations.delete(uid);
+			}
+		}
+	}
+
+	async attachLab(view: NativePage) {
+		if (this.native || !view.map.direct || this.page)
+			throw new Error('当前会话不能挂载独立教学图');
+		this.native = view;
+		this.syncDirect(view);
+		this.panels.slots = [view.board.mcu.uid];
+		this.listen();
+		this.schedule();
+	}
+
+	private async refreshAnalyzer() {
+		const view = this.native!;
+		const before = JSON.stringify(view.clips);
+		const previousScope = JSON.stringify(view.scopeClips);
+		this.wiringEdited = true;
+		await view.rebuild();
+		if (view.map.direct)
+			this.syncDirect(view);
+		if (previousScope !== JSON.stringify(view.scopeClips))
+			this.history.scopeRecorder.reset();
+		if (before !== JSON.stringify(view.clips))
+			this.history.recorder.reset();
+		this.prepared = view.board;
+		this.wiringEdited = false;
+	}
+
+	sendReadings() {
+		this.panels.publish();
+	}
+
+	async monitor(uid = this.history.selected) {
+		try {
+			if (integrated && this.native && !this.hostActive && !this.remote.running
+				&& this.native.board.controllers.some(c => c.part.uid === uid) && !await this.native.active(true)) {
+				return;
+			}
+			if (this.native && (uid === '@scope' || (uid === '@analyzer' && this.native.analyzer)) && !this.native.connected && !this.remote.running)
+				await this.refreshAnalyzer();
+			return await this.panels.show(uid);
+		}
+		catch (error) {
+			tell(`窗口未打开 · ${errorText(error)}`);
+		}
+	}
+
+	private async clock() {
+		if (integrated)
+			return;
+		try {
+			if (await openClock())
+				return this.sendReadings();
+		}
+		catch { /* The main panel retains the same controls. */ }
+		tell('请从「嵌入式仿真」菜单重开联算控制条');
+	}
+
+	listen() {
+		// Read the selection at the event, before another click or a slow
+		// firmware step can replace it. Never toggle again from a timer.
+		eda.sch_Event.addMouseEventListener(mouse, integrated ? 'all' : 'selected' as ESCH_MouseEventType, (event) => {
+			const view = this.native;
+			const sim = this.sim;
+			if (!view || this.transferring || this.waitingForUpdate)
+				return;
+			if (integrated) {
+				view.selectionUpdated();
+				if (event === 'clearSelected')
+					return;
+			}
+			const time = Date.now();
+			const selection = selected();
+			return this.enqueue(async () => {
+				const ids = await selection;
+				if (view !== this.native || sim !== this.sim || ids.length !== 1)
+					return;
+				if (view.map.direct && !view.connected && !this.remote.running && this.wiringEdited) {
+					try {
+						await this.refreshAnalyzer();
+					}
+					catch (e) { return tell(errorText(e)); }
+				}
+				const part = view.board.parts.find(p => p.id === ids[0]) ?? view.serialFor(ids[0]);
+				let sw = view.switchFor(ids[0]);
+				if (!part && sim?.engine && view.connected && !this.hostActive)
+					sw = await view.switchForDesignator(ids[0]);
+				if (!part && !sw && integrated && !view.connected && !this.remote.running && (!view.analyzer || !view.scope)) {
+					// Host library placement may not generate a primitive event.
+					const items = await eda.sch_PrimitiveComponent.getAll('part' as ESCH_PrimitiveComponentType, false);
+					const item = items.find(p => p.getState_PrimitiveId() === ids[0]);
+					if (item && (isAnalyzer(item) || isScope(item)) && await view.active()) {
+						try {
+							await this.refreshAnalyzer();
+						}
+						catch (e) { return tell(errorText(e)); }
+					}
+				}
+				const clip = view.clips.find(c => c.primitive === ids[0]);
+				const uid = view.scope?.id === ids[0] ? '@scope' : clip || view.analyzer?.id === ids[0] ? '@analyzer' : part?.uid ?? sw?.uid;
+				if (!uid || !await view.active())
+					return;
+				if (sw && view.connected) {
+					// A native gesture can produce BOTH Checked and selected.
+					// Only a session without a host accepts the selection.
+					if (sim?.engine && !this.hostActive) {
+						eda.sch_SelectControl.clearSelected();
+						sim.toggle(sw.uid);
+						this.history.record(sw.ref + (sim.closed.has(sw.uid) ? ' 联算闭合' : ' 联算断开'));
+						this.sendReadings();
+					}
+					return;
+				}
+				// Keep stopped parts selected for native editing. During simulation
+				// release the selection so the host can deliver the next gesture.
+				if (view.connected)
+					eda.sch_SelectControl.clearSelected();
+				const last = this.lastPick;
+				this.lastPick = { id: ids[0], time };
+				if (last?.id !== ids[0] || time - last.time > 600)
+					return;
+				this.lastPick = undefined;
+				this.history.select(uid);
+				await this.monitor(uid);
+			});
+		});
+		if (integrated)
+			return;
+		eda.sch_Event.addSimulationEnginePullEventListener(engine, 'all', (kind, data) => {
+			const view = this.native;
+			if (!view || this.waitingForUpdate || this.transferring)
+				return;
+			if (!['SESSION_START', 'SESSION_PAUSE', 'SESSION_RESUME', 'SESSION_STOP', 'COMPONENT_UPDATE'].includes(kind))
+				return;
+			if (this.standalone && kind !== 'COMPONENT_UPDATE') {
+				this.hostRevision++;
+				view.ownsOutput = false;
+			}
+			const revision = this.hostRevision;
+			return this.enqueue(async () => {
+				if (view !== this.native || !await view.active())
+					return;
+				if (this.standalone)
+					return this.hostEvent(view, kind, data, revision);
+				if (kind === 'SESSION_START') {
+					await this.halt();
+					await view.start(data.netlist);
+					this.history.record('顶部开始 · 仿真图接线已核对');
+					this.prepared = view.board;
+					this.paused = false;
+					if (this.image)
+						await this.boot(this.image);
+					else tell('未绑定固件，仅运行官方电路。请停止后绑定。');
+				}
+				if (kind === 'SESSION_PAUSE' && view.connected) {
+					this.paused = view.paused = true;
+					this.history.record('顶部暂停 · 固件与环境已冻结');
+				}
+				if (kind === 'SESSION_RESUME' && view.connected) {
+					this.paused = view.paused = false;
+					this.holdUntil = 0;
+					this.history.record('顶部继续');
+				}
+				if (kind === 'COMPONENT_UPDATE' && view.connected && this.sim) {
+					const uid = view.contact(data);
+					if (uid && this.sim.closed.has(uid) !== data.updateValueStr) {
+						this.sim.toggle(uid);
+						this.history.record(view.board.switches.find(p => p.uid === uid)!.ref + (data.updateValueStr ? ' 闭合' : ' 断开'));
+						if (!this.paused)
+							this.sim.advance();
+						await this.render(this.sim);
+					}
+				}
+				if (kind === 'SESSION_STOP') {
+					await view.reset();
+					this.paused = false;
+					await this.halt();
+					this.prepared = view.board;
+					tell(this.image ? '仿真已停止，固件绑定保持不变' : '仿真已停止');
+				}
+				this.sendReadings();
+			});
+		});
+	}
+
+	private async integratedEvent(view: NativePage, kind: string, data: Record<string, unknown>, revision: number) {
+		if (kind === 'SESSION_STOP') {
+			this.hostActive = false;
+			await this.halt();
+			await view.reset();
+			this.prepared = view.board;
+		}
+		else if (kind === 'SESSION_START') {
+			if (this.hostActive)
+				return;
+			if (this.debugOwner)
+				await this.stopLocal();
+			this.hostActive = true;
+			try {
+				this.remote.ensureFirmwareReady();
+				if (!this.image && view.board.controllers.length === 1)
+					throw new Error('请先绑定主控固件');
+				if (!view.map.direct)
+					completeImages(view.board, this.firmware.images);
+				if (typeof data.netlist !== 'string')
+					throw new Error('未收到仿真网表');
+				await view.start(data.netlist);
+				if (view.map.direct)
+					this.syncDirect(view);
+				const first = completeImages(view.board, this.firmware.images);
+				this.wiringEdited = false;
+				if (revision !== this.hostRevision)
+					return;
+				view.ownsOutput = true;
+				view.forwardMeters = view.measuredNets.size > 0;
+				// The integrated build uses one pin-level electrical solver for
+				// every circuit, including lamp-only and user-defined GPIO links.
+				await this.boot(first);
+				if (!this.sim?.engine)
+					throw new Error(view.map.direct ? '请核对本页主控与固件' : '主控绑定已变化，请重新转换');
+				if (revision === this.hostRevision)
+					await view.prepareContacts();
+			}
+			catch (error) {
+				await this.halt();
+				await view.reset();
+				this.prepared = view.board;
+				tell(`联算未启动，请在顶部停止 · ${errorText(error)}`);
+			}
+		}
+		else if (!this.hostActive || !this.sim?.engine) {
+			return;
+		}
+		else if (kind === 'SESSION_PAUSE' || kind === 'SESSION_RESUME') {
+			this.paused = view.paused = this.sim.engine.paused = kind === 'SESSION_PAUSE';
+			if (this.paused) {
+				this.com.disconnect();
+				await view.renderDisplays(this.sim, true);
+			}
+			this.history.record(this.paused ? '联算暂停' : '联算继续');
+		}
+		else if (kind === 'COMPONENT_UPDATE') {
+			const uid = view.contact(data);
+			if (!uid || this.sim.closed.has(uid) === data.updateValueStr)
+				return;
+			this.sim.toggle(uid);
+			this.history.record(view.board.switches.find(p => p.uid === uid)!.ref + (data.updateValueStr ? ' 触片闭合' : ' 触片断开'));
+			// Give each accepted edge a solver interval before another queued
+			// edge can overwrite the input. Paused contacts wait for a step.
+			view.selectionUpdated();
+			if (!this.paused)
+				await this.samplePorts(this.sim, 64);
+		}
+		this.sendReadings();
+	}
+
+	private async hostEvent(view: NativePage, kind: string, data: Record<string, unknown>, revision: number) {
+		if (kind === 'SESSION_START') {
+			this.hostActive = true;
+			if (this.sim)
+				await this.stopLocal();
+			await view.reset();
+			if (this.image && view.board.leds.length && typeof data.netlist === 'string') {
+				try {
+					await view.start(data.netlist);
+					this.prepared = view.board;
+					tell('要在图上联算，请点顶部暂停，再点控制条「开始联算」');
+				}
+				catch (e) {
+					await view.reset();
+					tell(`无法核对灯体与触片，请在顶部停止 · ${errorText(e)}`);
+				}
+			}
+			else {
+				tell('顶部运行的是官方电路，请先停止再从控制条开始联算');
+			}
+		}
+		else if (!this.hostActive) {
+			return;
+		}
+		else if (kind === 'SESSION_STOP' || kind === 'SESSION_RESUME') {
+			if (this.sim)
+				await this.stopLocal();
+			if (kind === 'SESSION_STOP') {
+				await view.reset();
+				this.hostActive = false;
+			}
+		}
+		else if (kind === 'SESSION_PAUSE' && revision === this.hostRevision && view.connected && view.lights.size) {
+			view.ownsOutput = true;
+			tell('官方电路已暂停，请点控制条「开始联算」');
+		}
+		else if (kind === 'COMPONENT_UPDATE' && view.connected) {
+			// Capture the absolute contact position even before firmware boot.
+			const uid = view.contact(data);
+			if (uid && this.sim?.engine && this.sim.closed.has(uid) !== data.updateValueStr) {
+				this.sim.toggle(uid);
+				this.history.record(view.board.switches.find(p => p.uid === uid)!.ref + (data.updateValueStr ? ' 触片闭合' : ' 触片断开'));
+			}
+		}
+		this.sendReadings();
+	}
+
+	enqueue(action: () => Promise<void>) {
+		this.queue = this.queue.then(async () => {
+			if (this.disposed)
+				return;
+			try {
+				await action();
+			}
+			catch (e) {
+				if (e instanceof FirmwareStopped && this.sim && this.native) {
+					const board = this.sim.board;
+					this.history.record('固件运行中断，详见固件日志与串口');
+					await this.halt();
+					this.prepared = board;
+					this.sendReadings();
+					tell('固件已停止，请查看固件日志与串口');
+					return;
+				}
+				try {
+					await this.dispose();
+				}
+				catch (cleanup) { tell(`清除图上标记失败 ${errorText(cleanup)}`); }
+				info(errorText(e), '未完成仿真');
+			}
+		});
+		return this.queue;
+	}
+
+	async halt() {
+		this.debugOwner = undefined;
+		this.com.disconnect();
+		this.remote.stop();
+		this.prepared = undefined;
+		if (this.native && this.sim && !this.sim.engine && await this.native.active()) {
+			try {
+				await this.native.render();
+			}
+			catch { tell('未能恢复全部器件外观，请重新转换'); }
+		}
+		if (this.sim)
+			this.history.finish(this.sim, this.image?.name ?? '');
+		if (this.sim?.engine) {
+			this.mqtt.finish(this.sim);
+			this.sim.engine.stop();
+			try {
+				await this.native?.releaseSelection();
+			}
+			catch { /* The original tab may already have closed. */ }
+			await this.native?.reset();
+			this.paused = false;
+		}
+		this.sim?.cpu.free();
+		this.sim = undefined;
+	}
+
+	async dispose() {
+		if (this.disposed)
+			return;
+		this.disposed = true;
+		this.ticker.cancel();
+		this.control.cancel();
+		await this.mapping?.close();
+		eda.sch_Event.removeEventListener(tag);
+		if (this.native) {
+			if (!integrated)
+				eda.sch_Event.removeEventListener(engine);
+			eda.sch_Event.removeEventListener(mouse);
+		}
+		await this.halt();
+		this.com.baud.clear();
+		this.mqtt.clear();
+		this.firmware.reset();
+		if (!integrated && this.standalone && await eda.sys_IFrame.isIFrameAlreadyExist(clockId))
+			await eda.sys_IFrame.closeIFrame(clockId);
+		await this.panels.close();
+	}
+
+	async stillHere(reviewValues = false) {
+		if (this.draft)
+			return this.draft.active();
+		if (this.native)
+			return this.native.active(reviewValues);
+		const current = await eda.dmt_SelectControl.getCurrentDocumentInfo();
+		return !!this.page && current?.tabId === this.page.tabId && current.uuid === this.page.uuid && current.parentProjectUuid === this.page.parentProjectUuid;
+	}
+
+	async render(sim: Simulation) {
+		this.history.sample(sim);
+		await this.native?.render(sim);
+	}
+
+	async load(command: ImageCommand | 'convert', uid?: string) {
+		if (!this.native)
+			throw new Error('请先完成原图到仿真图的转换');
+		if (this.native.connected || (integrated && this.hostActive))
+			return tell('请先停止仿真再更换固件');
+		if (this.wiringEdited || this.native.map.direct) {
+			try {
+				await this.refreshAnalyzer();
+			}
+			catch (e) {
+				if (!(e instanceof EmptyValues))
+					throw e;
+				this.native.emptyValues = e.refs;
+				this.sendReadings();
+				return tell(e.message);
+			}
+		}
+		const revision = this.revision;
+		const board = this.native.board;
+		solve(board, new Set(), 0, 0);
+		if (command === 'convert') {
+			this.firmware.prepare(board);
+			this.prepared = board;
+			const refs = board.controllers.filter(c => !this.firmware.images.has(c.part.uid)).map(c => c.part.ref);
+			if (refs.length)
+				return tell(`已核对 ${board.parts.length} 个器件、${board.wires.length} 组导线。双击主控 ${refs.join('、')}，分别导入 .bin 或选择示例固件。`);
+			return tell('原图更新完成，已保留匹配的主控固件');
+		}
+		if (!uid && board.controllers.length > 1)
+			return tell('请双击要导入固件的主控');
+		const mcu = selectProcessor(board, { uid });
+		let image: Image | undefined;
+		try {
+			image = await imageFor(command, mcu);
+		}
+		catch (e) {
+			return info(errorText(e), '无法导入固件');
+		}
+		if (!image) {
+			if (!this.image && !this.prepared)
+				await this.dispose();
+			return;
+		}
+		await this.halt();
+		if (!(await this.stillHere()) || revision !== this.revision)
+			throw new Error('读图期间页面变化，请重新转换');
+		if (this.native?.board !== board)
+			return tell('主控绑定已变化，请重新选择固件');
+		this.firmware.bind(mcu, image);
+		this.history.record(`${mcu.ref} 绑定镜像 · ${image.name}`);
+		this.prepared = board;
+		this.sendReadings();
+		if (this.standalone) {
+			await this.monitor(mcu.uid);
+			await this.clock();
+		}
+		if (integrated && this.native.emptyValues.length)
+			return tell(new EmptyValues(this.native.emptyValues).message);
+		const missing = board.controllers.filter(c => !this.firmware.images.has(c.part.uid));
+		if (missing.length)
+			return tell(`${mcu.ref} 已绑定 · 请为 ${missing.map(c => c.part.ref).join('、')} 导入固件`);
+		const tip = integrated ? '点击顶部 ▶ 同时启动电路和固件' : this.standalone ? (board.leds.length ? '可从控制条独立启动。要同步图上灯体，请先点顶部开始、暂停，再从控制条启动' : '请点控制条「开始联算」') : '点顶部 ▶ 开始仿真';
+		return tell(`${image.name} 已绑定 · ${tip}`);
+	}
+
+	async boot(image: Image, plan?: Plan) {
+		const view = this.native;
+		if (!view?.connected || view.paused || !await view.active())
+			return;
+		const wire = integrated && !plan;
+		const board = view.board;
+		if (!targets.matches(image, board.mcu))
+			return;
+		const config = {
+			board,
+			image,
+			images: this.firmware.images,
+			asset,
+			electrical: this.electrical,
+			inputs: this.settings,
+			variations: this.variations,
+			mqtt: wire ? this.mqtt.prepare(board) : undefined,
+			mqttTransport: (binding?: { bridgeCode?: string }) => binding?.bridgeCode ? edaTcpMqttTransport(binding.bridgeCode) : edaMqttTransport,
+			comBaud: this.com.baud,
+			meters: wire && view.forwardMeters ? meterPins(board, view.xml, view.resistorOrder, view.measuredNets, view.lights) : undefined,
+		};
+		const sim = wire ? await createTimedRuntime(config) : await createLegacyRuntime(config, plan);
+		const { cpu, engine: solver } = sim;
+		try {
+			for (const { uid, closed } of view.contacts.values()) {
+				if (closed)
+					sim.toggle(uid);
+			}
+			if (view.paused || view !== this.native || !await view.active())
+				throw new Error('启动时已切换图页');
+			if (integrated) {
+				attachRecorder(sim, this.history.recorder, view.clips);
+				attachRecorder(sim, this.history.scopeRecorder, view.scopeClips ?? []);
+			}
+			this.history.start(image.name, [...view.taps.map(t => t.io), ...(solver ? view.measured : [])]);
+			this.sim = sim;
+		}
+		catch (e) {
+			solver?.stop();
+			cpu.free();
+			throw e;
+		}
+		this.prepared = undefined;
+		this.paused = false;
+		if (solver) {
+			const mode = view.forwardMeters ? '图上联算 · 原生仪器' : view.ownsOutput && view.lights.size ? '图上联算 · 原生触片和灯体' : integrated ? '图上联算' : '插件独立启动';
+			this.history.record(solver instanceof WireEngine
+				? `${mode} · ${targets.get(board.mcu.profile).label} 按线路电压采样 · 仿真时间基准 ${cpu.cycles_per_us()} 刻度/µs`
+				: `${mode} · SimulIDE 与 C3 共用 ${solver.stepUs} µs 步长 · I²C 按事务处理`);
+			return sim;
+		}
+		this.sim.advance();
+		await this.render(this.sim);
+		this.holdUntil = Date.now() + 350;
+	}
+
+	private async stopLocal() {
+		await this.halt();
+		this.prepared = this.native!.board;
+		this.history.record('联算结束 · 保留镜像与日志');
+	}
+
+	private async debugTransport(action: 'debugStart' | 'debugStop' | 'instruction' | 'runToPC', uid: string, address?: number) {
+		const view = this.native!;
+		const eligible = () => view.board.controllers.length === 1 && view.board.mcu.uid === uid
+			&& debugEnabled(view.board.mcu.profile);
+		if (!eligible())
+			return tell('指令调试需要单颗支持调试的主控');
+		if (action === 'debugStop') {
+			if (this.hostActive) return tell('请在顶部停止当前仿真');
+			if (this.debugOwner === uid) await this.stopLocal();
+			return;
+		}
+		if (action === 'debugStart') {
+			if (this.hostActive) return tell('请先在顶部停止仿真');
+			if (!this.image) return tell('请先导入主控固件');
+			if (this.debugOwner === uid) await this.stopLocal();
+			if (view.connected || this.sim) return tell('请先停止当前仿真');
+			try {
+				this.remote.ensureFirmwareReady();
+				await this.refreshAnalyzer();
+				if (!eligible()) throw Error('主控绑定已变化，请核对图页');
+				const image = completeImages(view.board, this.firmware.images);
+				// This panel owns a paused instance, never the editor's output
+				// channels. Only SESSION_START can provide native channel IDs.
+				view.connected = true;
+				const sim = await this.boot(image);
+				if (!(sim?.engine instanceof WireEngine) || !sim.engine.cpu.debug?.pc)
+					throw Error('主控不支持指令调试');
+				this.debugOwner = uid;
+				this.paused = view.paused = sim.engine.paused = true;
+				sim.engine.runUntil(sim, 0);
+				this.history.record('已停在复位入口 · 0 µs');
+			}
+			catch (error) {
+				if (this.sim) await this.stopLocal();
+				else await view.reset();
+				this.prepared = view.board;
+				tell('调试未启动 · ' + errorText(error));
+			}
+			return;
+		}
+		if (action === 'runToPC' && (typeof address !== 'number' || !Number.isSafeInteger(address) || address < 0 || address > 0xffffffff || address % 2))
+			return tell('请填写有效的偶数指令地址');
+		const sim = this.sim;
+		if (!this.paused || !view.paused || !view.connected || !(sim?.engine instanceof WireEngine)
+			|| (!this.hostActive && this.debugOwner !== uid))
+			return tell('请先启动调试或在顶部暂停仿真');
+		try {
+			const goal = action === 'runToPC' ? address : undefined;
+			const step = sim.engine.debugAdvance(sim, view.forwardMeters, goal);
+			if (step.steps) {
+				this.ticker.progress();
+				this.history.sample(sim);
+				await view.renderOutputs(sim, step.packet);
+			}
+			if (goal !== undefined && goal !== step.pc) tell('已达 1000 步上限，未到达目标地址');
+			else if (goal === undefined && !step.executed) tell('已推进至下一个时钟边界，本步未执行指令');
+		}
+		catch (error) {
+			await this.stopLocal();
+			tell('调试已停止 · ' + errorText(error));
+		}
+	}
+
+	private async transport(action: string) {
+		const view = this.native!;
+		if (this.hostActive && (!view.ownsOutput || action === 'stop'))
+			return tell('请先在顶部停止官方电路');
+		if (action === 'play' && !this.sim && (!view.connected || view.ownsOutput) && this.image) {
+			await view.rebuild();
+			if (this.hostActive && !view.ownsOutput)
+				return;
+			const plan = standalonePlan(view.board);
+			if (this.image.uid !== view.board.mcu.uid)
+				throw new Error('固件绑定的主控已变化');
+			view.connected = true;
+			await this.boot(this.image, plan);
+			if (!this.sim)
+				throw new Error('联算启动时已离开仿真页');
+		}
+		else if (this.sim?.engine) {
+			if (action === 'stop') {
+				await this.stopLocal();
+			}
+			else if (action === 'pause' || action === 'resume') {
+				const pause = action === 'pause';
+				if (pause !== this.paused) {
+					this.paused = view.paused = this.sim.engine.paused = pause;
+					this.history.record(pause ? '联算暂停' : '联算继续');
+				}
+			}
+		}
+		this.sendReadings();
+	}
+
+	private async accept(transferred: NativePage) {
+		const first = !this.native;
+		this.draft = undefined;
+		if (integrated)
+			await transferred.spaceSwitchLabels();
+		this.com.baud.clear();
+		this.mqtt.clear();
+		this.native = transferred;
+		this.wiringEdited = false;
+		this.reviewPending = false;
+		this.history.bind(this.native.source, this.native.board);
+		this.hostActive = false;
+		this.electrical = defaults();
+		if (first)
+			this.panels.slots = [this.native.board.mcu.uid];
+		this.lastPick = undefined;
+		const previous = this.settings;
+		this.settings = new Map();
+		for (const part of this.native.board.sensors)
+			this.settings.set(part.uid, previous.get(part.uid) ?? definition(part.profile).inputs.map(i => ({ ...i, value: i.initial })));
+		for (const uid of this.variations.keys()) {
+			if (!this.settings.has(uid))
+				this.variations.delete(uid);
+		}
+		if (first)
+			this.listen();
+		this.waitingForUpdate = false;
+		await this.native.render();
+		await this.load('convert');
+	}
+
+	request(q: Request) {
+		return this.enqueue(() => respond(q, () => this.runCommand(q)));
+	}
+
+	async runCommand(q: Request) {
+		try {
+			return await this.remote.execute(q);
+		}
+		finally {
+			if (['input', 'start', 'advance', 'stop'].includes(q.method))
+				this.sendReadings();
+		}
+	}
+
+	private async configure(owner?: string) {
+		const view = this.draft ?? this.native;
+		if (!view?.raw || this.hostActive || this.native?.connected || this.sim || !await view.active())
+			return tell('请先停止仿真，回到已转换的仿真页');
+		if (owner)
+			return this.bindingPanel(view).open(owner);
+		const [pick] = await selected();
+		const uid = view instanceof Draft
+			? [...view.bodies].find(([, id]) => id === pick)?.[0]
+			: pick === view.map.mcu ? view.board.mcu.uid : view.map.bodies.find(b => b.body === pick)?.uid;
+		await this.bindingPanel(view).open(uid);
+	}
+
+	private bindingPanel(view: Draft | NativePage): BindingPanel {
+		const page = this.page;
+		if (!view.raw || !page)
+			throw new Error('无法取得原图器件');
+		const active = async () => !this.disposed && !this.transferring && !this.waitingForUpdate
+			&& !this.sim && !this.remote.running && !this.hostActive && view === (this.draft ?? this.native) && await view.active();
+		return this.mapping ??= new BindingPanel(view.raw, JSON.stringify([page.parentProjectUuid, page.uuid]), async (board, choices) => {
+			if (!await active())
+				throw new Error('仿真状态已变化');
+			this.remote.ensureFirmwareReady();
+			this.transferring = true;
+			try {
+				const result = await applyBindings(page, view, board, choices, pageSimulation);
+				await this.accept(result);
+				this.mapping = undefined;
+			}
+			finally { this.transferring = false; }
+			this.sendReadings();
+			tell('接线已核验，双击主控导入固件，再按顶部开始');
+		}, active, view instanceof Draft ? undefined : view.map.bindings);
+	}
+
+	async execute(command: Command, interactive = true, uid?: string) {
+		if (this.remote.running && command !== 'stop')
+			return tell('请先停止 MCP 验收');
+		if (this.transferring)
+			return tell('正在核验仿真图，请稍候');
+		if (command === 'transfer' || command === 'stage') {
+			const source = await readPage();
+			if (!this.page || source.tabId !== this.page.tabId || source.uuid !== this.page.uuid) {
+				await this.dispose();
+				return tell('原图已更换，请在新原图重新执行转换');
+			}
+			this.transferring = true;
+			tell('正在转换整页并核对引脚，首次放置约需一分钟，请等候完成提示');
+			try {
+				await this.halt();
+				await this.mapping?.close();
+				this.mapping = undefined;
+				const transferred = await transferPage(this.page, pageSimulation, command === 'stage');
+				if (transferred instanceof Draft) {
+					if (this.native) {
+						eda.sch_Event.removeEventListener(mouse);
+						if (!integrated)
+							eda.sch_Event.removeEventListener(engine);
+					}
+					this.native = undefined;
+					this.prepared = undefined;
+					this.firmware.reset();
+					this.draft = transferred;
+					this.waitingForUpdate = false;
+					return interactive ? await this.configure() : undefined;
+				}
+				await this.accept(transferred);
+				if (command === 'stage')
+					return interactive ? await this.configure() : undefined;
+			}
+			finally { this.transferring = false; }
+			this.sendReadings();
+			tell('链路已核验 · 双击主控绑定固件，双击器件查看参数');
+			return;
+		}
+		if (command === 'stop') {
+			await this.dispose();
+			return tell('已停止仿真并释放固件');
+		}
+		if (!(await this.stillHere())) {
+			await this.dispose();
+			return tell('已离开原图，旧会话已释放。请在当前页重新启动。');
+		}
+		if (command === 'map' && this.native?.map.direct)
+			return tell('器件库已绑定实际引脚，在仿真页直接改线即可');
+		if (command === 'map' || this.draft)
+			return this.configure(uid);
+		if (command === 'trace' && this.native) {
+			if (this.native.board.controllers.length > 1)
+				return tell('请双击要查看的主控');
+			this.history.select(this.native.board.mcu.uid);
+			await this.monitor();
+			return;
+		}
+		if (command === 'placeAnalyzer' && integrated && this.native) {
+			if (this.hostActive || this.native.connected)
+				return tell('放置仪器前请先停止仿真');
+			this.transferring = true;
+			try {
+				const previous = this.native.analyzer?.id;
+				await this.native.placeAnalyzer();
+				if (previous !== this.native.analyzer?.id)
+					this.history.recorder.reset();
+				this.wiringEdited = false;
+				this.prepared = this.native.board;
+				tell(this.native.analyzer?.header ? '五针 LA1 · 1 脚接地，2 至 5 脚为 D0 至 D3' : 'LA1 · 逻辑分析仪已就位，用导线接好后双击打开');
+			}
+			catch (error) { tell(errorText(error)); }
+			finally { this.transferring = false; }
+			return this.sendReadings();
+		}
+		if (integrated && this.native && (command === 'scope' || command === 'meter'))
+			return void await this.monitor('@' + command);
+		if (command === 'analyzer' && this.native)
+			return void await this.monitor('@analyzer');
+		if (command === 'clock' && this.standalone)
+			return this.clock();
+		if (command === 'unload') {
+			if (this.native?.connected)
+				return tell('请先停止仿真');
+			const board = this.sim?.board ?? this.prepared;
+			if (board) {
+				if (!uid && board.controllers.length > 1)
+					return tell('请双击要卸载固件的主控');
+				await this.halt();
+				this.firmware.bind(selectProcessor(board, { uid }));
+				this.prepared = board;
+				this.sendReadings();
+			}
+			return;
+		}
+		if (command === 'convert' || isImageCommand(command))
+			return this.load(command, uid);
+		const sim = this.sim;
+		if (!sim)
+			return tell(this.image ? '固件尚未启动，请先开始仿真' : '请先绑定固件');
+		if (this.native && !this.native.paused)
+			return tell('请先暂停，再单步采样');
+		if (command === 'step') {
+			if (sim.engine) {
+				sim.engine.paused = false;
+				try {
+					await this.samplePorts(sim, 1);
+				}
+				finally { sim.engine.paused = true; }
+				return this.sendReadings();
+			}
+			this.paused = true;
+			const changed = sim.advance();
+			await this.render(sim);
+			return tell(changed ? '已停在下一次 GPIO 变化' : '本步未采到 GPIO 输出变化');
+		}
+	}
+
+	private async samplePorts(sim: Simulation, count: number) {
+		const view = this.native!;
+		const before = sim.cpu.cycles();
+		const packet = runInterval(sim, count, view.forwardMeters);
+		if (sim.cpu.cycles() > before)
+			this.ticker.progress();
+		this.history.sample(sim);
+		await view.renderOutputs(sim, packet);
+	}
+
+	async tick() {
+		if (this.transferring)
+			return;
+		if (this.native) {
+			const doc = await eda.dmt_SelectControl.getCurrentDocumentInfo();
+			if (!doc && this.native.map.direct && !this.hostActive && !this.remote.running && !await this.native.tabOpen())
+				return this.dispose();
+			if (this.page && doc?.tabId === this.page.tabId) {
+				if (!this.waitingForUpdate) {
+					this.waitingForUpdate = true;
+					await this.halt();
+					tell('已停算，更新/转换可复用同一主控的固件');
+				}
+				return;
+			}
+			if (this.waitingForUpdate)
+				return this.dispose();
+		}
+		const review = this.reviewPending && !this.hostActive && !this.sim && !this.remote.running;
+		if (review)
+			this.reviewPending = false;
+		if (!(await this.stillHere(review)))
+			return this.dispose();
+		if (review)
+			this.sendReadings();
+		const sim = this.sim;
+		if (!sim && !this.prepared)
+			return;
+		if (!sim)
+			return;
+		if (integrated && this.hostActive)
+			await this.native?.refreshSelection();
+		if (this.native?.paused)
+			return;
+		if (sim.engine) {
+			if (!this.paused && this.native?.connected && (!this.hostActive || this.native.ownsOutput))
+				await this.samplePorts(sim, 256);
+			return;
+		}
+		if (!this.paused && Date.now() >= this.holdUntil) {
+			if (sim.advance())
+				this.holdUntil = Date.now() + 350;
+		}
+		await this.render(sim);
+	}
+
+	schedule() {
+		if (this.disposed)
+			return;
+		this.ticker.update(this.sim?.engine && !this.paused ? 20 : this.sim && !this.paused ? 90 : 600);
+	}
+}

@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "name": "F103 温控回差",
+  "steps": [
+    {
+      "us": 200000,
+      "inputs": [{ "uid": "U2", "name": "temperature", "value": 22.5 }],
+      "checks": [
+        { "kind": "reads", "uid": "U2", "min": 1 },
+        { "kind": "interrupts", "uid": "U1", "irq": 32, "equals": 0 },
+        { "kind": "port", "uid": "U1", "io": 5, "level": false },
+        { "kind": "current", "uid": "D1", "equals": 0 }
+      ]
+    },
+    {
+      "us": 200000,
+      "inputs": [{ "uid": "U2", "name": "temperature", "value": 29 }],
+      "checks": [
+        { "kind": "reads", "uid": "U2", "min": 1 },
+        { "kind": "interrupts", "uid": "U1", "irq": 32, "equals": 0 },
+        { "kind": "port", "uid": "U1", "io": 5, "level": false },
+        { "kind": "current", "uid": "D1", "equals": 0 }
+      ]
+    },
+    {
+      "us": 200000,
+      "inputs": [{ "uid": "U2", "name": "temperature", "value": 30 }],
+      "checks": [
+        { "kind": "reads", "uid": "U2", "min": 1 },
+        { "kind": "interrupts", "uid": "U1", "irq": 32, "equals": 0 },
+        { "kind": "port", "uid": "U1", "io": 5, "level": true },
+        { "kind": "current", "uid": "D1", "min": 3.5, "max": 3.53 }
+      ]
+    },
+    {
+      "us": 200000,
+      "inputs": [{ "uid": "U2", "name": "temperature", "value": 29 }],
+      "checks": [
+        { "kind": "reads", "uid": "U2", "min": 1 },
+        { "kind": "interrupts", "uid": "U1", "irq": 32, "equals": 0 },
+        { "kind": "port", "uid": "U1", "io": 5, "level": true },
+        { "kind": "current", "uid": "D1", "min": 3.5, "max": 3.53 }
+      ]
+    },
+    {
+      "us": 200000,
+      "inputs": [{ "uid": "U2", "name": "temperature", "value": 28 }],
+      "checks": [
+        { "kind": "reads", "uid": "U2", "min": 1 },
+        { "kind": "interrupts", "uid": "U1", "irq": 32, "equals": 0 },
+        { "kind": "port", "uid": "U1", "io": 5, "level": false },
+        { "kind": "current", "uid": "D1", "equals": 0 }
+      ]
+    }
+  ]
+}

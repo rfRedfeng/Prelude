@@ -1,0 +1,27 @@
+{
+  "version": 2,
+  "name": "F103 引脚与电阻分开测量",
+  "steps": [
+    {
+      "us": 40,
+      "inputs": [{ "uid": "SW1", "name": "closed", "value": false }],
+      "checks": [{ "kind": "pin", "uid": "U1", "io": 5, "field": "ma", "equals": 0 }]
+    },
+    {
+      "us": 40,
+      "inputs": [{ "uid": "SW1", "name": "closed", "value": true }],
+      "checks": [
+        { "kind": "pin", "uid": "U1", "io": 5, "field": "volts", "min": 3.19, "max": 3.20 },
+        { "kind": "pin", "uid": "U1", "io": 5, "field": "ma", "min": 3.51, "max": 3.52 },
+        { "kind": "branch", "uid": "R1", "path": "1 → 2", "field": "drop", "min": 1.15, "max": 1.16 },
+        { "kind": "branch", "uid": "R1", "field": "ma", "min": 3.51, "max": 3.52 },
+        { "kind": "branch", "uid": "R1", "field": "mw", "min": 4.07, "max": 4.08 }
+      ]
+    },
+    {
+      "us": 40,
+      "inputs": [{ "uid": "R1", "name": "ohms", "value": 1000 }],
+      "checks": [{ "kind": "branch", "uid": "R1", "field": "mw", "min": 1.56, "max": 1.57 }]
+    }
+  ]
+}

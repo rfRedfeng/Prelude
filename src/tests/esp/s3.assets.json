@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "firmware": [
+    {
+      "uid": "U1",
+      "target": "esp32s3",
+      "engine": "esp32sim.s3",
+      "asset": "temperature-led-s3.bin"
+    }
+  ],
+  "resources": [
+    {
+      "id": "temperature-led-s3.bin",
+      "sha256": "c5647373ca9de03b1f2b38400cbfbd5bea78d6ce36610f70267dd440cabd05e9"
+    },
+    {
+      "id": "s3.wasm",
+      "sha256": "4f6f543d13be46de49640ebe38f9596381b5ef4a1e0af705944e4c718446c2e3"
+    },
+    {
+      "id": "s3.rom",
+      "sha256": "c0ce0f338d1de1bdc6efbef1591779a2a42c1ab7d759d3c6ae8ae63a7dd34cfd"
+    }
+  ]
+}

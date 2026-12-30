@@ -1,0 +1,29 @@
+{
+  "$schema": "../sensor.schema.json",
+  "version": 1,
+  "id": "lab.button",
+  "category": "button",
+  "view": "contact",
+  "match": {
+    "manufacturer": "Virtual Lab",
+    "mpn": "BTN-2",
+    "footprint": "header-2"
+  },
+  "pins": [
+    {
+      "number": "1",
+      "label": "1",
+      "role": "A"
+    },
+    {
+      "number": "2",
+      "label": "2",
+      "role": "B"
+    }
+  ],
+  "bus": {
+    "kind": "pins"
+  },
+  "driver": "contact.button",
+  "inputs": []
+}

@@ -1,0 +1,199 @@
+{
+  "symbols": [
+    {
+      "uid": "R2",
+      "id": "symbol-R2",
+      "ref": "R2",
+      "x": 0,
+      "y": 0,
+      "rotation": 0,
+      "mirror": false,
+      "pins": [
+        {"number": "1", "x": 0, "y": 0},
+        {"number": "2", "x": 0, "y": 10}
+      ]
+    },
+    {
+      "uid": "R3",
+      "id": "symbol-R3",
+      "ref": "R3",
+      "x": 100,
+      "y": 0,
+      "rotation": 0,
+      "mirror": false,
+      "pins": [
+        {"number": "1", "x": 100, "y": 0},
+        {"number": "2", "x": 100, "y": 10}
+      ]
+    },
+    {
+      "uid": "U1",
+      "id": "symbol-U1",
+      "ref": "U1",
+      "x": 200,
+      "y": 0,
+      "rotation": 0,
+      "mirror": false,
+      "pins": [
+        {"number": "1", "x": 200, "y": 0},
+        {"number": "2", "x": 200, "y": 10},
+        {"number": "3", "x": 200, "y": 20},
+        {"number": "4", "x": 200, "y": 30},
+        {"number": "5", "x": 200, "y": 40},
+        {"number": "6", "x": 200, "y": 50},
+        {"number": "7", "x": 200, "y": 60},
+        {"number": "8", "x": 200, "y": 70},
+        {"number": "9", "x": 200, "y": 80},
+        {"number": "10", "x": 200, "y": 90},
+        {"number": "11", "x": 200, "y": 100},
+        {"number": "12", "x": 200, "y": 110},
+        {"number": "13", "x": 200, "y": 120},
+        {"number": "14", "x": 200, "y": 130},
+        {"number": "15", "x": 200, "y": 140},
+        {"number": "16", "x": 200, "y": 150},
+        {"number": "17", "x": 200, "y": 160},
+        {"number": "18", "x": 200, "y": 170},
+        {"number": "19", "x": 200, "y": 180},
+        {"number": "20", "x": 200, "y": 190},
+        {"number": "21", "x": 200, "y": 200},
+        {"number": "22", "x": 200, "y": 210},
+        {"number": "23", "x": 200, "y": 220},
+        {"number": "24", "x": 200, "y": 230},
+        {"number": "25", "x": 200, "y": 240},
+        {"number": "26", "x": 200, "y": 250},
+        {"number": "27", "x": 200, "y": 260},
+        {"number": "28", "x": 200, "y": 270},
+        {"number": "29", "x": 200, "y": 280},
+        {"number": "30", "x": 200, "y": 290},
+        {"number": "31", "x": 200, "y": 300},
+        {"number": "32", "x": 200, "y": 310},
+        {"number": "33", "x": 200, "y": 320},
+        {"number": "34", "x": 200, "y": 330},
+        {"number": "35", "x": 200, "y": 340},
+        {"number": "36", "x": 200, "y": 350},
+        {"number": "37", "x": 200, "y": 360},
+        {"number": "38", "x": 200, "y": 370},
+        {"number": "39", "x": 200, "y": 380},
+        {"number": "40", "x": 200, "y": 390},
+        {"number": "41", "x": 200, "y": 400},
+        {"number": "42", "x": 200, "y": 410},
+        {"number": "43", "x": 200, "y": 420},
+        {"number": "44", "x": 200, "y": 430},
+        {"number": "45", "x": 200, "y": 440},
+        {"number": "46", "x": 200, "y": 450},
+        {"number": "47", "x": 200, "y": 460},
+        {"number": "48", "x": 200, "y": 470}
+      ]
+    },
+    {
+      "uid": "R1",
+      "id": "symbol-R1",
+      "ref": "R1",
+      "x": 300,
+      "y": 0,
+      "rotation": 0,
+      "mirror": false,
+      "pins": [
+        {"number": "1", "x": 300, "y": 0},
+        {"number": "2", "x": 300, "y": 10}
+      ]
+    },
+    {
+      "uid": "D1",
+      "id": "symbol-D1",
+      "ref": "D1",
+      "x": 400,
+      "y": 0,
+      "rotation": 0,
+      "mirror": false,
+      "pins": [
+        {"number": "1", "x": 400, "y": 0},
+        {"number": "2", "x": 400, "y": 10}
+      ]
+    }
+  ],
+  "components": {
+    "R2": {
+      "props": {"Designator": "R2", "Manufacturer Part": "", "Value": "10k"},
+      "pinInfoMap": {
+        "1": {"number": "1", "name": "1", "net": "SDA"},
+        "2": {"number": "2", "name": "2", "net": "3V3"}
+      }
+    },
+    "R3": {
+      "props": {"Designator": "R3", "Manufacturer Part": "", "Value": "10k"},
+      "pinInfoMap": {
+        "1": {"number": "1", "name": "1", "net": "SCL"},
+        "2": {"number": "2", "name": "2", "net": "3V3"}
+      }
+    },
+    "U1": {
+      "props": {"Designator": "U1", "Manufacturer Part": "STM32F103C8T6"},
+      "pinInfoMap": {
+        "1": {"number": "1", "name": "VBAT", "net": "3V3"},
+        "2": {"number": "2", "name": "PC13", "net": ""},
+        "3": {"number": "3", "name": "PC14", "net": ""},
+        "4": {"number": "4", "name": "PC15", "net": ""},
+        "5": {"number": "5", "name": "PD0", "net": ""},
+        "6": {"number": "6", "name": "PD1", "net": ""},
+        "7": {"number": "7", "name": "NRST", "net": "3V3"},
+        "8": {"number": "8", "name": "VSSA", "net": "GND"},
+        "9": {"number": "9", "name": "VDDA", "net": "3V3"},
+        "10": {"number": "10", "name": "PA0", "net": ""},
+        "11": {"number": "11", "name": "PA1", "net": ""},
+        "12": {"number": "12", "name": "PA2", "net": ""},
+        "13": {"number": "13", "name": "PA3", "net": ""},
+        "14": {"number": "14", "name": "PA4", "net": ""},
+        "15": {"number": "15", "name": "PA5", "net": "LIGHT"},
+        "16": {"number": "16", "name": "PA6", "net": ""},
+        "17": {"number": "17", "name": "PA7", "net": ""},
+        "18": {"number": "18", "name": "PB0", "net": ""},
+        "19": {"number": "19", "name": "PB1", "net": ""},
+        "20": {"number": "20", "name": "PB2", "net": ""},
+        "21": {"number": "21", "name": "PB10", "net": ""},
+        "22": {"number": "22", "name": "PB11", "net": ""},
+        "23": {"number": "23", "name": "VSS", "net": "GND"},
+        "24": {"number": "24", "name": "VDD", "net": "3V3"},
+        "25": {"number": "25", "name": "PB12", "net": ""},
+        "26": {"number": "26", "name": "PB13", "net": ""},
+        "27": {"number": "27", "name": "PB14", "net": ""},
+        "28": {"number": "28", "name": "PB15", "net": ""},
+        "29": {"number": "29", "name": "PA8", "net": ""},
+        "30": {"number": "30", "name": "PA9", "net": ""},
+        "31": {"number": "31", "name": "PA10", "net": ""},
+        "32": {"number": "32", "name": "PA11", "net": ""},
+        "33": {"number": "33", "name": "PA12", "net": ""},
+        "34": {"number": "34", "name": "PA13", "net": ""},
+        "35": {"number": "35", "name": "VSS", "net": "GND"},
+        "36": {"number": "36", "name": "VDD", "net": "3V3"},
+        "37": {"number": "37", "name": "PA14", "net": ""},
+        "38": {"number": "38", "name": "PA15", "net": ""},
+        "39": {"number": "39", "name": "PB3", "net": ""},
+        "40": {"number": "40", "name": "PB4", "net": ""},
+        "41": {"number": "41", "name": "PB5", "net": ""},
+        "42": {"number": "42", "name": "PB6", "net": "SCL"},
+        "43": {"number": "43", "name": "PB7", "net": "SDA"},
+        "44": {"number": "44", "name": "BOOT0", "net": "GND"},
+        "45": {"number": "45", "name": "PB8", "net": ""},
+        "46": {"number": "46", "name": "PB9", "net": ""},
+        "47": {"number": "47", "name": "VSS", "net": "GND"},
+        "48": {"number": "48", "name": "VDD", "net": "3V3"}
+      }
+    },
+    "R1": {
+      "props": {"Designator": "R1", "Manufacturer Part": "", "Value": "330"},
+      "pinInfoMap": {
+        "1": {"number": "1", "name": "1", "net": "LIGHT"},
+        "2": {"number": "2", "name": "2", "net": "ANODE"}
+      }
+    },
+    "D1": {
+      "props": {"Designator": "D1", "Manufacturer Part": "XL-1005UGC"},
+      "pinInfoMap": {
+        "1": {"number": "1", "name": "K", "net": "GND"},
+        "2": {"number": "2", "name": "A", "net": "ANODE"}
+      }
+    }
+  },
+  "wires": []
+}

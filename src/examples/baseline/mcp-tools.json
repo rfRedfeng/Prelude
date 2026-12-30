@@ -1,0 +1,470 @@
+{
+  "tools": [
+    {
+      "name": "cosim_sessions",
+      "description": "列出嘉立创专业版的窗口会话。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false,
+        "required": []
+      }
+    },
+    {
+      "name": "cosim_status",
+      "description": "读取工程、原图和图框。running 表示独立验收，hostActive 表示顶部会话。连续读取 hostClock.us 确认是否推进。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "session"
+        ]
+      }
+    },
+    {
+      "name": "cosim_place_thermal",
+      "description": "仅在指定工程的空白 SimulIDE 页放置 C3、SHT31、电阻、电源及 LED 和接线。会修改图纸，不导入固件或启动仿真。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "string",
+            "minLength": 1
+          },
+          "frame": {
+            "type": "string",
+            "minLength": 1
+          },
+          "project": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "session",
+          "frame",
+          "project"
+        ]
+      }
+    },
+    {
+      "name": "cosim_convert",
+      "description": "把当前原理图转换至已打开的空白或配对仿真页。manual 为 true 时手动绑定。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "string",
+            "minLength": 1
+          },
+          "project": {
+            "type": "string",
+            "minLength": 1
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1
+          },
+          "manual": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "session",
+          "project",
+          "source"
+        ]
+      }
+    },
+    {
+      "name": "cosim_bindings",
+      "description": "查看模型、器件 UID、引脚与接线。主控的 target 是目标芯片，engine 是执行引擎，variants 保存了各目标的原有配脚。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "string",
+            "minLength": 1
+          },
+          "frame": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "session",
+          "frame"
+        ]
+      }
+    },
+    {
+      "name": "cosim_preflight",
+      "description": "只读核对配对页或课堂页的器件值、绑定和接线。课堂页需启用支持独立搭建的本地集成版。不能代替客户端 ERC。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "string",
+            "minLength": 1
+          },
+          "frame": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "session",
+          "frame"
+        ]
+      }
+    },
+    {
+      "name": "cosim_open",
+      "description": "按图中实际位号显式打开主控、传感器或已接入的逻辑分析仪窗口，不启动仿真。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "string",
+            "minLength": 1
+          },
+          "frame": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ref": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "session",
+          "frame",
+          "ref"
+        ]
+      }
+    },
+    {
+      "name": "cosim_capture",
+      "description": "在运行中的验收会话按位号控制已接线的逻辑分析仪。ms 为 1 至 5000 时开始采集，0 结束。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "string",
+            "minLength": 1
+          },
+          "frame": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ref": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ms": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 5000
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "session",
+          "frame",
+          "ref",
+          "ms"
+        ]
+      }
+    },
+    {
+      "name": "cosim_samples",
+      "description": "验收仍运行且采集完成后分页读取相对地电压。使用 result.analyzer 的 startedAt 和 segment.id。每页最多 512 行，时间为绝对皮秒，D0 至 D3 未接线时为 null。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "string",
+            "minLength": 1
+          },
+          "frame": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ref": {
+            "type": "string",
+            "minLength": 1
+          },
+          "startedAt": {
+            "type": "string",
+            "minLength": 1
+          },
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 127
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "session",
+          "frame",
+          "ref",
+          "startedAt",
+          "id",
+          "index"
+        ]
+      }
+    },
+    {
+      "name": "cosim_apply",
+      "description": "按器件 UID 提交全部绑定。pins 由模型脚号映射至原脚号，remember 指定保存模板的 UID。可在停机的配对页切换主控，换芯或改脚后必须按新目标重新导入固件。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "string",
+            "minLength": 1
+          },
+          "frame": {
+            "type": "string",
+            "minLength": 1
+          },
+          "bindings": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "profile": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "pins": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "profile",
+                "pins"
+              ]
+            }
+          },
+          "remember": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "session",
+          "frame",
+          "bindings"
+        ]
+      }
+    },
+    {
+      "name": "cosim_firmware",
+      "description": "只导入固件，不启动。多主控时指定 ref 位号或 uid，来源为 cosim_status.controllers。传本机 .bin 文件路径 path 或内置示例 example=thermal，二选一。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "string",
+            "minLength": 1
+          },
+          "frame": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ref": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uid": {
+            "type": "string",
+            "minLength": 1
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "example": {
+            "type": "string",
+            "enum": [
+              "thermal"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "session",
+          "frame"
+        ],
+        "oneOf": [
+          {
+            "required": [
+              "path"
+            ]
+          },
+          {
+            "required": [
+              "example"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "cosim_start",
+      "description": "启动由 advance 手动推进的验收会话。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "string",
+            "minLength": 1
+          },
+          "frame": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "session",
+          "frame"
+        ]
+      }
+    },
+    {
+      "name": "cosim_advance",
+      "description": "推进指定的仿真微秒数。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "string",
+            "minLength": 1
+          },
+          "frame": {
+            "type": "string",
+            "minLength": 1
+          },
+          "us": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 250000
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "session",
+          "frame",
+          "us"
+        ]
+      }
+    },
+    {
+      "name": "cosim_input",
+      "description": "按位号调整传感器温湿度，顶部会话等固件下一次采样后再读。独立验收还支持开关 closed 为 0 或 1、非零电阻 ohms 为 1 至 1e8，需推进后再读。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "string",
+            "minLength": 1
+          },
+          "frame": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ref": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "session",
+          "frame",
+          "ref",
+          "name",
+          "value"
+        ]
+      }
+    },
+    {
+      "name": "cosim_result",
+      "description": "只读当前图框的实测结果。clock=native 由顶部控制，clock=independent 为独立验收，后者未运行客户端 ERC。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "string",
+            "minLength": 1
+          },
+          "frame": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "session",
+          "frame"
+        ]
+      }
+    },
+    {
+      "name": "cosim_stop",
+      "description": "停止指定仿真图的验收会话并取消未完成的固件传输。顶部会话仍由顶部停止。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "string",
+            "minLength": 1
+          },
+          "frame": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "session",
+          "frame"
+        ]
+      }
+    }
+  ]
+}

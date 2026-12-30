@@ -1,0 +1,95 @@
+{
+  "version": 1,
+  "name": "PH2 释放翻转 PB0，切换三档主频并保持 1 ms 节拍",
+  "steps": [
+    {
+      "us": 60,
+      "checks": [
+        { "kind": "register", "uid": "U1", "name": "RCC.HCLK", "equals": 30 },
+        { "kind": "register", "uid": "U1", "name": "RCC.PCLK1", "equals": 7.5 },
+        { "kind": "register", "uid": "U1", "name": "RCC.PCLK2", "equals": 15 },
+        { "kind": "register", "uid": "U1", "name": "SysTick.LOAD", "equals": 29999 },
+        { "kind": "port", "uid": "U1", "io": 114, "level": true },
+        { "kind": "interrupts", "uid": "U1", "irq": 8, "equals": 0 },
+        { "kind": "current", "uid": "D0", "min": -0.01, "max": 0.01 }
+      ]
+    },
+    {
+      "us": 40,
+      "inputs": [{ "uid": "SW2", "name": "closed", "value": true }],
+      "checks": [
+        { "kind": "port", "uid": "U1", "io": 114, "level": false },
+        { "kind": "interrupts", "uid": "U1", "irq": 8, "equals": 0 },
+        { "kind": "current", "uid": "D0", "min": -0.01, "max": 0.01 }
+      ]
+    },
+    {
+      "us": 80,
+      "inputs": [{ "uid": "SW2", "name": "closed", "value": false }],
+      "checks": [
+        { "kind": "port", "uid": "U1", "io": 114, "level": true },
+        { "kind": "interrupts", "uid": "U1", "irq": 8, "equals": 1 },
+        { "kind": "register", "uid": "U1", "name": "SYSCFG.EXTICR1", "equals": 1792 },
+        { "kind": "register", "uid": "U1", "name": "EXTI.PR", "equals": 0 },
+        { "kind": "port", "uid": "U1", "io": 16, "level": false },
+        { "kind": "current", "uid": "D0", "min": 2.35, "max": 2.38 }
+      ]
+    },
+    {
+      "us": 890,
+      "checks": [
+        { "kind": "interrupts", "uid": "U1", "irq": -1, "equals": 1 },
+        { "kind": "register", "uid": "U1", "name": "RCC.HCLK", "equals": 30 }
+      ]
+    },
+    {
+      "us": 1000,
+      "checks": [
+        { "kind": "interrupts", "uid": "U1", "irq": -1, "equals": 1 },
+        { "kind": "register", "uid": "U1", "name": "RCC.HCLK", "equals": 40 },
+        { "kind": "register", "uid": "U1", "name": "RCC.PCLK1", "equals": 10 },
+        { "kind": "register", "uid": "U1", "name": "RCC.PCLK2", "equals": 20 },
+        { "kind": "register", "uid": "U1", "name": "SysTick.LOAD", "equals": 39999 }
+      ]
+    },
+    {
+      "us": 1000,
+      "checks": [
+        { "kind": "interrupts", "uid": "U1", "irq": -1, "equals": 1 },
+        { "kind": "register", "uid": "U1", "name": "RCC.HCLK", "equals": 40 }
+      ]
+    },
+    {
+      "us": 1000,
+      "checks": [
+        { "kind": "interrupts", "uid": "U1", "irq": -1, "equals": 1 },
+        { "kind": "register", "uid": "U1", "name": "RCC.HCLK", "equals": 45 },
+        { "kind": "register", "uid": "U1", "name": "RCC.PCLK1", "equals": 11.25 },
+        { "kind": "register", "uid": "U1", "name": "RCC.PCLK2", "equals": 22.5 },
+        { "kind": "register", "uid": "U1", "name": "SysTick.LOAD", "equals": 44999 }
+      ]
+    },
+    {
+      "us": 1000,
+      "inputs": [{ "uid": "SW2", "name": "closed", "value": true }],
+      "checks": [
+        { "kind": "interrupts", "uid": "U1", "irq": -1, "equals": 1 },
+        { "kind": "interrupts", "uid": "U1", "irq": 8, "equals": 0 },
+        { "kind": "port", "uid": "U1", "io": 114, "level": false },
+        { "kind": "current", "uid": "D0", "min": 2.35, "max": 2.38 }
+      ]
+    },
+    {
+      "us": 1000,
+      "inputs": [{ "uid": "SW2", "name": "closed", "value": false }],
+      "checks": [
+        { "kind": "interrupts", "uid": "U1", "irq": -1, "equals": 1 },
+        { "kind": "interrupts", "uid": "U1", "irq": 8, "equals": 1 },
+        { "kind": "memory", "uid": "U1", "address": 536871172, "bytes": 4, "equals": 6 },
+        { "kind": "memory", "uid": "U1", "address": 536871176, "bytes": 4, "equals": 2 },
+        { "kind": "port", "uid": "U1", "io": 16, "level": true },
+        { "kind": "current", "uid": "D0", "min": -0.01, "max": 0.01 }
+      ]
+    }
+  ]
+}

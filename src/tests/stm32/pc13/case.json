@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "name": "F103 PA0 内部上拉与 PC13 低电平点灯",
+  "steps": [
+    {
+      "us": 40,
+      "inputs": [{ "uid": "SW1", "name": "closed", "value": false }],
+      "checks": [
+        { "kind": "port", "uid": "U1", "io": 0, "level": true },
+        { "kind": "port", "uid": "U1", "io": 45, "level": true },
+        { "kind": "current", "uid": "D1", "equals": 0 }
+      ]
+    },
+    {
+      "us": 40,
+      "inputs": [{ "uid": "SW1", "name": "closed", "value": true }],
+      "checks": [
+        { "kind": "port", "uid": "U1", "io": 0, "level": false },
+        { "kind": "port", "uid": "U1", "io": 45, "level": false },
+        { "kind": "current", "uid": "D1", "min": 0.57, "max": 0.59 }
+      ]
+    },
+    {
+      "us": 40,
+      "inputs": [{ "uid": "R1", "name": "ohms", "value": 4700 }],
+      "checks": [
+        { "kind": "port", "uid": "U1", "io": 0, "level": false },
+        { "kind": "port", "uid": "U1", "io": 45, "level": false },
+        { "kind": "current", "uid": "D1", "min": 0.27, "max": 0.28 }
+      ]
+    },
+    {
+      "us": 40,
+      "inputs": [{ "uid": "SW1", "name": "closed", "value": false }],
+      "checks": [
+        { "kind": "port", "uid": "U1", "io": 0, "level": true },
+        { "kind": "port", "uid": "U1", "io": 45, "level": true },
+        { "kind": "current", "uid": "D1", "equals": 0 }
+      ]
+    }
+  ]
+}

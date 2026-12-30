@@ -1,0 +1,12 @@
+{
+  "steps": [
+    { "op": "transact", "profile": "lab-lux-v1", "request": [16] },
+    { "op": "transact", "profile": "lab-lux-v1", "request": [32] },
+    { "op": "set", "name": "illuminance", "value": 250.5 },
+    { "op": "transact", "profile": "lab-lux-v1", "request": [16] },
+    { "op": "transact", "profile": "other-profile", "request": [32] },
+    { "op": "transact", "profile": "lab-lux-v1", "request": [255] },
+    { "op": "transact", "profile": "lab-lux-v1", "request": [32] },
+    { "op": "transact", "profile": "lab-lux-v1", "request": [32] }
+  ]
+}

@@ -1,0 +1,71 @@
+{
+  "$schema": "../sensor.schema.json",
+  "version": 1,
+  "id": "lab.temp.spi",
+  "match": {
+    "manufacturer": "Virtual Lab",
+    "mpn": "TEMP-SPI",
+    "footprint": "header-6"
+  },
+  "pins": [
+    {
+      "number": "1",
+      "label": "SCK",
+      "role": "SCK"
+    },
+    {
+      "number": "2",
+      "label": "MOSI",
+      "role": "MOSI"
+    },
+    {
+      "number": "3",
+      "label": "MISO",
+      "role": "MISO"
+    },
+    {
+      "number": "4",
+      "label": "CS",
+      "role": "CS"
+    },
+    {
+      "number": "5",
+      "label": "VDD",
+      "role": "VDD"
+    },
+    {
+      "number": "6",
+      "label": "GND",
+      "role": "GND"
+    }
+  ],
+  "bus": {
+    "kind": "spi",
+    "mode": 0,
+    "order": "msb"
+  },
+  "inputs": [
+    {
+      "name": "temperature",
+      "unit": "°C",
+      "min": -40,
+      "max": 125,
+      "initial": 22.5
+    }
+  ],
+  "rules": [
+    {
+      "request": [
+        128
+      ],
+      "reply": [
+        {
+          "input": "temperature",
+          "format": "i16be",
+          "scale": 100,
+          "offset": 0
+        }
+      ]
+    }
+  ]
+}

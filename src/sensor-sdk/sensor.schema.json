@@ -1,0 +1,507 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "EDA-Cosim device v1",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "version": {
+      "enum": [
+        1
+      ]
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$"
+    },
+    "category": {
+      "enum": [
+        "sensor",
+        "connector",
+        "mcu",
+        "button",
+        "switch",
+        "led",
+        "resistor",
+        "capacitor"
+      ]
+    },
+    "view": {
+      "enum": [
+        "original",
+        "contact",
+        "lamp"
+      ]
+    },
+    "match": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "lcsc": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^C[0-9]+$"
+        },
+        "manufacturer": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "mpn": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "footprint": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        }
+      },
+      "required": [
+        "manufacturer",
+        "mpn",
+        "footprint"
+      ]
+    },
+    "pins": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$"
+          },
+          "number": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          }
+        },
+        "required": [
+          "role",
+          "number",
+          "label"
+        ]
+      },
+      "minItems": 1,
+      "maxItems": 256
+    },
+    "bus": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "enum": [
+                "custom"
+              ]
+            },
+            "profile": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$"
+            },
+            "ports": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120,
+                "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$"
+              },
+              "minItems": 1,
+              "maxItems": 32
+            }
+          },
+          "required": [
+            "kind",
+            "profile",
+            "ports"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "enum": [
+                "i2c"
+              ]
+            },
+            "address": {
+              "type": "integer",
+              "minimum": 8,
+              "maximum": 119
+            }
+          },
+          "required": [
+            "kind",
+            "address"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "enum": [
+                "spi"
+              ]
+            },
+            "mode": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3
+            },
+            "order": {
+              "enum": [
+                "msb",
+                "lsb"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "mode",
+            "order"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "enum": [
+                "1-wire"
+              ]
+            },
+            "rom": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "pattern": "^[a-fA-F0-9]{16}$"
+            }
+          },
+          "required": [
+            "kind",
+            "rom"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "enum": [
+                "single-wire"
+              ]
+            },
+            "profile": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$"
+            },
+            "lowUs": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000000
+            },
+            "highUs": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000000
+            }
+          },
+          "required": [
+            "kind",
+            "profile",
+            "lowUs",
+            "highUs"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "enum": [
+                "uart"
+              ]
+            },
+            "baud": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 12000000
+            },
+            "format": {
+              "enum": [
+                "8N1",
+                "8N2",
+                "8E1",
+                "8O1"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "baud",
+            "format"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "enum": [
+                "rs485"
+              ]
+            },
+            "baud": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 12000000
+            },
+            "format": {
+              "enum": [
+                "8N1",
+                "8N2",
+                "8E1",
+                "8O1"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "baud",
+            "format"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "enum": [
+                "modbus-rtu"
+              ]
+            },
+            "baud": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 12000000
+            },
+            "format": {
+              "enum": [
+                "8N1",
+                "8N2",
+                "8E1",
+                "8O1"
+              ]
+            },
+            "transport": {
+              "enum": [
+                "rs485"
+              ]
+            },
+            "unit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 247
+            }
+          },
+          "required": [
+            "kind",
+            "baud",
+            "format",
+            "transport",
+            "unit"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "enum": [
+                "pins"
+              ]
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    "inputs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$"
+          },
+          "unit": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "min": {
+            "type": "number"
+          },
+          "max": {
+            "type": "number"
+          },
+          "initial": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "unit",
+          "min",
+          "max",
+          "initial"
+        ]
+      },
+      "minItems": 0,
+      "maxItems": 32
+    },
+    "driver": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$"
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "request": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255
+            },
+            "minItems": 0,
+            "maxItems": 256
+          },
+          "reply": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "input": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120,
+                      "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$"
+                    },
+                    "format": {
+                      "enum": [
+                        "u8",
+                        "i8",
+                        "u16be",
+                        "i16be",
+                        "u16le",
+                        "i16le"
+                      ]
+                    },
+                    "scale": {
+                      "type": "number"
+                    },
+                    "offset": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "input",
+                    "format",
+                    "scale",
+                    "offset"
+                  ]
+                }
+              ]
+            },
+            "minItems": 0,
+            "maxItems": 256
+          },
+          "state": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$"
+          },
+          "next": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$"
+          }
+        },
+        "required": [
+          "request",
+          "reply"
+        ]
+      },
+      "minItems": 1,
+      "maxItems": 128
+    }
+  },
+  "required": [
+    "version",
+    "id",
+    "match",
+    "pins",
+    "bus",
+    "inputs"
+  ],
+  "oneOf": [
+    {
+      "required": [
+        "driver"
+      ]
+    },
+    {
+      "required": [
+        "rules"
+      ]
+    }
+  ]
+}

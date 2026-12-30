@@ -1,0 +1,97 @@
+{
+	"name": "esp-cosim",
+	"uuid": "889827918f67494fa4564ff756e49388",
+	"displayName": "Prelude",
+	"description": "读取嘉立创 EDA 原理图，加载已有 ESP32 固件，在本地仿真并展示虚拟外设状态",
+	"version": "0.0.1",
+	"publisher": "Prelude",
+	"engines": {
+		"eda": "^4.1.0"
+	},
+	"license": "Apache-2.0",
+	"repository": {
+		"type": "extension-store",
+		"url": ""
+	},
+	"categories": "Schematic",
+	"keywords": [
+		"Tool",
+		"Simulation"
+	],
+	"images": {
+		"logo": "./images/logo.png"
+	},
+	"homepage": "",
+	"bugs": "",
+	"activationEvents": {},
+	"entry": "./dist/index",
+	"dependentExtensions": {},
+	"headerMenus": {
+		"sch": [
+			{
+				"id": "espCosimMenu",
+				"title": "嵌入式仿真",
+				"menuItems": [
+					{
+						"id": "convertSheet",
+						"title": "更新/转换到仿真",
+						"registerFn": "convertSheet"
+					},
+					{
+						"id": "stageSheet",
+						"title": "转换并手动绑定器件",
+						"registerFn": "stageSheet"
+					},
+					{
+						"id": "openPanel",
+						"title": "原理图数据与导出",
+						"registerFn": "openPanel"
+					},
+					{
+						"id": "about",
+						"title": "关于",
+						"registerFn": "about"
+					}
+				]
+			}
+		],
+		"simulationSchematicSimulIDE": [
+			{
+				"id": "espSimPage",
+				"title": "嵌入式仿真",
+				"menuItems": [
+					{
+						"id": "nativerunLocal",
+						"title": "绑定本地固件",
+						"registerFn": "runLocal"
+					},
+					{
+						"id": "mapDevices",
+						"title": "器件与引脚映射",
+						"registerFn": "mapDevices"
+					},
+					{
+						"id": "nativeAnalyzer",
+						"title": "逻辑分析仪",
+						"registerFn": "analyzer"
+					},
+					{
+						"id": "nativestep",
+						"title": "单步到下一次采样变化",
+						"registerFn": "step"
+					},
+					{
+						"id": "nativetrace",
+						"title": "主控固件与日志",
+						"registerFn": "trace"
+					},
+					{
+						"id": "nativestop",
+						"title": "解除图页绑定",
+						"registerFn": "stop"
+					}
+				]
+			}
+		]
+	}
+}

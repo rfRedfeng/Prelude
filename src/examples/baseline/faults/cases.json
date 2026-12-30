@@ -1,0 +1,37 @@
+{
+  "circuit": "thermal",
+  "firmware": "hal.bin",
+  "engine": "stm32f1.hsi8",
+  "ports": { "PA5": 5, "PB6": 22, "PB7": 23 },
+  "cases": [
+    {
+      "id": "sda-open",
+      "sensor": { "sda": "OPEN", "scl": "SCL", "address": 68 },
+      "nets": { "U2.1": "OPEN" },
+      "steps": [{ "us": 25000, "temperature": 30, "lit": false, "read": false, "error": true }]
+    },
+    {
+      "id": "address-45",
+      "sensor": { "sda": "SDA", "scl": "SCL", "address": 69 },
+      "nets": { "U2.2": "3V3" },
+      "steps": [{ "us": 25000, "temperature": 30, "lit": false, "read": false, "error": true }]
+    },
+    {
+      "id": "sda-scl-reversed",
+      "sensor": { "sda": "SCL", "scl": "SDA", "address": 68 },
+      "nets": { "U2.1": "SCL", "U2.4": "SDA" },
+      "steps": [{ "us": 25000, "temperature": 30, "lit": false, "read": false, "error": true }]
+    },
+    {
+      "id": "sda-reconnect",
+      "sensor": { "sda": "REMOTE", "scl": "SCL", "address": 68 },
+      "circuit": "thermal-switch",
+      "steps": [
+        { "us": 55000, "SW2": false, "temperature": 30, "lit": false, "read": false, "error": true },
+        { "us": 55000, "SW2": true, "temperature": 30, "lit": true, "read": true },
+        { "us": 55000, "SW2": false, "temperature": 30, "lit": false, "read": false, "error": true },
+        { "us": 55000, "SW2": true, "temperature": 30, "lit": true, "read": true }
+      ]
+    }
+  ]
+}

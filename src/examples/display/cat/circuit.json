@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "supply": {
+    "power": "3V3",
+    "ground": "GND",
+    "volts": 3.3
+  },
+  "parts": [
+    {
+      "uid": "U1",
+      "ref": "U1",
+      "profile": "espressif.c3-wroom-02-n4.rev1",
+      "version": 1,
+      "terminals": {
+        "VDD": "3V3",
+        "EN": "3V3",
+        "IO4": "SDA",
+        "IO5": "SCL",
+        "IO6": null,
+        "IO7": null,
+        "IO8": null,
+        "IO9": null,
+        "GND": "GND",
+        "IO10": null,
+        "RXD": null,
+        "TXD": null,
+        "IO18": null,
+        "IO19": null,
+        "IO3": null,
+        "IO2": null,
+        "IO1": null,
+        "IO0": null,
+        "EP": "GND"
+      }
+    },
+    {
+      "uid": "OLED1",
+      "ref": "OLED1",
+      "profile": "oled.ssd1306-i2c",
+      "version": 1,
+      "terminals": {
+        "GND": "GND",
+        "VCC": "3V3",
+        "SCL": "SCL",
+        "SDA": "SDA"
+      }
+    },
+    {
+      "uid": "LCD1",
+      "ref": "LCD1",
+      "profile": "lcd.hd44780-pcf8574",
+      "version": 1,
+      "terminals": {
+        "GND": "GND",
+        "VCC": "3V3",
+        "SCL": "SCL",
+        "SDA": "SDA"
+      }
+    },
+    {
+      "uid": "R1",
+      "ref": "R1",
+      "profile": "generic.resistor",
+      "version": 1,
+      "terminals": {
+        "P": "3V3",
+        "N": "SCL"
+      },
+      "ohms": 4700
+    },
+    {
+      "uid": "R2",
+      "ref": "R2",
+      "profile": "generic.resistor",
+      "version": 1,
+      "terminals": {
+        "P": "3V3",
+        "N": "SDA"
+      },
+      "ohms": 4700
+    }
+  ],
+  "omitted": []
+}

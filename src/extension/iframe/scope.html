@@ -1,0 +1,483 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>示波器</title>
+<style>
+:root{color-scheme:dark;--bg:#151b23;--line:#303d4c;--muted:#a1afbf;--text:#e6edf6;--accent:#79bffd;--mono:Consolas,'SFMono-Regular','Liberation Mono',monospace}
+*{box-sizing:border-box}
+body{margin:0;height:100vh;background:var(--bg);color:var(--text);font:12px/1.4 'Segoe UI','Microsoft YaHei',sans-serif;display:flex;flex-direction:column}
+header,section,footer,.group,label,button,.metric{display:flex;align-items:center}
+header,section,footer{flex:none;gap:9px;padding:7px 12px;border-bottom:1px solid var(--line)}
+header{background:#202731;flex-wrap:wrap}
+h1{display:flex;gap:7px;align-items:center;font-size:15px;font-weight:600;margin:0 5px 0 0;letter-spacing:.5px}
+button,select,input{font:inherit;color:inherit;padding:4px 8px;background:#25303d;border:1px solid #3b4a5c;border-radius:5px;min-height:27px}
+button,select{cursor:pointer;white-space:nowrap}
+button{justify-content:center;gap:6px}
+button:hover:enabled,select:hover:enabled{border-color:#7792b3;background:#2f4054}
+button:disabled,select:disabled,input:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+#record{background:#186abc;border-color:#378ad6;color:white;font-weight:600;min-width:92px}
+#record:hover:enabled{background:#217bcf}
+#record.stop{background:#713542;border-color:#a95664}
+#state{color:#71dfc0;white-space:nowrap}
+#state.warn{color:#efc882}
+label{gap:5px}
+label,footer,.soft,small{color:var(--muted)}
+select,input{color:var(--text)}
+.grow{flex:1}
+.digit,b,output{font:12px var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+#channels{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.chan{min-width:0;justify-content:flex-start;position:relative;border-color:transparent;background:transparent;padding:1px 4px;gap:7px}
+.chan span{overflow:hidden;text-overflow:ellipsis;font-size:11px;color:#b4c3d1}
+.chan b{font-weight:bold;font-size:12px;border-radius:3px;padding:3px 5px;color:#111923;background:var(--ch)}
+.chan output{font-size:13px;margin-left:auto;color:var(--ch)}
+.chan[aria-pressed=false] b{color:var(--muted);background:#303b48}
+.chan[aria-pressed=false] output{color:var(--muted)}
+.chan:disabled{opacity:.67}
+#screen{position:relative;flex:1;min-height:145px;background:#0b1119;overflow:hidden}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair;position:absolute;inset:0}
+#prompt{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;color:#a5b5c8;font-size:13px;pointer-events:none;max-width:90%;background:#111925ed;border-radius:4px;padding:8px 16px}
+#prompt:empty{display:none}
+#tools{gap:8px;flex-wrap:wrap;border-top:1px solid var(--line);background:#1b222d}
+.group{gap:0}
+.group button{border-radius:0;min-width:26px;padding:1px 6px;font:bold 15px var(--mono)}
+.group button:first-child{border-radius:5px 0 0 5px}
+.group button:last-child{border-radius:0 5px 5px 0}
+.group output{display:grid;place-items:center;height:27px;min-width:95px;background:#101721;border-block:1px solid var(--line)}
+#threshold{font:12px var(--mono);width:64px}
+#trigger{color:#f2ce84}
+#auto{color:#a8d8ff}
+#metrics{display:grid;grid-template-columns:1.4fr 1.4fr 1.4fr 1fr 1fr;gap:7px;background:#181f29}
+.metric{flex-direction:column;align-items:stretch;padding:0 9px;border-left:1px solid var(--line);gap:3px;min-width:0}
+.metric:first-child{padding-left:0;border:0}
+.metric label{font-size:11px;justify-content:space-between}
+.metric output{text-overflow:ellipsis;overflow:hidden;font-size:15px;font-weight:600}
+#tagA,#valueA{color:#7eddff}
+#tagB,#valueB{color:#ffd687}
+#valueDelta{color:#d1e1f4}
+#metricFreq,#metricDuty{justify-content:space-between}
+#freq,#duty{color:var(--source,#e2edf6)}
+footer{display:flex;flex-wrap:nowrap;background:#131922;padding:5px 24px 5px 12px;border-bottom:0;font-size:11px;min-height:25px}
+#note{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#clock{font-size:11px}
+#stats{white-space:nowrap}
+@media(max-width:815px),(max-height:475px){
+ header,section{padding:5px 7px;gap:6px}
+ button,select{padding:3px 6px}
+ #tools{gap:6px}
+ .group output{min-width:82px;font-size:11px}
+ .group button{min-width:23px;padding:2px 4px}
+ .chan{gap:5px;padding:0}
+ .chan output{font-size:12px}
+ .metric{padding:0 5px}
+ .metric output{font-size:14px}
+ .metric label b{font-size:11px}
+ #stats,.optional{display:none}
+ #channels{gap:6px}
+ footer{padding-block:3px}
+}
+@media(max-width:700px){
+ h1{font-size:13px;margin:0}
+ h1 svg,#tools .grow,.chan span{display:none}
+ #record{min-width:76px}
+ #tools{gap:4px}
+ .group output{min-width:74px}
+ #threshold{width:54px;padding:2px}
+ #metrics{gap:2px}
+ #metrics output{font-size:12px}
+ #metrics b{font-size:10px}
+ button,select{padding:3px 4px}
+}
+</style>
+</head>
+<body>
+<header>
+<h1><svg width="23" height="19" viewBox="0 0 24 19" aria-hidden="true"><path d="M1 14H5V4H13V14H20V4H23" fill="none" stroke="#69e4c5" stroke-width="2" stroke-linejoin="round"/></svg>示波器</h1>
+<label><span class="optional">采集时长</span><select id="duration" aria-label="采集时长"><option value="1">1 ms</option><option value="5">5 ms</option><option value="10">10 ms</option><option value="20">20 ms</option><option value="100">100 ms</option><option value="250" selected>250 ms</option><option value="500">500 ms</option><option value="1000">1 s</option><option value="2000">2 s</option></select></label>
+<button id="record" disabled>● 单次采集</button>
+<span id="state" role="status">等待连接</span><span id="stats" class="soft digit"></span>
+<div class="grow"></div>
+<button id="live" disabled>看实时</button>
+<button id="csv" disabled>电压 CSV</button>
+<button id="meter" disabled>电压电流表</button>
+</header>
+<section id="channels" aria-label="通道与末值"></section>
+<div id="screen">
+<canvas id="plot" aria-label="示波器电压波形，横轴为仿真时间，纵轴为相对地电压"></canvas>
+<div id="prompt" role="status">等待连接</div>
+</div>
+<section id="tools">
+<div class="group">
+<button id="minus" title="扩大可见时间范围" aria-label="时间轴缩小">−</button>
+<output id="timeDiv" title="每格时间">—</output>
+<button id="plus" title="缩小可见时间范围" aria-label="时间轴放大">+</button>
+</div>
+<div class="group">
+<button id="vMinus" title="扩大可见电压范围" aria-label="电压轴缩小">−</button>
+<output id="voltDiv" title="每格电压">—</output>
+<button id="vPlus" title="缩小可见电压范围" aria-label="电压轴放大">+</button>
+</div>
+<button id="auto" title="显示整段记录并适配电压范围">适配</button>
+<div class="grow"></div>
+<label><span class="optional">测量</span><select id="source" aria-label="测量和触发通道" disabled></select></label>
+<select id="edge" aria-label="触发边沿"><option value="up">上升沿</option><option value="down">下降沿</option></select>
+<label><input id="threshold" type="number" value="1.65" step="any" aria-label="触发电压">V</label>
+<button id="trigger" disabled title="定位记录中下一处越过门限的边沿">定位</button>
+</section>
+<section id="metrics" aria-label="当前通道游标与周期测量">
+<div class="metric"><label><strong id="tagA">A</strong><b id="timeA">—</b></label><output id="valueA">—</output></div>
+<div class="metric"><label><strong id="tagB">B</strong><b id="timeB">—</b></label><output id="valueB">—</output></div>
+<div class="metric"><label>B − A<b id="timeDelta">—</b></label><output id="valueDelta">—</output></div>
+<div class="metric" id="metricFreq" title="按当前视窗内最后一个完整周期计算"><label>频率</label><output id="freq">—</output></div>
+<div class="metric" id="metricDuty" title="最后一个完整周期内的高电平时间占比"><label>占空比</label><output id="duty">—</output></div>
+</section>
+<footer><span id="note"></span><span class="digit" id="clock"></span></footer>
+<script src="../iframe/sizing.js"></script>
+<script type="module">
+'use strict';
+const $=id=>document.getElementById(id);
+const text=(id,v)=>$(id).textContent=v;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const colors=['#62edbf','#ffca66','#73baff','#ce98ff'];
+const names=['CH1','CH2','CH3','CH4'];
+const number=c=>Number(c.channel[1]);
+const volts=v=>Number.isFinite(v)?v.toFixed(4)+' V':'—';
+const stamp=ps=>{
+ const n=Math.abs(ps);
+ const [factor,unit]=n>=1e12?[1e12,'s']:n>=1e9?[1e9,'ms']:n>=1e6?[1e6,'µs']:n>=1e3?[1e3,'ns']:[1,'ps'];
+ return +(ps/factor).toFixed(4)+' '+unit;
+};
+const hertz=hz=>hz>=1e6?+(hz/1e6).toFixed(3)+' MHz':hz>=1e3?+(hz/1e3).toFixed(3)+' kHz':+hz.toFixed(3)+' Hz';
+const bus=eda.sys_MessageBus,topic='esp-cosim-telemetry-v51';
+let s,slot=-1,session,job,shot,latest=0,live=true,manualTime=false,manualVolts=false;
+let wave={rows:[],a:0,b:1},start=0,span=1,center=0,vDiv=1;
+let source=0,available=[],cursor=[.25,.75],moving,triggerAt=null,notice='',lastPoll=0;
+const enabled=[true,true,true,true];
+const send=(type,fields={})=>{if(slot>=0)bus.publish('esp-cosim-control-v51',{slot,type,startedAt:session,...fields});};
+installGrip((width,height)=>send('resize',{width,height}),true);
+const full=()=>Math.max(1,wave.b-wave.a);
+const trigger=()=>$('threshold').valueAsNumber;
+const shown=i=>enabled[i]&&available.some(c=>number(c)===i);
+const plot=$('plot');
+const chan=names.map((name,i)=>{
+ const button=document.createElement('button');
+ button.className='chan';
+ button.style.setProperty('--ch',colors[i]);
+ const tag=document.createElement('b'),label=document.createElement('span'),value=document.createElement('output');
+ tag.textContent=name;label.textContent='未接入';value.textContent='—';
+ button.append(tag,label,value);button.disabled=true;
+ button.onclick=()=>{
+  enabled[i]=!enabled[i];
+  if(enabled[i])source=i;
+  configure();resetTrigger();adapt();draw();
+ };
+ $('channels').append(button);
+ return {button,label,value};
+});
+function configure(){
+ if(!shown(source))source=names.findIndex((_,i)=>shown(i));
+ const input=$('source');
+ input.replaceChildren();
+ for(const [i,{label,button,value}] of chan.entries()){
+  const clip=available.find(c=>number(c)===i);
+  label.textContent=clip?.label||clip?.net||(clip?'已接入':'未接入');
+  button.disabled=!clip;
+  button.title=names[i]+' · '+label.textContent+(clip?' · 单击切换显示':'');
+  button.setAttribute('aria-pressed',String(!!shown(i)));
+  value.textContent=clip&&!enabled[i]?'关闭':'—';
+  if(shown(i))input.add(new Option(names[i],String(i)));
+ }
+ input.value=String(source);input.disabled=source<0;
+ document.body.style.setProperty('--source',colors[source]||'#c4cfdb');
+ input.style.color=colors[source]||'';
+}
+// Each row is an absolute time in ps followed by D0..D3 in volts.
+// A missing sample breaks both the trace and any possible period.
+function indexAt(rows,ps){
+ let a=0,b=rows.length;
+ while(a<b){
+  const mid=(a+b)>>>1;
+  if(rows[mid][0]<=ps)a=mid+1;else b=mid;
+ }
+ return a-1;
+}
+function measure(rows,column,lo,hi,level,rising){
+ const result={edges:[],cycle:null};
+ if(!Number.isFinite(level))return result;
+ let prior,first,middle;
+ for(const row of rows){
+  const t=row[0],v=row[column];
+  if(t>hi)break;
+  if(!Number.isFinite(v)){prior=first=middle=undefined;continue;}
+  const high=v>=level;
+  if(t>=lo&&prior!=null&&high!==prior){
+   if(high===rising){
+    result.edges.push(t);
+    if(first!=null&&middle>first&&middle<t){
+     const period=t-first;
+     result.cycle={hz:1e12/period,duty:100*(rising?middle-first:t-middle)/period};
+    }
+    first=t;middle=undefined;
+   }else if(first!=null)middle=t;
+  }
+  prior=high;
+ }
+ return result;
+}
+function adapt(){
+ if(manualVolts)return;
+ let lo=0,hi=0;
+ for(const row of wave.rows)for(const c of available){
+  const i=number(c),v=row[i+1];
+  if(enabled[i]&&Number.isFinite(v)){lo=Math.min(lo,v);hi=Math.max(hi,v);}
+ }
+ const step=(hi-lo)/7;
+ const decade=10**Math.floor(Math.log10(Math.max(step,.001)));
+ vDiv=step>0?([1,1.25,2,2.5,5,10].find(x=>x*decade>=step)??10)*decade:1;
+ center=Math.round((hi+lo)/vDiv)*vDiv/2;
+}
+function resetTrigger(){triggerAt=null;notice='';}
+function resetView(){
+ manualTime=manualVolts=false;
+ start=wave.a;span=full();cursor=[.25,.75];resetTrigger();adapt();
+}
+function zoom(size,fraction=.5){
+ const pivot=start+span*fraction;
+ span=clamp(size,Math.min(10,full()),full());
+ start=clamp(pivot-span*fraction,wave.a,wave.b-span);
+ manualTime=span<full();
+ draw();
+}
+function locate(){
+ const edges=measure(wave.rows,source+1,wave.a,wave.b,trigger(),$('edge').value==='up').edges;
+ if(!edges.length){triggerAt=null;notice='当前记录中没有匹配的边沿';draw();return;}
+ const index=Math.max(0,edges.findIndex(t=>t>(triggerAt??-Infinity)));
+ triggerAt=edges[index];
+ // Frame dense pulses by their actual edge spacing. Never zoom back out
+ // if the user is already inspecting a smaller part of a waveform.
+ const gap=index+1<edges.length?edges[index+1]-triggerAt:triggerAt-edges[index-1];
+ if(gap>0)span=Math.min(span,Math.max(10,4*gap));
+ manualTime=true;
+ start=clamp(triggerAt-span/2,wave.a,wave.b-span);
+ // Remain on the two plateaus adjacent to the selected edge even at
+ // very low duty cycles. Changes on other channels do not bound them.
+ const rows=wave.rows,k=indexAt(rows,triggerAt),col=source+1;
+ let prev=k-1,next=k+1;
+ while(prev>0&&rows[prev-1][col]===rows[k-1][col])prev--;
+ while(next<rows.length&&rows[next][col]===rows[k][col])next++;
+ const before=Math.max(start,rows[prev][0]);
+ const after=Math.min(start+span,rows[next]?.[0]??wave.b);
+ cursor=[(triggerAt-Math.min(span*.12,(triggerAt-before)/2)-start)/span,
+         (triggerAt+Math.min(span*.12,(after-triggerAt)/2)-start)/span];
+ notice='触发位置 '+stamp(triggerAt)+' · 再次定位可查看下一处';
+ draw();
+}
+function draw(){
+ const w=plot.clientWidth,h=plot.clientHeight;
+ if(!w||!h)return;
+ const d=Math.min(2,window.devicePixelRatio||1);
+ if(plot.width!==Math.round(w*d)||plot.height!==Math.round(h*d)){
+  plot.width=Math.round(w*d);plot.height=Math.round(h*d);
+ }
+ const c=plot.getContext('2d');
+ c.setTransform(d,0,0,d,0,0);
+ c.clearRect(0,0,w,h);
+ const x0=55,x1=w-15,y0=23,y1=h-22;
+ const x=ps=>x0+(ps-start)*(x1-x0)/span;
+ const y=v=>(y1+y0)/2-(v-center)*(y1-y0)/(8*vDiv);
+ function line(ax,ay,bx,by,ink,weight=1){
+  c.beginPath();c.moveTo(ax,ay);c.lineTo(bx,by);c.strokeStyle=ink;c.lineWidth=weight;c.stroke();
+ }
+ function label(value,xx,yy,ink='#93a9bf',align='center'){
+  c.textAlign=align;c.fillStyle=ink;c.fillText(value,xx,yy);
+ }
+ c.font='11px Consolas,monospace';c.textBaseline='middle';
+ for(let i=0;i<=8;i++){
+  const yy=y0+(y1-y0)*i/8,v=center+(4-i)*vDiv;
+  line(x0,yy,x1,yy,Math.abs(v)<1e-10?'#546476':'#233141');
+  if(h>210||i%2===0)label(+v.toFixed(6)+' V',x0-7,yy,'#9eb0c4','right');
+ }
+ for(let j=0;j<=10;j++){
+  const xx=x0+(x1-x0)*j/10;
+  line(xx,y0,xx,y1,'#233141');
+  if(j%2===0)label(stamp(start+span*j/10),xx,h-10,'#9eb0c4',!j?'left':j===10?'right':'center');
+  for(let k=1;k<5&&j<10;k++){
+   const tick=xx+(x1-x0)*k/50,yy=(y0+y1)/2;
+   line(tick,yy-2,tick,yy+2,'#344459');
+  }
+ }
+ const rows=wave.rows;
+ const visible=names.map((_,i)=>i).filter(shown).sort((a,b)=>Number(a===source)-Number(b===source));
+ const leftIndex=Math.max(0,indexAt(rows,start)),rightIndex=indexAt(rows,start+span);
+ let hasValues=false;
+ const level=trigger();
+ c.save();c.beginPath();c.rect(x0,y0,x1-x0,y1-y0);c.clip();
+ if(Number.isFinite(level)&&source>=0){
+  c.setLineDash([3,6]);line(x0,y(level),x1,y(level),'#84623a');c.setLineDash([]);
+ }
+ for(const i of visible){
+  const col=i+1;
+  chan[i].value.textContent=volts(rows[rightIndex]?.[col]);
+  c.beginPath();
+  let previous;
+  for(let j=leftIndex;j<=rightIndex;j++){
+   const row=rows[j],xx=x(Math.max(row[0],start)),value=row[col];
+   if(Number.isFinite(previous))c.lineTo(xx,y(previous));
+   if(Number.isFinite(value)){
+    if(Number.isFinite(previous))c.lineTo(xx,y(value));
+    else c.moveTo(xx,y(value));
+    hasValues=true;
+   }
+   previous=value;
+  }
+  if(Number.isFinite(previous))c.lineTo(x1,y(previous));
+  c.strokeStyle=colors[i];c.lineWidth=i===source?1.7:1.35;c.lineJoin='round';c.stroke();
+ }
+ c.restore();
+ if(triggerAt!=null&&triggerAt>=start&&triggerAt<=start+span){
+  const xx=x(triggerAt);
+  c.setLineDash([4,5]);line(xx,y0,xx,y1,'#ffb253');c.setLineDash([]);
+  label('T',xx,11,'#ffb253');
+ }
+ const values=[];
+ for(const [i,key] of ['A','B'].entries()){
+  const t=start+cursor[i]*span,xx=x(t),color=i?'#ffd687':'#7eddff';
+  const v=source>=0?rows[indexAt(rows,t)]?.[source+1]:null;
+  values.push(v);
+  text('time'+key,hasValues?stamp(t):'—');text('value'+key,volts(v));
+  if(!hasValues)continue;
+  c.setLineDash([3,3]);line(xx,y0,xx,y1,color);c.setLineDash([]);
+  c.fillStyle=color;c.fillRect(xx-9,3,18,15);label(key,xx,11,'#101b26');
+  if(Number.isFinite(v)&&y(v)>=y0&&y(v)<=y1){
+   c.beginPath();c.arc(xx,y(v),3.4,0,Math.PI*2);c.fillStyle=color;c.fill();
+  }
+ }
+ const stats=source>=0?measure(rows,source+1,start,start+span,level,$('edge').value==='up'):{};
+ text('timeDelta',hasValues?stamp((cursor[1]-cursor[0])*span):'—');
+ text('valueDelta',values.every(Number.isFinite)?volts(values[1]-values[0]):'—');
+ text('freq',stats.cycle?hertz(stats.cycle.hz):'—');
+ text('duty',stats.cycle?stats.cycle.duty.toFixed(2)+' %':'—');
+ text('timeDiv',rows.length?stamp(span/10)+'/格':'—');
+ text('voltDiv',vDiv>=1?+vDiv.toFixed(4)+' V/格':+(vDiv*1000).toFixed(3)+' mV/格');
+ const connected=s?.scope?.clips?.some(c=>c.channel==='GND');
+ text('prompt',s?.scope?.edited?'接线已变更，请停机核对':!connected?'请接好示波器参考地 GND':!available.length?'请连接至少一个信号通道':!visible.length?'请打开通道':!rows.length?'等待仿真电压采样':!hasValues?'当前时间范围没有有效电压':'');
+ text('note',!Number.isFinite(level)?'请填写有效的触发电压':notice||(!hasValues?'横轴为仿真时间 · 纵轴为相对地电压':names[source]+' · '+(stats.cycle?'末个完整周期':'未捕获完整周期')+' · 拖动 A / B 读数 · 滚轮缩放'));
+ $('trigger').disabled=!hasValues||!Number.isFinite(level);
+}
+function refresh(reset){
+ const a=s.scope,rows=a.recent||[],lastEnd=wave.b;
+ wave=!live&&shot?shot:{rows,a:rows[0]?.[0]??0,b:a.now};
+ const inputs=(!live&&shot?shot.channels:a.clips).filter(c=>/^D[0-3]$/.test(c.channel));
+ if(JSON.stringify(available)!==JSON.stringify(inputs)){
+  available=inputs;configure();
+ }
+ if(reset)resetView();
+ else{
+  span=manualTime?Math.min(span,full()):full();
+  if(triggerAt!=null&&triggerAt<wave.a)resetTrigger();
+  start=manualTime&&(triggerAt!=null||lastEnd===wave.b)?clamp(start,wave.a,wave.b-span):wave.b-span;
+  adapt();
+ }
+ draw();
+}
+function controls(){
+ const a=s.scope,seg=a.segment,running=seg&&!seg.done;
+ const attached=a.clips.length>=2&&a.clips.some(c=>c.channel==='GND');
+ $('record').disabled=!!a.edited||!attached||!!job;
+ $('record').classList.toggle('stop',!!a.armed||!!running);
+ text('record',a.armed?'取消等待':running?'■ 结束采集':'● 单次采集');
+ $('duration').disabled=!!a.armed||!!running;
+ $('meter').disabled=false;
+ $('live').disabled=!shot;text('live',live?'看采集段':'看实时');
+ $('csv').disabled=!shot||live||!shot.rows.length;
+ $('state').classList.toggle('warn',!!a.edited||!attached||!!seg?.full);
+ text('state',a.edited?'请核对接线':job?'载入中':a.armed?'等待启动':running?(s.paused?'已暂停':'采集中'):!live&&shot?(seg.full?'缓存已满':'采集完成'):!attached?'未接入':s.connected?(s.paused?'已暂停':'实时观测'):'已接线');
+ text('stats',!live&&shot?stamp(shot.b-shot.a)+' · '+shot.rows.length+' 组':running?stamp(a.now-seg.start):'');
+ text('clock','仿真时间 '+stamp(a.now));
+}
+function requestChunk(){
+ if(!job)return;
+ latest=Date.now();send('segment',{id:job.id,index:job.index});
+}
+function receive(msg){
+ if(!job||msg.startedAt!==session||msg.id!==job.id||msg.index!==job.index)return;
+ job.rows.push(...msg.rows);
+ if(job.rows.length<job.count){job.index++;requestChunk();return;}
+ shot={id:job.id,a:job.start,b:job.end,rows:job.rows,channels:job.channels};
+ job=null;live=false;refresh(true);controls();
+}
+function render(next){
+ const a=next.scope;
+ if(!Array.isArray(a?.clips))return;
+ slot=next.panels.indexOf('@scope');
+ if(slot<0)return;
+ const changed=session!==next.startedAt||!s;
+ s=next;
+ if(changed){session=s.startedAt;shot=job=null;live=true;}
+ if(a.edited||!a.clips.some(c=>c.channel==='GND')){
+  shot=job=null;live=true;available=[];configure();
+  wave={a:0,b:1,rows:[]};resetView();draw();controls();return;
+ }
+ const seg=a.segment;
+ if(!seg?.done){
+  shot=job=null;live=true;
+ }else if(seg.id!==shot?.id&&seg.id!==job?.id){
+  shot=null;live=true;
+  job={...seg,index:0,rows:[]};requestChunk();
+ }else if(job&&Date.now()-latest>1500)requestChunk();
+ if(live)refresh(changed);
+ controls();
+}
+$('meter').onclick=()=>send('meter');
+$('record').onclick=()=>send('acquisition',{duration:s.scope.armed||s.scope.segment&&!s.scope.segment.done?0:Number($('duration').value)});
+$('csv').onclick=()=>send('csv',{id:shot.id});
+$('live').onclick=()=>{live=!live;if(live)send('poll',{live:true});refresh(true);controls();};
+$('auto').onclick=()=>{resetView();draw();};
+$('plus').onclick=()=>zoom(span/2);
+$('minus').onclick=()=>zoom(span*2);
+function scaleVoltage(k){
+ manualVolts=true;
+ vDiv=clamp(vDiv*k,.000001,10000);
+ draw();
+}
+$('vMinus').onclick=()=>scaleVoltage(2);
+$('vPlus').onclick=()=>scaleVoltage(.5);
+$('source').onchange=()=>{source=Number($('source').value);configure();resetTrigger();draw();};
+$('threshold').oninput=$('edge').onchange=()=>{resetTrigger();draw();};
+$('trigger').onclick=locate;
+const fraction=e=>clamp((e.offsetX-55)/(plot.clientWidth-70),0,1);
+plot.onwheel=e=>{e.preventDefault();zoom(span*(e.deltaY>0?1.45:.69),fraction(e));};
+plot.onpointerdown=e=>{
+ const f=fraction(e);
+ const i=Math.abs(f-cursor[0])<Math.abs(f-cursor[1])?0:1;
+ moving={cursor:Math.abs(f-cursor[i])*(plot.clientWidth-70)<14?i:-1,x:e.clientX,y:e.clientY,start,center};
+ plot.setPointerCapture(e.pointerId);
+};
+plot.onpointermove=e=>{
+ if(!moving)return;
+ if(moving.cursor>=0)cursor[moving.cursor]=fraction(e);
+ else{
+  start=clamp(moving.start-(e.clientX-moving.x)*span/(plot.clientWidth-70),wave.a,wave.b-span);
+  if(Math.abs(e.clientY-moving.y)>3)manualVolts=true;
+  center=moving.center+(e.clientY-moving.y)*8*vDiv/(plot.clientHeight-45);
+ }
+ draw();
+};
+plot.onpointerup=plot.onpointercancel=plot.onlostpointercapture=()=>{moving=null;};
+const subs=[
+ bus.subscribe(topic,msg=>{if(msg.oscilloscope)render({...msg,scope:msg.oscilloscope});}),
+ bus.subscribe(topic+'-scope',render),bus.subscribe(topic+'-scope-segment',receive),
+];
+const timer=setInterval(()=>{
+ if(document.hidden)return;
+ if(slot<0){bus.publish('esp-cosim-control-v51','snapshot');return;}
+ if((!s.connected||s.paused||!live)&&!job&&Date.now()-lastPoll<1000)return;
+ lastPoll=Date.now();send('poll',{live});
+},360);
+window.addEventListener('resize',draw);
+window.addEventListener('pagehide',()=>{clearInterval(timer);subs.forEach(sub=>sub.cancel());});
+bus.publish('esp-cosim-control-v51','snapshot');
+</script>
+</body>
+</html>

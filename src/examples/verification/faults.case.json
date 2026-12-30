@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "name": "F103 SDA 断线与复接",
+  "steps": [
+    {
+      "us": 55000,
+      "inputs": [{ "uid": "U2", "name": "temperature", "value": 30 }, { "uid": "SW2", "name": "closed", "value": false }],
+      "checks": [
+        { "kind": "reads", "uid": "U2", "equals": 0 },
+        { "kind": "interrupts", "uid": "U1", "irq": 32, "min": 1 },
+        { "kind": "port", "uid": "U1", "io": 5, "level": false },
+        { "kind": "current", "uid": "D1", "equals": 0 }
+      ]
+    },
+    {
+      "us": 55000,
+      "inputs": [{ "uid": "U2", "name": "temperature", "value": 30 }, { "uid": "SW2", "name": "closed", "value": true }],
+      "checks": [
+        { "kind": "reads", "uid": "U2", "min": 1 },
+        { "kind": "interrupts", "uid": "U1", "irq": 32, "equals": 0 },
+        { "kind": "port", "uid": "U1", "io": 5, "level": true },
+        { "kind": "current", "uid": "D1", "min": 3.5, "max": 3.53 }
+      ]
+    },
+    {
+      "us": 55000,
+      "inputs": [{ "uid": "U2", "name": "temperature", "value": 30 }, { "uid": "SW2", "name": "closed", "value": false }],
+      "checks": [
+        { "kind": "reads", "uid": "U2", "equals": 0 },
+        { "kind": "interrupts", "uid": "U1", "irq": 32, "min": 1 },
+        { "kind": "port", "uid": "U1", "io": 5, "level": false },
+        { "kind": "current", "uid": "D1", "equals": 0 }
+      ]
+    },
+    {
+      "us": 55000,
+      "inputs": [{ "uid": "U2", "name": "temperature", "value": 30 }, { "uid": "SW2", "name": "closed", "value": true }],
+      "checks": [
+        { "kind": "reads", "uid": "U2", "min": 1 },
+        { "kind": "interrupts", "uid": "U1", "irq": 32, "equals": 0 },
+        { "kind": "port", "uid": "U1", "io": 5, "level": true },
+        { "kind": "current", "uid": "D1", "min": 3.5, "max": 3.53 }
+      ]
+    }
+  ]
+}

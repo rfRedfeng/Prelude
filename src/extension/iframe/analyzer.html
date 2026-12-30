@@ -1,0 +1,522 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>逻辑分析仪</title>
+<style>
+:root{color-scheme:dark;--bg:#191e25;--bg2:#202730;--rule:#34404d;--text:#e0e7f1;--muted:#96a7bc;--blue:#67b8ff;--mint:#62dfbd;--amb:#ffd17a}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);font:13px/1.5 'Segoe UI','Microsoft YaHei',sans-serif;display:flex;flex-direction:column;height:100vh}
+header,.row,footer,.tools,.legend{display:flex;align-items:center;gap:9px}
+header,.tools,footer{padding:10px 15px;border-bottom:1px solid var(--rule);background:var(--bg2)}
+header{min-height:54px;flex-wrap:wrap}
+b{font-weight:600}
+h1{font-size:15px;margin:0 9px 0 0;letter-spacing:.4px}
+small,label,.hint{color:var(--muted);font-size:12px}
+button,select{font:inherit;color:var(--text);background:#2b3440;border:1px solid #404d5d;border-radius:5px;padding:5px 11px;cursor:pointer}
+button:not(:disabled):hover,select:hover{background:#364659;border-color:#6f8ead}
+button:disabled,select:disabled{opacity:.44;cursor:default}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--blue)}
+#record{background:#2373c5;color:white;border-color:#398fe7;font-weight:600}
+#record.active{background:#773e40;border-color:#b75f65}
+#state{color:var(--mint);font:13px 'Microsoft YaHei',sans-serif}
+.grow{flex:1}
+.digit{font:12px Consolas,monospace;font-variant-numeric:tabular-nums}
+.tools{background:#1d232b;min-height:43px;padding-block:6px;flex-wrap:wrap}
+.tools button{padding:2px 9px}
+.tools select{font-size:12px;padding:3px 5px;max-width:150px}
+.chan{padding:2px 6px;background:#254941;color:var(--mint);font:bold 12px Consolas,monospace;border-radius:4px}
+.chan.b{background:#243f58;color:#80beff}
+#plot,#overview{display:block;width:100%;background:#12171e;cursor:crosshair;touch-action:none}
+#plot{min-height:216px;height:43vh;max-height:420px}
+#overview{height:34px;cursor:ew-resize;border-block:1px solid var(--rule);background:#1a212b}
+#scroll{flex:1;min-width:80px;accent-color:var(--blue);height:8px}
+#scale{min-width:88px;text-align:right;color:#c9dded}
+.legend{padding:7px 15px;min-height:33px}
+#readout{color:var(--amb)}
+#frames{flex:1;overflow:auto;min-height:74px}
+table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap}
+th{position:sticky;top:0;z-index:1;color:var(--muted);font-size:12px;font-weight:400;background:#252c36}
+td,th{padding:5px 16px;border-bottom:1px solid #2c3540}
+td{font:13px Consolas,'Microsoft YaHei',monospace}
+tr[data-i]{cursor:pointer}
+tr[data-i]:hover,tr.on{background:#243c53}
+td:nth-child(1){color:var(--muted);width:7%}
+td:nth-child(4){color:var(--blue)}
+.ack{color:var(--mint)}.nack{color:#ff878b}
+#empty{padding:15px;text-align:center;color:var(--muted)}
+footer{border-top:1px solid var(--rule);border-bottom:0;background:#1d232b;color:var(--muted);font-size:12px;min-height:30px;padding-block:6px}
+#export{margin-left:5px}
+#plot{height:41vh;min-height:205px}
+header{min-height:44px;padding:6px 12px}
+.tools{min-height:36px}
+.tools label{display:flex;gap:5px;align-items:center}
+.tools input[type=number]{background:#111820;color:var(--text);border:1px solid #435167;padding:3px 5px;border-radius:4px;width:62px}
+#baud{width:83px}
+#hook{display:flex;flex-direction:column;gap:16px;padding:24px 10%;overflow:auto;background:#191f27;flex:1}
+#rack{display:grid;grid-template-columns:auto minmax(170px,1fr) minmax(170px,1.3fr) auto;align-items:center;gap:10px 16px}
+#rack select{min-width:0}
+#rack .chan{padding:6px 10px;text-align:center}
+#rack .last{font:12px Consolas,monospace;color:var(--muted);min-width:66px}
+#bench{display:flex;flex-direction:column;min-height:0;flex:1}
+#frames{min-height:56px}
+#apply{background:#2268b0;border-color:#3482cb}
+#msg{color:var(--amb)}
+#overview{height:30px}
+.legend{padding:5px 15px}
+#volts{color:var(--mint)}
+#hook h2{margin:0;font-size:18px}
+#hook p{margin:0;color:#a6b6c9}
+#note{max-width:81%}
+#rack .chan[data-id=GND]{background:#313c49;color:#d9e2ec}
+footer{padding-right:25px}
+#rack[data-physical]{grid-template-columns:auto auto minmax(120px,1fr) auto}
+#rack[data-physical] .blank{color:#8494a6}
+#rack[data-physical] .linked{color:var(--mint)}
+#pages button{padding:1px 7px;font-size:12px}
+@media(max-width:820px),(max-height:510px){
+ header,.tools,.legend,footer{gap:6px;padding:4px 8px;min-height:28px}
+ header,.tools{flex-shrink:0}
+ #hook{padding:12px 4%;gap:10px}
+ #rack{grid-template-columns:auto minmax(95px,1fr) minmax(120px,1.5fr) auto;gap:7px 9px}
+ button,select{font-size:12px;padding:4px 6px}
+ #plot{min-height:145px;height:38vh}
+ #overview{height:23px}
+ #frames{min-height:52px}
+ #stats:empty,.legend #help{display:none}
+ #note{max-width:65%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ td,th{padding:3px 6px;font-size:12px}
+ footer{padding-right:25px}
+}
+@media(max-width:700px){header h1,.tools .grow{display:none}#stats{font-size:11px}#plot{min-height:155px}}
+@media(max-height:430px){#bench{overflow:auto}#plot,#overview,.legend{flex-shrink:0}}
+</style>
+</head>
+<body>
+<header>
+<h1>逻辑分析仪</h1>
+<button id="wire">接线</button>
+<label for="duration">采集时长</label>
+<select id="duration"><option value="5">5 ms</option><option value="50">50 ms</option><option value="250" selected>250 ms</option><option value="1000">1 s</option><option value="5000">5 s</option></select>
+<button id="record" disabled>● 单次采集</button>
+<span id="state" role="status">等待连接</span><div class="grow"></div>
+<span id="stats" class="digit"></span><button id="csv" disabled>电压 CSV</button><button id="export" disabled>逻辑 VCD</button>
+</header>
+<section id="hook" hidden>
+<h2>LA1 · 连接探头</h2>
+<p id="wiringHint">先将地夹接到电路的 GND，再选要测的器件和引脚。D0 到 D3 互相独立，单根也能测量。</p>
+<div id="rack"></div>
+<div class="row"><button id="apply">接入仿真图</button><button id="clear">清空选择</button><button id="cancel">返回</button><span id="msg"></span></div>
+<p id="probeHint">接线时会在仿真页放置原生探针，在线工程会同步。探头只测电压，双击任一探头可回到仪器。清空后再应用可移除本仪器的探头。</p>
+</section>
+<section id="bench">
+<div class="tools">
+<button id="volts">电压</button>
+<label>门限 V<input type="number" id="threshold" min="0.01" max="5" step="0.01" value="1.65"></label>
+<label>解码器<select id="protocol"><option value="">不解码</option><option value="i2c">I²C · 7 位</option><option value="spi">SPI · 8 位</option><option value="uart">UART · 8N1</option></select></label>
+<label hidden id="pX"><span id="roleX">数据</span><select id="X"></select></label>
+<label hidden id="pY"><span id="roleY">时钟</span><select id="Y"></select></label>
+<label hidden id="pCS">CS 低有效<select id="CS"></select></label>
+<label hidden id="pMode">模式<select id="mode"><option>0</option><option>1</option><option>2</option><option>3</option></select></label>
+<label hidden id="pBaud">波特率<input id="baud" type="number" value="115200" min="50" max="10000000"></label>
+<div class="grow"></div><button id="live" disabled>看实时</button>
+</div>
+<canvas id="plot" aria-label="每个探头相对于地夹的电压或逻辑电平"></canvas>
+<canvas id="overview" aria-label="整段采集缩略图"></canvas>
+<div class="tools">
+<button id="minus" title="缩小时间轴">−</button><button id="plus" title="放大时间轴">＋</button>
+<button id="fit">整段</button><input type="range" id="scroll" min="0" max="10000" value="0" aria-label="移动时间窗口">
+<span id="scale" class="digit"></span>
+</div>
+<div class="legend"><b id="detail">电压测量</b><small id="help"></small><span id="pages" hidden><button id="older">较早</button> <small id="page"></small> <button id="newer">较新</button></span><div class="grow"></div><span id="readout" class="digit"></span></div>
+<div id="frames">
+<table><thead id="head"></thead><tbody id="rows"></tbody></table>
+<div id="empty"></div>
+</div>
+</section>
+<footer><span id="note"></span><span class="grow"></span><span id="clock" class="digit"></span></footer>
+
+<script src="../iframe/sizing.js"></script>
+<script type="module">
+import { decode } from '../../core/measurement/decode.mjs';
+'use strict';
+const $=id=>document.getElementById(id);
+const bus=eda.sys_MessageBus,topic='esp-cosim-telemetry-v51';
+let s,slot=-1,shot,job,session,showLive=true,analog=true,chosen=-1;
+let wave={a:0,b:1e6,rows:[],channels:[],frames:[]},left=0,width=1e6;
+let lastPins='',drag,mouse,latest=0,pending,dirty=false,error='';
+const send=(type,fields={})=>bus.publish('esp-cosim-control-v51',{slot,type,startedAt:s?.startedAt,...fields});
+installGrip((width,height)=>send('resize',{width,height}),true);
+const stamp=ps=>Math.abs(ps)>=1e9?(ps/1e9).toFixed(4)+' ms':Math.abs(ps)>=1e6?(ps/1e6).toFixed(3)+' µs':(ps/1e3).toFixed(1)+' ns';
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const colors=['#5ce1bc','#78baff','#c696fc','#ffd17a'],labelWidth=130;
+const css=(n,v)=>$(n).textContent=v;
+const full=()=>Math.max(1,wave.b-wave.a);
+const names=['GND','D0','D1','D2','D3'];
+const idx=c=>Number(c.channel[1])+1;
+const volts=v=>v==null?'—':v.toFixed(4)+' V';
+const trigger=()=>$('threshold').valueAsNumber;
+const protocol=()=>$('protocol').value;
+const roles=['X','Y','CS'];
+const matchClips=(clips,assign)=>names.every(n=>(clips.find(c=>c.channel===n)?.id||'')===assign[n]);
+function hook(on){
+ $('hook').hidden=!on;
+ $('bench').hidden=on;
+ if(!on)draw();
+}
+const probeHint=$('wiringHint').textContent;
+function populate(){
+ const {terminals,clips,instrument,edited}=s.analyzer;
+ const signature=JSON.stringify([clips,terminals,instrument,edited]);
+ if(pending&&matchClips(clips,pending)){
+  pending=null;
+  $('apply').disabled=false;
+  css('msg','');
+  if(clips.length)hook(false);
+ }
+ if(lastPins===signature)return;
+ const first=!lastPins;
+ lastPins=signature;
+ $('rack').replaceChildren();
+ $('clear').hidden=$('probeHint').hidden=!!instrument;
+ $('rack').toggleAttribute('data-physical',!!instrument);
+ css('apply',instrument?'重新读取接线':'接入仿真图');
+ css('wiringHint',instrument?'在仿真图上用导线将 1 脚接到电路地，再把 2 至 5 脚接到待测网络。接好后重新读取，至少接入一路信号。':probeHint);
+ css('msg',edited?'接线已编辑，需重新核验':'');
+ for(const t of instrument?['通道','端子','相连器件与网络','状态']:['通道','器件','引脚与网络','图上位号']){
+  const e=document.createElement('small');e.textContent=t;$('rack').append(e);
+ }
+ for(const name of names){
+  const c=clips.find(c=>c.channel===name);
+  const list=terminals.filter(t=>name!=='GND'||t.net==='GND');
+  const ref=t=>t.label.split('.')[0];
+  const badge=document.createElement('span');badge.className='chan';badge.dataset.id=name;badge.textContent=name;
+  if(name!=='GND')badge.style.color=colors[Number(name[1])];
+  if(instrument){
+   const num=document.createElement('span'),pad=document.createElement('span'),state=document.createElement('span');
+   num.textContent=instrument.ref+'.'+(names.indexOf(name)+1);
+   pad.textContent=edited?'—':c?.label||'—';
+   state.textContent=edited?'待核验':c?'已连接':'未连接';state.className=c&&!edited?'linked':'blank';
+   $('rack').append(badge,num,pad,state);
+   continue;
+  }
+  const dev=document.createElement('select'),pin=document.createElement('select');
+  dev.id='part'+name;pin.id='pin'+name;
+  dev.setAttribute('aria-label',name+' 器件');pin.setAttribute('aria-label',name+' 引脚');
+  dev.add(new Option('未连接',''));
+  for(const d of new Set(list.map(ref)))dev.add(new Option(d,d));
+  dev.value=c?ref(c):'';
+  dev.onchange=()=>{
+   pin.replaceChildren(new Option('选择引脚',''));
+   const picks=list.filter(t=>ref(t)===dev.value);
+   for(const t of picks)pin.add(new Option(t.label,t.id));
+   pin.disabled=!picks.length;
+   if(picks.length===1)pin.selectedIndex=1;
+  };
+  dev.onchange();if(c)pin.value=c.id;
+  const last=document.createElement('span');last.className='last';last.textContent=c?.ref||'—';
+  $('rack').append(badge,dev,pin,last);
+ }
+ for(const k of roles){
+  $(k).replaceChildren(new Option(k==='CS'?'不接':'指定',''));
+  for(const c of clips.filter(c=>c.channel!=='GND'))$(k).add(new Option(c.channel,String(idx(c))));
+ }
+ $('protocol').value='';
+ analog=true;dirty=true;
+ if(first||!clips.length)hook((!!edited||clips.length<2||!clips.some(c=>c.channel==='GND'))&&!s.connected);
+}
+$('apply').onclick=()=>{
+ if(s.analyzer.instrument)return send('refreshWiring');
+ const assign=Object.fromEntries(names.map(n=>[n,$('pin'+n).value]));
+ const values=Object.values(assign).filter(Boolean);
+ if(names.some(n=>$('part'+n).value&&!assign[n]))return css('msg','还有引脚未选择');
+ if(values.length&&(!assign.GND||values.length<2))return css('msg','请接地夹和至少一个通道');
+ if(new Set(values).size!==values.length)return css('msg','请选择不同的引脚');
+ if(matchClips(s.analyzer.clips,assign))return hook(false);
+ pending=assign;css('msg','正在核对探头位置…');$('apply').disabled=true;
+ send('connectClips',{assignment:assign});
+ setTimeout(()=>{if(pending===assign){pending=null;$('apply').disabled=false;css('msg','接线未确认，请检查仿真图提示');}},12500);
+};
+$('clear').onclick=()=>{for(const n of names){const sel=$('part'+n);sel.value='';sel.onchange();}};
+$('cancel').onclick=()=>{if(!s.analyzer.instrument){lastPins='';populate();}hook(false);};
+$('wire').onclick=()=>{if(s.analyzer.instrument)send('refreshWiring');else{lastPins='';populate();}hook(true);};
+function options(){
+ const opts={protocol:protocol(),x:Number($('X').value),y:Number($('Y').value),cs:Number($('CS').value),baud:$('baud').valueAsNumber,mode:Number($('mode').value),threshold:trigger()};
+ const uart=opts.protocol==='uart',spi=opts.protocol==='spi';
+ $('pX').hidden=!opts.protocol;$('pY').hidden=!opts.protocol||uart;
+ $('pMode').hidden=$('pCS').hidden=!spi;$('pBaud').hidden=!uart;
+ css('roleX',uart?'RX':spi?'DATA':'SDA');css('roleY',spi?'SCK':'SCL');
+ error='';
+ if(!Number.isFinite(opts.threshold)||opts.threshold<=0||opts.threshold>5)error='请设置 0 到 5 V 之间的门限';
+ else if(opts.protocol){
+  const selected=uart?[opts.x]:[opts.x,opts.y,...(spi&&opts.cs?[opts.cs]:[])];
+  if(!selected.every(i=>wave.channels.some(c=>idx(c)===i))||new Set(selected).size!==selected.length)error='请为各信号分别指定通道';
+  else if(uart&&(!Number.isFinite(opts.baud)||opts.baud<50||opts.baud>1e7))error='请核对波特率';
+  else if(showLive)error='完成单次采集后可解码';
+ }
+ return opts;
+}
+function fields(parent,values,tag='td'){
+ const row=document.createElement('tr');
+ for(const v of values){const td=document.createElement(tag);td.textContent=v;row.append(td);}
+ parent.append(row);
+ return row;
+}
+const pageSize=100;
+let offset=0;
+$('older').onclick=()=>{offset+=pageSize;table();};
+$('newer').onclick=()=>{offset=Math.max(0,offset-pageSize);table();};
+function table(){
+ const p=protocol();
+ const cutoff=trigger();
+ $('pages').hidden=!p||wave.frames.length<=pageSize;
+ $('older').disabled=offset+pageSize>=wave.frames.length;
+ $('newer').disabled=!offset;
+ css('page',Math.floor(offset/pageSize)+1+' / '+Math.ceil(wave.frames.length/pageSize));
+ $('frames').scrollTop=0;
+ css('detail',p?'协议解码':'电压测量');
+ css('help',p?'单击记录定位波形':'相对 GND · 只统计已采到的电压');
+ const header=$('head'),rows=$('rows');
+ header.replaceChildren();rows.replaceChildren();
+ if(!p){
+  fields(header,['通道','接入引脚','最低电压','最高电压','末值','电平跳变'],'th');
+  for(const c of wave.channels){
+   let lo=Infinity,hi=-Infinity,last=null,prev=null,count=0;
+   for(const r of wave.rows){
+    const v=r[idx(c)];last=v;
+    if(v==null){prev=null;continue;}
+    lo=Math.min(lo,v);hi=Math.max(hi,v);
+    const bit=v>=cutoff;if(prev!==null&&prev!==bit)count++;prev=bit;
+   }
+   fields(rows,[c.channel,c.label,volts(isFinite(lo)?lo:null),volts(isFinite(hi)?hi:null),volts(last),count]);
+  }
+ }else{
+  fields(header,['序号','开始时间','解码','数据 · HEX',p==='i2c'?'应答 · 含地址':'状态'],'th');
+  const list=document.createDocumentFragment();
+  for(let i=wave.frames.length-1-offset;i>=Math.max(0,wave.frames.length-offset-pageSize);i--){
+   const f=wave.frames[i];
+   const row=fields(list,[i+1,stamp(f.a),f.label,f.data||'—',f.check]);row.dataset.i=i;row.tabIndex=0;
+   row.classList.toggle('on',chosen===i);
+   row.onclick=()=>focus(i);row.onkeydown=e=>{if(e.key==='Enter')focus(i);};
+  }
+  rows.append(list);
+ }
+ $('empty').hidden=!error&&!!rows.childElementCount;
+ css('empty',error||(p?'该范围内未解出完整数据，请核对接线、门限和设置。':'请先接入探头'));
+}
+function refresh(){
+ const a=s.analyzer,seg=a.segment;
+ if(!showLive&&shot)wave=shot;
+ else{
+  const rows=a.recent;
+  wave={a:rows[0]?.[0]??0,b:Math.max(1000,a.now),rows,channels:a.clips.filter(c=>c.channel!=='GND')};
+ }
+ const opts=options();
+ wave.frames=!error&&opts.protocol?decode(wave.rows,wave.b,opts):[];
+ chosen=-1;offset=0;left=wave.a;width=full();table();
+ if(wave.frames.length)focus(wave.frames.length-1);else draw();
+ dirty=false;
+}
+function controls(){
+ const a=s.analyzer,seg=a.segment,running=seg&&!seg.done,armed=a.armed;
+ const attached=a.clips.length>=2&&a.clips.some(c=>c.channel==='GND');
+ $('record').disabled=!!a.edited||!attached||!!job||!!pending||!$('hook').hidden;
+ $('record').classList.toggle('active',!!armed||!!running);
+ css('record',armed?'取消等待':running?'■ 结束采集':'● 单次采集');
+ $('wire').disabled=s.connected||!!pending||!!armed;
+ $('duration').disabled=!!armed||!!running;
+ $('live').disabled=!shot;css('live',showLive?'看采集段':'看实时');
+ $('csv').disabled=!shot||showLive||!shot.rows.length;
+ $('export').disabled=$('csv').disabled||!(trigger()>0&&trigger()<=5);
+ css('state',a.edited?'请核对接线':job?'正在载入':armed?'等待顶部启动':running?(s.paused?'已暂停':'采集中'):!showLive&&shot?(seg.full?'缓存已满':'采集完成'):!attached?'未接入':s.connected?'实时观测':'已接线');
+ css('stats',!showLive&&shot?stamp(shot.b-shot.a)+' · '+shot.rows.length+' 组电压':running?stamp(a.now-seg.start)+' / '+stamp(seg.end-seg.start):'');
+ css('volts',analog?'电压 ▾':'逻辑 ▾');
+ css('clock','仿真时间 '+stamp(a.now));
+ css('note',!attached?'停止状态下先接地夹，再选择要测的引脚。':seg?.full?'已达到 65,536 组电压上限，显示实际时长。':running?'按仿真时间采集 · 顶部暂停也会冻结采集':protocol()==='i2c'?'A 表示应答，读末尾的 N 表示主控结束读取。':protocol()==='spi'?'每 8 位一组，高位先行。未接 CS 时从首个采样沿分组。':'滚轮缩放 · 拖动平移 · 点击缩略图定位 · 虚线为逻辑门限');
+}
+function requestChunk(){
+ if(!job)return;
+ latest=Date.now();send('segment',{id:job.id,index:job.index});
+}
+function receive(msg){
+ if(!job||msg.startedAt!==session||msg.id!==job.id||msg.index!==job.index)return;
+ job.rows.push(...msg.rows);
+ if(job.rows.length<job.count){job.index++;requestChunk();return;}
+ shot={id:job.id,a:job.start,b:job.end,rows:job.rows,channels:job.channels};
+ job=null;showLive=false;refresh();controls();
+}
+function render(next){
+ if(!next.analyzer)return;
+ slot=next.panels.indexOf('@analyzer');
+ if(slot<0)return;
+ const changed=next.analyzer.now!==s?.analyzer.now||next.analyzer.segment?.id!==s?.analyzer.segment?.id;
+ s=next;
+ if(session!==s.startedAt){session=s.startedAt;shot=job=null;showLive=true;dirty=true;}
+ populate();
+ if(s.connected&&!$('hook').hidden)hook(false);
+ const seg=s.analyzer.segment;
+ if(!seg||!seg.done){
+  shot=job=null;showLive=true;
+ }else if(seg.id!==shot?.id&&seg.id!==job?.id){
+  job={...seg,index:0,rows:[]};requestChunk();
+ }else if(job&&Date.now()-latest>1500)requestChunk();
+ if(dirty||(showLive&&changed))refresh();
+ controls();
+}
+function canvas(id){
+ const el=$(id),w=el.clientWidth,h=el.clientHeight,dpr=Math.min(1.5,window.devicePixelRatio||1);
+ if(el.width!==Math.round(w*dpr)||el.height!==Math.round(h*dpr)){
+  el.width=Math.round(w*dpr);el.height=Math.round(h*dpr);
+ }
+ const c=el.getContext('2d');
+ c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);c.font='12px Consolas, "Microsoft YaHei", monospace';c.textBaseline='middle';
+ return {c,w,h};
+}
+function line(c,x,y,x2,y2,color,lw=1){
+ c.beginPath();c.moveTo(x,y);c.lineTo(x2,y2);c.strokeStyle=color;c.lineWidth=lw;c.stroke();
+}
+function tag(c,x,y,right,caption,bg,fg){
+ const delta=right-x;
+ if(delta<1)return;
+ const d=Math.min(4,delta/4);
+ c.fillStyle=bg;c.beginPath();c.moveTo(x,y+9);c.lineTo(x+d,y);c.lineTo(right-d,y);c.lineTo(right,y+9);c.lineTo(right-d,y+18);c.lineTo(x+d,y+18);c.closePath();c.fill();
+ if(delta>c.measureText(caption).width+9){c.fillStyle=fg;c.textAlign='center';c.fillText(caption,(x+right)/2,y+9);c.textAlign='left';}
+}
+function rowIndex(rows,time){
+ let lo=0,hi=rows.length;
+ while(lo<hi){
+  const mid=(lo+hi)>>>1;
+  if(rows[mid][0]<=time)lo=mid+1;else hi=mid;
+ }
+ return lo-1;
+}
+let drawQueued=false;
+function redraw(){
+ if(drawQueued)return;
+ drawQueued=true;requestAnimationFrame(()=>{drawQueued=false;draw();});
+}
+function draw(){
+ if(!s||$('bench').hidden)return;
+ const {c,w,h}=canvas('plot'),x0=labelWidth,ww=w-x0-16,x=t=>x0+(t-left)*ww/width;
+ const cutoff=trigger(),band=wave.frames.length?78:28;
+ c.fillStyle='#1c232d';c.fillRect(0,0,x0,h);
+ c.fillStyle='#91a6bf';c.fillText('时间',15,15);
+ if(wave.frames.length){c.fillText('协议',15,42);c.fillText('数据',15,65);}
+ const step=Math.pow(10,Math.floor(Math.log10(width/8))),tick=step*([1,2,5,10].find(n=>n*step>=width/8)||10);
+ for(let i=Math.ceil(left/tick-1e-7);i<=Math.floor((left+width)/tick);i++){
+  const xx=x(i*tick);
+  line(c,xx,24,xx,h,'#293443');
+  c.fillStyle='#93a7bc';if(xx<w-85)c.fillText(stamp(i*tick),xx+3,15);
+ }
+ const channels=wave.channels,range=wave.rows,lh=(h-band)/Math.max(1,channels.length);
+ const start=Math.max(0,rowIndex(range,left));
+ const cursor=mouse!=null?range[rowIndex(range,mouse)]:range.at(-1);
+ for(const [n,m] of channels.entries()){
+  const center=band+(n+.5)*lh;
+  line(c,0,band+n*lh,w,band+n*lh,'#2d3946');
+  c.fillStyle=colors[idx(m)-1];c.font='bold 12px Consolas, monospace';c.fillText(m.channel+'   '+volts(cursor?.[idx(m)]),10,center-8);
+  c.font='12px Consolas, monospace';c.fillStyle='#97aabd';c.fillText(m.label.slice(0,17),10,center+9,114);
+ }
+ c.save();c.beginPath();c.rect(x0,24,ww,h-24);c.clip();
+ for(const [i,f] of wave.frames.entries()){
+  if(f.a>left+width)break;
+  if(f.b<left)continue;
+  tag(c,x(f.a),33,x(f.b),f.label,i===chosen?'#efd279':'#9bc4fb','#111827');
+  for(const p of f.words)tag(c,x(p.a),56,x(p.b),p.value,p.ack?'#60ceb2':'#ffcb79','#111e2a');
+ }
+ for(const [n,m] of channels.entries()){
+  const y=v=>band+lh*n+lh*(.86-.72*(analog?clamp(v/3.3,-.1,1.12):Number(v>=cutoff)));
+  if(analog&&cutoff>0&&cutoff<=3.3){
+   c.setLineDash([3,5]);line(c,x0,y(cutoff),w,y(cutoff),'#5f513e');c.setLineDash([]);
+  }
+  c.strokeStyle=colors[idx(m)-1];c.lineWidth=1.55;c.beginPath();
+  let last=null;
+  for(let i=start;i<range.length;i++){
+   const row=range[i];
+   const ps=row[0],v=row[idx(m)];
+   if(ps>left+width)break;
+   if(ps<=left){
+    if(v!==null)c.moveTo(x0,y(v));last=v;continue;
+   }
+   if(last!==null)c.lineTo(x(ps),y(last));
+   if(v!==null){
+    if(last===null)c.moveTo(x(ps),y(v));
+    else c.lineTo(x(ps),y(v));
+   }
+   last=v;
+  }
+  if(last!==null)c.lineTo(x(left+width),y(last));
+  c.stroke();
+ }
+ if(mouse!=null){
+  line(c,x(mouse),23,x(mouse),h,'#ffd17a');
+  css('readout',stamp(mouse)+' · '+channels.map(m=>m.channel+' '+volts(cursor?.[idx(m)])).join('  '));
+ }
+ c.restore();
+ if(!range.length){c.fillStyle='#96a7bc';c.fillText(channels.length?'等待电路输出电压':'点击「接线」选择探头',x0+22,h/2);}
+ const overview=canvas('overview'),k=overview.c,ox=t=>x0+(t-wave.a)*ww/full();
+ k.fillStyle='#99a9bf';k.fillText('整段采集',15,15);
+ k.fillStyle='#4b83a8';
+ let prior=-1;
+ for(const p of range){
+  const pixel=Math.floor(ox(p[0]));
+  if(pixel!==prior)k.fillRect(pixel,6,1,18);
+  prior=pixel;
+ }
+ k.fillStyle='#75b9fc30';k.strokeStyle='#67b8ff';
+ const box=Math.max(3,ox(left+width)-ox(left));
+ k.fillRect(ox(left),2,box,26);k.strokeRect(ox(left),2,box,26);
+ $('scroll').disabled=width>=full();$('scroll').value=(left-wave.a)/Math.max(1,full()-width)*10000;
+ css('scale',stamp(width));
+}
+function zoom(span,center=left+width/2,fraction=.5){
+ width=clamp(span,Math.min(100000,full()),full());
+ left=clamp(center-width*fraction,wave.a,wave.b-width);
+ draw();
+}
+function focus(index){
+ const f=wave.frames[index];if(!f)return;
+ chosen=index;
+ zoom(Math.max((f.b-f.a)*1.13,500000),(f.b+f.a)/2);
+ for(const row of $('rows').children)row.classList.toggle('on',Number(row.dataset.i)===index);
+}
+$('record').onclick=()=>send('acquisition',{duration:s.analyzer.armed||s.analyzer.segment&&!s.analyzer.segment.done?0:Number($('duration').value)});
+$('export').onclick=()=>send('vcd',{id:shot.id,threshold:trigger()});
+$('csv').onclick=()=>send('csv',{id:shot.id});
+$('live').onclick=()=>{showLive=!showLive;dirty=true;if(showLive)send('poll',{live:true});else refresh();controls();};
+$('volts').onclick=()=>{analog=!analog;draw();controls();};
+for(const key of ['protocol','threshold','X','Y','CS','mode','baud']){
+ $(key).onchange=()=>{
+  if(key==='protocol')for(const role of roles)$(role).value='';
+  refresh();controls();
+ };
+}
+$('fit').onclick=()=>zoom(full(),(wave.a+wave.b)/2);
+$('plus').onclick=()=>zoom(width/2);
+$('minus').onclick=()=>zoom(width*2);
+$('scroll').oninput=()=>{left=wave.a+(full()-width)*$('scroll').valueAsNumber/10000;draw();};
+const fraction=e=>clamp((e.offsetX-labelWidth)/(e.currentTarget.clientWidth-labelWidth-16),0,1);
+$('overview').onclick=e=>zoom(width,wave.a+fraction(e)*full());
+$('plot').onwheel=e=>{e.preventDefault();const f=fraction(e);zoom(width*(e.deltaY>0?1.45:.69),left+width*f,f);};
+$('plot').onpointerdown=e=>{drag={x:e.clientX,left};$('plot').setPointerCapture(e.pointerId);};
+$('plot').onpointermove=e=>{
+ if(drag)left=clamp(drag.left-(e.clientX-drag.x)*width/($('plot').clientWidth-labelWidth-16),wave.a,wave.b-width);
+ mouse=left+fraction(e)*width;redraw();
+};
+$('plot').onpointerup=$('plot').onpointercancel=()=>{drag=null;};
+$('plot').onpointerleave=()=>{mouse=null;css('readout','');draw();};
+const subs=[bus.subscribe(topic,render),bus.subscribe(topic+'-analyzer',render),bus.subscribe(topic+'-segment',receive)];
+let lastPoll=0;
+const timer=setInterval(()=>{
+ if(document.hidden)return;
+ if(slot<0){bus.publish('esp-cosim-control-v51','snapshot');return;}
+ if((!s.connected||s.paused||!showLive)&&!job&&Date.now()-lastPoll<1000)return;
+ lastPoll=Date.now();send('poll',{live:showLive});
+},360);
+window.addEventListener('resize',redraw);
+window.addEventListener('pagehide',()=>{clearInterval(timer);subs.forEach(sub=>sub.cancel());},{once:true});
+bus.publish('esp-cosim-control-v51','snapshot');
+</script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "name": "温度采样、PA9 与 PA10 回环、TIM3 双通道输出",
+  "steps": [{
+    "us": 2000,
+    "inputs": [{ "uid": "U1", "name": "temperatureC", "value": 25 }],
+    "checks": [
+      { "kind": "register", "uid": "U1", "name": "ADC1.temperatureC", "equals": 25 },
+      { "kind": "register", "uid": "U1", "name": "ADC1.DR", "equals": 943 },
+      { "kind": "interrupts", "uid": "U1", "irq": 18, "equals": 1 },
+      { "kind": "uart", "uid": "U1", "equals": "T=25.0C" },
+      { "kind": "register", "uid": "U1", "name": "USART1.rxBytes", "equals": 7 },
+      { "kind": "interrupts", "uid": "U1", "irq": 37, "equals": 7 },
+      { "kind": "memory", "uid": "U1", "address": 536870932, "bytes": 1, "equals": 50 },
+      { "kind": "memory", "uid": "U1", "address": 536870936, "bytes": 1, "equals": 53 },
+      { "kind": "register", "uid": "U1", "name": "TIM3.CCR3", "equals": 50 },
+      { "kind": "register", "uid": "U1", "name": "TIM3.CCR4", "equals": 25 },
+      { "kind": "interrupts", "uid": "U1", "irq": 29, "equals": 10 },
+      { "kind": "memory", "uid": "U1", "address": 536870912, "bytes": 4, "equals": 10 }
+    ]
+  }]
+}

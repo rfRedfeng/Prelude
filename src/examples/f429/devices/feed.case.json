@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "name": "半秒双灯翻转、日历跨日、SW0 按下一次推迟看门狗复位",
+  "steps": [
+    {
+      "us": 990000,
+      "checks": [
+        { "kind": "interrupts", "uid": "U1", "irq": -1, "equals": 989 },
+        { "kind": "interrupts", "uid": "U1", "irq": 29, "equals": 1 },
+        { "kind": "uart", "uid": "U1", "equals": "23:59:59\n" },
+        { "kind": "current", "uid": "D0", "min": 2.3, "max": 2.5 },
+        { "kind": "current", "uid": "D1", "min": 2.3, "max": 2.5 }
+      ]
+    },
+    {
+      "us": 20000,
+      "inputs": [{ "uid": "SW0", "name": "closed", "value": true }],
+      "checks": [
+        { "kind": "register", "uid": "U1", "name": "IWDG.feeds", "equals": 1 },
+        { "kind": "register", "uid": "U1", "name": "RTC.DR", "equals": 2392617 },
+        { "kind": "current", "uid": "D0", "min": -0.01, "max": 0.01 },
+        { "kind": "current", "uid": "D1", "min": -0.01, "max": 0.01 }
+      ]
+    },
+    {
+      "us": 2090000,
+      "inputs": [{ "uid": "SW0", "name": "closed", "value": false }],
+      "checks": [
+        { "kind": "register", "uid": "U1", "name": "IWDG.resets", "equals": 0 },
+        { "kind": "register", "uid": "U1", "name": "TIM3.updates", "equals": 6 },
+        { "kind": "register", "uid": "U1", "name": "RTC.TR", "equals": 2 }
+      ]
+    },
+    {
+      "us": 1000000,
+      "checks": [
+        { "kind": "register", "uid": "U1", "name": "IWDG.resets", "equals": 1 },
+        { "kind": "memory", "uid": "U1", "address": 536870912, "bytes": 4, "equals": 3 },
+        { "kind": "current", "uid": "D0", "min": 2.3, "max": 2.5 },
+        { "kind": "current", "uid": "D1", "min": 2.3, "max": 2.5 }
+      ]
+    }
+  ]
+}

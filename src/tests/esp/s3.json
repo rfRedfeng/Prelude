@@ -1,0 +1,128 @@
+{
+  "version": 1,
+  "supply": {
+    "power": "3V3",
+    "ground": "GND",
+    "volts": 3.3
+  },
+  "parts": [
+    {
+      "uid": "R2",
+      "ref": "R2",
+      "profile": "generic.resistor",
+      "version": 1,
+      "terminals": {
+        "P": "SDA",
+        "N": "3V3"
+      },
+      "ohms": 10000
+    },
+    {
+      "uid": "R3",
+      "ref": "R3",
+      "profile": "generic.resistor",
+      "version": 1,
+      "terminals": {
+        "P": "SCL",
+        "N": "3V3"
+      },
+      "ohms": 10000
+    },
+    {
+      "uid": "U2",
+      "ref": "U2",
+      "profile": "sensirion.sht31-dis-b2",
+      "version": 1,
+      "terminals": {
+        "SDA": "SDA",
+        "ADDR": "GND",
+        "ALERT": null,
+        "SCL": "SCL",
+        "VDD": "3V3",
+        "NRESET": null,
+        "R": null,
+        "GND": "GND",
+        "EPAD": null
+      }
+    },
+    {
+      "uid": "U1",
+      "ref": "U1",
+      "profile": "espressif.s3.virtual.v1",
+      "version": 1,
+      "terminals": {
+        "VDD": "3V3",
+        "EN": "3V3",
+        "GND": "GND",
+        "EP": "GND",
+        "IO0": null,
+        "IO1": null,
+        "IO2": null,
+        "IO3": null,
+        "IO4": null,
+        "IO5": null,
+        "IO6": null,
+        "IO7": null,
+        "IO8": "SDA",
+        "IO9": "SCL",
+        "IO10": null,
+        "IO11": null,
+        "IO12": null,
+        "IO13": null,
+        "IO14": null,
+        "IO15": null,
+        "IO16": null,
+        "IO17": null,
+        "IO18": null,
+        "IO19": null,
+        "IO20": null,
+        "IO21": null,
+        "IO26": null,
+        "IO27": null,
+        "IO28": null,
+        "IO29": null,
+        "IO30": null,
+        "IO31": null,
+        "IO32": null,
+        "IO33": null,
+        "IO34": null,
+        "IO35": null,
+        "IO36": null,
+        "IO37": null,
+        "IO38": "LIGHT",
+        "IO39": null,
+        "IO40": null,
+        "IO41": null,
+        "IO42": null,
+        "IO43": null,
+        "IO44": null,
+        "IO45": null,
+        "IO46": null,
+        "IO47": null,
+        "IO48": null
+      }
+    },
+    {
+      "uid": "R1",
+      "ref": "R1",
+      "profile": "generic.resistor",
+      "version": 1,
+      "terminals": {
+        "P": "LIGHT",
+        "N": "ANODE"
+      },
+      "ohms": 330
+    },
+    {
+      "uid": "D1",
+      "ref": "D1",
+      "profile": "xinglight.green",
+      "version": 1,
+      "terminals": {
+        "K": "GND",
+        "A": "ANODE"
+      }
+    }
+  ],
+  "omitted": []
+}

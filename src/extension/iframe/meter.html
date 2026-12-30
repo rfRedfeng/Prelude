@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>电压电流表</title>
+<style>
+:root{color-scheme:dark;font:13px/1.45 "Segoe UI","Microsoft YaHei",sans-serif;background:#141a22;color:#e9f1fa;--v:#6cd7ff;--i:#55e0b2;--sub:#a1b1c3}
+*{box-sizing:border-box}
+body{margin:0}
+header,footer,.line,.reading,section,main{display:flex;align-items:center}
+header,footer{justify-content:space-between;padding:10px 14px}
+header{border-bottom:1px solid #34404c;background:#1d2631;gap:6px;padding-block:7px}
+header strong{letter-spacing:.05em}
+#state{font-size:12px;color:var(--sub)}#state.on{color:var(--i)}
+@media(min-width:270px){header strong,#state{flex:1}#state{text-align:right}}
+#sampling{display:flex;padding:2px;gap:1px;border:1px solid #35465a;border-radius:7px;background:#111821}
+#sampling button{height:23px;font-size:12px;line-height:1;padding:0 12px;color:var(--sub);background:transparent;border:0}
+#sampling button:hover{color:#fff;background:#223042}
+#sampling button[aria-pressed=true]{background:#30485c;color:#e2f7ff;box-shadow:inset 0 0 0 1px #426780}
+#sampling button:focus-visible{outline:2px solid var(--v);outline-offset:1px}
+main{padding:10px 12px 0;align-items:stretch;flex-direction:column;gap:8px}
+section{align-items:stretch;flex-direction:column;background:#1b2430;border:1px solid #303c4c;border-radius:8px;padding:10px 12px;gap:6px}
+.line{gap:7px;min-width:0}
+label,small,footer{font-size:12px;color:var(--sub)}
+label{flex:none}
+select,button{border:1px solid #3f5163;background:#121922;border-radius:4px;color:inherit;font:inherit;cursor:pointer;height:27px;padding:1px 5px}
+select{flex:1;min-width:0;text-overflow:ellipsis}
+button:hover,select:hover{border-color:#799db8}
+.reading{font:600 clamp(29px,10vw,43px)/1.16 Consolas,monospace;gap:9px;justify-content:flex-end;color:var(--v);letter-spacing:-.035em;font-variant-numeric:tabular-nums}
+.reading{min-height:1.16em}
+.reading b{font-size:.49em;font-weight:500;min-width:1.5em}
+#amps{color:var(--i)}
+small{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+small strong{color:#dce9f2}
+footer{font-size:11px;gap:4px;padding:8px 18px 6px 14px}
+#time{font:12px Consolas,monospace;white-space:nowrap}
+[hidden]{display:none!important}
+@media(max-width:320px){#sampling button{padding:0 8px}header,footer{padding-left:10px}header{padding-right:10px}}
+@media(max-width:265px){header strong{display:none}main{padding-inline:6px}#time{font-size:11px}}
+@media(max-height:410px){header{padding:5px 11px}section{padding:6px 9px;gap:3px}.reading{font-size:30px}main{gap:5px;padding-top:5px}}
+@media(max-height:375px){section{gap:2px}footer{padding-top:5px}}
+@media(max-height:360px){header{padding:3px 10px}main{gap:3px;padding-top:3px}section{gap:2px;padding:4px 7px}.reading{font-size:25px}select,button{height:23px}footer{padding-top:3px}}
+@media(max-height:330px){section{gap:1px;padding-block:3px}#sampling button,select,button{height:21px}.reading{font-size:23px}}
+@media(max-height:285px){small{display:none}#sampling button,select,button{height:19px}.reading{font-size:20px}footer{padding-block:2px}}
+</style>
+</head>
+<body>
+<header>
+ <strong>直流测量</strong>
+ <div id="sampling" role="group" aria-label="读数方式">
+  <button id="instant" type="button" aria-pressed="true" title="显示当前仿真时刻的读数">瞬时</button>
+  <button id="average" type="button" aria-pressed="false" title="按仿真时间加权，保留电压和电流方向">平均</button>
+ </div>
+ <span id="state" role="status">等待读取图页</span>
+</header>
+<main>
+<section>
+ <div class="line"><label for="device">电流表</label><select id="device" aria-label="选择电流支路"></select></div>
+ <div class="line" id="pathRow" hidden><label for="path">方向</label><select id="path"></select></div>
+ <div class="reading" id="amps"><output id="current"></output><b>mA</b></div>
+ <small id="direction">选择被测器件，读取支路电流</small>
+</section>
+<section>
+ <div class="line"><label for="mode">电压表</label><select id="mode"><option value="drop">同一支路的压降</option><option value="pair">指定两个测点</option></select><button id="swap" title="交换表笔" hidden>⇅</button></div>
+ <div id="pair" hidden>
+  <div class="line"><label for="positive">＋</label><select id="positive"></select></div>
+  <div class="line" style="margin-top:4px"><label for="negative">−</label><select id="negative"></select></div>
+ </div>
+ <div class="reading"><output id="voltage"></output><b>V</b></div>
+ <small id="reference">电压按所选方向计算</small>
+</section>
+</main>
+<footer><span id="samplingLabel">仿真瞬时值</span><span id="time">—</span></footer>
+<script src="../iframe/sizing.js"></script>
+<script>
+'use strict';
+const bus=eda.sys_MessageBus, topic='esp-cosim-telemetry-v51', $=id=>document.getElementById(id);
+let slot=-1, last=null, average=false;
+function post(type,args={}){if(slot>=0)bus.publish('esp-cosim-control-v51',{slot,type,...args});}
+function query(){return {device:$('device').value,positive:$('positive').value,negative:$('negative').value,average};}
+function setSampling(next){
+ if(next===average)return;
+ average=next;
+ $('instant').setAttribute('aria-pressed',String(!average));
+ $('average').setAttribute('aria-pressed',String(average));
+ $('samplingLabel').textContent=average?'50 ms 时间平均':'仿真瞬时值';
+ refresh();poll();
+}
+$('instant').onclick=()=>setSampling(false);
+$('average').onclick=()=>setSampling(true);
+function poll(){
+ if(slot<0)return bus.publish('esp-cosim-control-v51','snapshot');
+ post('poll',{meter:query()});
+}
+const subscriptions=[bus.subscribe(topic,data=>{
+ const n=data?.panels?.indexOf('@meter')??-1;
+ if(n===slot)return;
+ slot=n;last=null;
+ $('current').textContent=$('voltage').textContent='';$('time').textContent='—';
+ $('state').textContent='等待读取图页';$('state').classList.remove('on');
+ $('direction').textContent='请选择电流支路';$('reference').textContent='等待选择测点';
+ for(const id of ['device','positive','negative','path']){delete $(id).dataset.key;$(id).replaceChildren();}
+ if(slot>=0)poll();
+}),bus.subscribe(topic+'-meter',s=>{
+ if(slot<0||s.panels[slot]!=='@meter'||Boolean(s.average)!==average)return;
+ last=s;
+ menu('device',s.devices.map(d=>[d.uid,d.ref]),'选择器件');
+ for(const id of ['positive','negative'])menu(id,s.terminals.map(t=>[t.id,t.label]),'选择测点');
+ if(s.edited){for(const id of ['device','positive','negative'])$(id).value='';}
+ refresh();
+})];
+function menu(id,options,placeholder){
+ const el=$(id), hash=JSON.stringify([options,placeholder]);
+ if(el.dataset.key===hash)return;
+ const v=el.value;
+ el.dataset.key=hash;
+ el.replaceChildren(...(placeholder?[['',placeholder],...options]:options).map(([value,label])=>new Option(label,value)));
+ if(options.some(([key])=>key===v))el.value=v;
+}
+function fmt(number){return Number.isFinite(number)?(Math.abs(number)<.0005?0:number).toFixed(3):'';}
+function refresh(){
+ const s=last;
+ const pair=$('mode').value==='pair',q=query();
+ $('pair').hidden=$('swap').hidden=!pair;
+ if(!s)return;
+ const live=s.us!=null&&!s.edited;
+ // A late poll from the other mode must never appear under the new label.
+ const waiting=Boolean(s.average)!==average;
+ const collecting=average&&(s.us<50000||!Number.isFinite(s.coverageUs)||s.coverageUs<50000);
+ const readyToRead=live&&!waiting&&!collecting;
+ const branches=live&&q.device===s.device?s.branches:[];
+ const paths=branches.map((v,n)=>[String(n),v.path]);
+ menu('path',paths,'');
+ const b=branches[Number($('path').value)];
+ $('pathRow').hidden=branches.length<2;
+ $('state').textContent=s.edited?'接线已更改':!live?'等待启动':waiting?'正在读取':collecting?'采集中':s.paused?'已暂停':'测量中';
+ $('state').classList.toggle('on',live&&!s.paused);
+ $('current').textContent=fmt(readyToRead?b?.ma:null);
+ const ready=live&&q.positive&&q.negative&&q.positive===s.positive&&q.negative===s.negative;
+ const v=pair?(ready?s.voltage:null):b?.drop;
+ $('voltage').textContent=fmt(readyToRead?v:null);
+ const text=b?b.ref+'  ·  '+b.path:!q.device?'请选择电流支路':!live?'等待电路运行':s.device!==q.device?'正在读取':'该器件没有可读支路';
+ $('direction').textContent=text+(readyToRead&&b&&b.ma==null?'  ·  浮空或未知':'');
+ $('reference').textContent=!pair?(b?text:'跟随上方支路'):!ready?'电压 = 正表笔 − 负表笔':readyToRead&&v==null?'测点浮空或不可用':'正表笔 − 负表笔';
+ $('time').textContent=live?(s.us/1000).toFixed(3)+' ms':'—';
+}
+for(const id of ['device','positive','negative','mode','path'])$(id).onchange=()=>{refresh();poll();};
+$('swap').onclick=()=>{
+ const a=$('positive'),b=$('negative'),v=a.value;
+ a.value=b.value;b.value=v;refresh();poll();
+};
+installGrip((width,height)=>post('resize',{width,height}),false);
+const timer=setInterval(poll,200);
+window.addEventListener('unload',()=>{clearInterval(timer);for(const x of subscriptions)x?.cancel?.();});
+poll();
+</script>
+</body>
+</html>

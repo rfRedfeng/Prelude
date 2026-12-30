@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>UART-COM 串口终端</title>
+<style>
+:root{color-scheme:dark;--bg:#252b33;--well:#191f27;--line:#404c5b;--border:#627488;--fg:#eef4fb;--muted:#b3c1d1;--blue:#86c9ff;--mint:#64e4bd;--amber:#ffd084;--mono:Consolas,"Cascadia Mono","Microsoft YaHei",monospace}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;display:flex;flex-direction:column;min-height:100vh;gap:10px;padding:0 14px 16px;background:var(--bg);color:var(--fg);font:13px/1.5 "Segoe UI","Microsoft YaHei",sans-serif;overflow-wrap:anywhere;scrollbar-color:var(--border) transparent}
+h1,h2,p,pre,form{margin:0}
+h1{font-size:15px;font-weight:600}
+h2{font-size:13px;font-weight:600}
+small,.hint,label,summary{color:var(--muted);font-size:12px}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.split{justify-content:space-between}
+.grow{flex:1}
+button,textarea,select,#token{font:inherit;color:inherit;min-height:30px;border-radius:5px;border:1px solid var(--border);padding:4px 8px;background:var(--well)}
+button{background:#343e4b;white-space:nowrap}
+button,summary,select,label:has(input){cursor:pointer}
+button:hover:enabled{border-color:var(--blue);filter:brightness(1.12)}
+button:disabled,select:disabled,input:disabled{opacity:.55;cursor:default}
+button.primary{background:#146db7;border-color:#4193d7;color:white;font-weight:600;padding-inline:15px}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+input{margin:0;accent-color:var(--blue)}
+label:has(input){min-height:26px;display:flex;align-items:center;gap:5px}
+code,pre,textarea,output{font-family:var(--mono);font-variant-numeric:tabular-nums}
+header{padding:10px 14px 9px;margin:0 -14px;border-bottom:1px solid var(--line);background:#2d3540}
+#identity{color:var(--blue);font:600 14px var(--mono)}
+#status{font-size:12px;color:var(--muted)}
+#status:before{content:"";display:inline-block;background:currentColor;width:7px;height:7px;border-radius:50%;vertical-align:1px;margin-right:5px}
+#status[data-state=active]{color:var(--mint)}
+#status[data-state=warn],#errors[data-bad=true],#portState[data-live=true]{color:var(--amber)}
+#pins{display:grid;grid-template-columns:1fr 1fr;gap:1px 10px;margin-top:6px;font-size:12px;color:var(--muted)}
+#pins code{color:var(--fg);user-select:text}
+#settings select{font-family:var(--mono);min-width:80px}
+#notice{font-size:12px;color:var(--mint)}
+#notice:empty{display:none}
+#notice.bad,textarea[aria-invalid=true]{color:#ffb49f}
+#terminal{flex:1;display:flex;flex-direction:column;gap:6px}
+#traffic{font-size:12px;font-variant-numeric:tabular-nums}
+#traffic span{white-space:nowrap}
+.rx{color:var(--mint)}
+.tx{color:var(--blue)}
+#log{height:0;min-height:110px;flex:1;border:1px solid var(--line);border-radius:5px;overflow:auto;padding:8px 10px;scrollbar-width:thin;background:var(--well);white-space:pre-wrap;user-select:text;font-size:13px}
+#log:empty:before{content:attr(data-empty);color:var(--muted);font:12px/1.6 "Microsoft YaHei",sans-serif}
+#log b{font-size:12px;margin-right:7px;user-select:none}
+#clear{background:none;border-color:transparent;color:var(--blue);padding-inline:4px}
+#compose{display:grid;gap:6px}
+#compose select{font-size:12px;max-width:38%}
+textarea{width:100%;resize:vertical;min-height:52px;max-height:40vh}
+textarea::placeholder{color:#9dacbd}
+details{border-top:1px solid var(--line);padding-top:3px}
+summary{color:var(--blue);line-height:2.25;min-height:28px}
+#portState,#bridgeState{margin-left:8px;color:var(--muted)}
+#bridgeState[data-live=true]{color:var(--amber)}
+details p{margin:3px 0 6px}
+#token{min-width:80px}
+#bridgeError{color:#ffb49f;font-size:12px}
+#bridgeError:empty{display:none}
+#portBox label{align-items:flex-start;color:var(--fg)}
+#permit{margin-top:3px}
+#disconnect,#unlink{border-color:#bf9460;color:var(--amber)}
+@media(max-width:355px),(max-height:430px){
+ body{gap:6px;padding:0 10px 13px}
+ header{padding:7px 10px;margin:0 -10px}
+ h1{font-size:14px}
+ button,select{padding:3px 6px}
+ #pins{margin-top:3px}
+ #log{min-height:82px}
+}
+@media(max-height:430px){
+ #log{min-height:68px}
+ #compose{grid-template-columns:minmax(0,1fr) auto;gap:4px 6px}
+ #compose>.row:first-child{grid-column:1/-1}
+ #limit{display:none}
+ #send{height:100%}
+ textarea{height:36px;min-height:36px}
+}
+@media(pointer:coarse){button,select,summary,label:has(input),#token{min-height:44px}}
+</style>
+</head>
+<body>
+<header>
+ <div class="row split">
+  <div class="row"><code id="identity">COM</code><h1>UART-COM 串口终端</h1></div>
+  <span id="status" role="status">读取中</span>
+ </div>
+ <div id="pins">
+  <span>RX ← <code id="rx">—</code></span><span>TX → <code id="tx">—</code></span>
+  <span>VDD <code id="vdd">—</code></span><span>GND <code id="gnd">—</code></span>
+ </div>
+</header>
+<form id="settings" class="row" aria-label="串口参数">
+ <label for="baud">波特率</label>
+ <select id="baud" class="grow" name="baud" disabled>
+  <option>9600</option><option>19200</option><option>38400</option><option>57600</option><option selected>115200</option><option>230400</option><option>460800</option><option>921600</option>
+ </select>
+ <code>8N1</code><button type="submit" id="save" disabled>保存</button>
+</form>
+<p id="notice" role="status"></p>
+<section id="terminal" aria-labelledby="logTitle">
+ <div id="traffic" class="row split">
+  <span class="rx">RX 接收 <output id="rxBytes">0</output> B</span>
+  <span class="tx">TX 发送 <output id="txBytes">0</output> B</span>
+  <span id="errors" class="hint">错误 0</span>
+ </div>
+ <pre id="log" role="region" tabindex="0" aria-label="收发内容" data-empty="等待图上串口数据"></pre>
+ <div class="row">
+  <h2 id="logTitle" class="grow">收发记录</h2>
+  <label><input type="checkbox" id="hexView">HEX</label>
+  <label><input type="checkbox" id="follow" checked>跟随</label>
+  <button type="button" id="clear">清空</button>
+ </div>
+</section>
+<form id="compose" aria-label="手动发送" autocomplete="off">
+ <div class="row">
+  <label for="payload" class="grow">发送内容</label>
+  <select id="format" name="format" aria-label="发送格式"><option value="text">文字</option><option value="hex">HEX</option></select>
+  <select id="ending" name="ending" aria-label="末尾换行"><option value="">无换行</option><option value="crlf">CRLF</option><option value="lf">LF</option><option value="cr">CR</option></select>
+ </div>
+ <textarea id="payload" name="payload" rows="2" placeholder="输入 UTF-8 文字" maxlength="4096" spellcheck="false" autocapitalize="off" autocorrect="off" aria-describedby="limit notice"></textarea>
+ <div class="row split">
+  <small class="grow" id="limit">最多 1024 字节，含换行</small>
+  <button type="submit" class="primary" id="send" disabled>发送</button>
+ </div>
+</form>
+<details id="localBox">
+ <summary>本机串口桥<span id="bridgeState">未连接</span></summary>
+ <p class="hint">Windows 需预装虚拟串口对。用本机串口桥打开一端，串口助手打开另一端。核对端口后，粘贴工具显示的 32 位小写十六进制连接码。</p>
+ <form class="row" id="link" aria-label="连接本机串口桥" autocomplete="off" method="dialog">
+  <label for="token">连接码</label>
+  <input class="grow" type="password" id="token" name="token" autocomplete="off" autocapitalize="off" spellcheck="false" required maxlength="32" pattern="[0-9a-f]{32}" disabled>
+  <button type="submit" id="connectLocal" disabled>连接</button>
+ </form>
+ <button type="button" id="unlink" hidden>断开串口桥</button>
+ <p id="bridgeError" role="status"></p>
+</details>
+<details id="portBox">
+ <summary>Web Serial 直连<span id="portState">未连接</span></summary>
+ <p class="hint" id="support"></p>
+ <p class="hint">只能打开已有端口，不能创建 COM。使用虚拟串口对时，在此选择一端，串口助手打开另一端。暂停、停机或关闭窗口会断开。</p>
+ <label id="permitRow"><input type="checkbox" id="permit" disabled>我已核对接线和端口，允许本轮仿真与所选设备双向传输原始字节。</label>
+ <button type="button" id="connect" disabled>选择并连接端口</button>
+ <button type="button" id="disconnect" hidden>断开端口</button>
+</details>
+<script src="../iframe/sizing.js"></script>
+<script>
+const slot=0;
+const $=id=>document.getElementById(id);
+const text=(id,value)=>{if($(id).textContent!==String(value))$(id).textContent=value};
+const bus=eda.sys_MessageBus;
+const publish=message=>bus.publish('esp-cosim-control-v51',{...message,slot});
+installGrip((width,height)=>publish({type:'resize',width,height}),false);
+const staleMs=3000;
+const encoder=new TextEncoder();
+const decoder=new TextDecoder();
+const records=[];
+let state,after=0,seen=Date.now(),bridge,pending,localAction,closed=false,seq=0;
+const nonce=()=>Date.now().toString(36)+'-'+(++seq);
+const stale=()=>Date.now()-seen>=staleMs;
+const active=()=>!closed&&!stale()&&state?.running&&!state.paused&&!!state.session;
+const command=(action,data={})=>publish({type:'com',action,after,session:state?.session,...data});
+const linked=()=>!!localAction||state?.bridge==='connected'||state?.bridge==='connecting';
+function notice(value='',bad=false){
+ $('notice').classList.toggle('bad',bad);
+ text('notice',value);
+}
+function availability(){
+ if(!window.isSecureContext)return '当前窗口缺少安全上下文，可继续使用离线终端。';
+ try{
+  if(!navigator.serial?.requestPort)return '当前宿主不支持 Web Serial，可继续使用离线终端。';
+  if(document.featurePolicy?.allowsFeature('serial')===false)return '宿主未授权 Web Serial，可继续使用离线终端。';
+ }catch{return '当前宿主禁止使用 Web Serial。'}
+ return '';
+}
+const unsupported=availability();
+text('support',unsupported||'请只连接可安全收发测试数据的端口。打开串口可能使外部设备复位。');
+function controls(){
+ const live=active();
+ const locked=!state||state.running||stale()||closed||!!pending;
+ $('baud').disabled=locked;
+ $('save').disabled=locked||Number($('baud').value)===state?.baud;
+ $('send').disabled=!live||!!pending;
+ $('link').hidden=linked();
+ $('token').disabled=$('connectLocal').disabled=!live||!!bridge||linked();
+ $('unlink').hidden=!linked();
+ text('bridgeState',localAction?.action==='disconnect'?'正在断开…':state?.bridge==='connected'?'双向转发中':linked()?'正在连接…':bridge?'直连期间不可用':'未连接');
+ $('bridgeState').dataset.live=String(linked());
+ $('permitRow').hidden=!!bridge||!!unsupported;
+ $('permit').disabled=!!unsupported||!live||!!pending||!!bridge||linked();
+ $('connect').hidden=!!bridge||!!unsupported;
+ $('connect').disabled=$('permit').disabled||!$('permit').checked;
+ $('disconnect').hidden=!bridge;
+ text('disconnect',bridge?.ready?'断开端口':'取消连接');
+ text('portState',linked()?'串口桥运行中':!bridge?unsupported?'不可用':'未连接':bridge.ready?'双向转发中':'正在连接…');
+ $('portState').dataset.live=String(!!bridge);
+ text('status',stale()?'失去响应':!state?'读取中':!state.running?'已停止':state.paused?'已暂停':bridge?.ready?'端口已连接':state.bridge==='connected'?'串口桥已连接':'离线终端');
+ $('status').dataset.state=stale()||state?.paused?'warn':live?'active':'';
+ $('log').dataset.empty=live?'等待主控发来的字节':state?.paused?'暂停期间不能发送':'在图页顶部开始仿真后收发数据';
+ text('limit',state?.paused?'暂停期间不能发送':!live?'开始仿真后可发送':'最多 1024 字节，含换行');
+}
+function redraw(){
+ const log=$('log');
+ const hex=$('hexView').checked;
+ const nodes=[];
+ for(const entry of records){
+  const tag=document.createElement('b');
+  tag.className=entry.tx?'tx':'rx';
+  tag.textContent=entry.tx?'TX 入队':'RX';
+  const content=hex?entry.bytes.map(n=>n.toString(16).padStart(2,'0').toUpperCase()).join(' '):decoder.decode(Uint8Array.from(entry.bytes));
+  nodes.push(tag,document.createTextNode(content+(content.endsWith('\n')?'':'\n')));
+ }
+ log.replaceChildren(...nodes);
+ if($('follow').checked)log.scrollTop=log.scrollHeight;
+}
+function append(bytes,tx=false){
+ if(!bytes.length)return;
+ if(!tx&&records.at(-1)?.tx===false)records.at(-1).bytes.push(...bytes);
+ else records.push({tx,bytes:bytes.slice()});
+ let excess=records.reduce((n,r)=>n+r.bytes.length,0)-8192;
+ while(records.length>128||excess>0){
+  const first=records[0].bytes;
+  if(records.length<=128&&first.length>excess){first.splice(0,excess);break}
+  excess-=records.shift().bytes.length;
+ }
+ redraw();
+}
+function clearLog(){
+ records.length=0;
+ redraw();
+}
+$('clear').onclick=clearLog;
+$('hexView').onchange=redraw;
+$('follow').onchange=redraw;
+$('format').onchange=()=>{
+ $('payload').placeholder=$('format').value==='hex'?'例如 41 54 0D 0A':'输入 UTF-8 文字';
+ $('payload').oninput();
+};
+$('payload').oninput=()=>{
+ $('payload').removeAttribute('aria-invalid');
+ notice();
+};
+$('baud').onchange=controls;
+$('settings').onsubmit=e=>{
+ e.preventDefault();
+ if($('save').disabled||stale())return;
+ request('save',{baud:Number($('baud').value)});
+};
+$('compose').onsubmit=e=>{
+ e.preventDefault();
+ if(!active()||pending)return;
+ const field=$('payload');
+ const fail=message=>{
+  field.setAttribute('aria-invalid','true');
+  notice(message,true);
+  field.focus();
+ };
+ let bytes;
+ if($('format').value==='hex'){
+  const groups=field.value.trim().split(/\s+/);
+  if(!groups.every(g=>/^(?:[\da-f]{2})+$/i.test(g)))return fail('每字节使用两位十六进制数，可用空格分隔。');
+  bytes=groups.flatMap(g=>g.match(/../g).map(n=>parseInt(n,16)));
+ }else bytes=Array.from(encoder.encode(field.value));
+ bytes.push(...({crlf:[13,10],cr:[13],lf:[10]}[$('ending').value]||[]));
+ if(!bytes.length||bytes.length>1024)return fail('每次发送 1 至 1024 字节，含换行。');
+ request('send',{bytes});
+};
+function request(action,data,owner){
+ const id=nonce();
+ pending={id,action,data,owner,time:Date.now()};
+ controls();
+ notice();
+ command(action,{...data,nonce:id});
+}
+
+// The bridge code belongs only to this explicit connect command. Never
+// store it in the request tracker, session state or terminal history.
+function localCommand(action,data={}){
+ localAction={id:nonce(),time:Date.now(),action};
+ $('permit').checked=false;
+ controls();
+ command(action,{nonce:localAction.id,...data});
+}
+$('link').onsubmit=e=>{
+ e.preventDefault();
+ if(!active()||linked()||bridge)return;
+ const token=$('token').value;
+ $('token').value='';
+ if(!/^[0-9a-f]{32}$/.test(token))return notice('请使用 32 位小写十六进制连接码。',true);
+ notice();
+ localCommand('bridge',{token});
+};
+$('unlink').onclick=()=>{if(linked())localCommand('disconnect')};
+
+// A new port is enabled only after a post-open poll reports the current
+// byte count. No log data or delayed reply can be replayed to the port.
+function valid(link){
+ return link===bridge&&active()&&link.session===state.session;
+}
+function disconnect(message,bad=false){
+ const old=bridge;
+ bridge=undefined;
+ if(old&&pending?.owner===old)pending=undefined;
+ $('permit').checked=false;
+ controls();
+ if(message)notice(message,bad);
+ if(!old)return;
+ old.port?.removeEventListener('disconnect',old.lost);
+ if(!old.open)return;
+ const release=async(stream,method)=>{
+  if(!stream)return;
+  try{await stream[method]()}catch{}
+  try{stream.releaseLock()}catch{}
+ };
+ Promise.all([release(old.reader,'cancel'),release(old.writer,'abort')])
+  .then(()=>old.port.close()).catch(()=>{});
+}
+function failPort(link,message){
+ if(bridge===link)disconnect(message,true);
+}
+async function writePort(link,bytes){
+ if(!bytes.length||!valid(link))return;
+ if(link.queued+bytes.length>4096)return failPort(link,'本机串口写入积压，已断开。');
+ link.queued+=bytes.length;
+ if(!link.writing)link.writing=Date.now();
+ try{
+  await link.writer.write(Uint8Array.from(bytes));
+  link.queued-=bytes.length;
+  link.writing=link.queued?Date.now():0;
+ }catch{failPort(link,'写入本机串口失败，已断开。')}
+}
+function pump(link){
+ if(!valid(link)||pending||!link.input.length)return;
+ request('send',{bytes:link.input.splice(0,1024)},link);
+}
+async function readPort(link){
+ try{
+  while(valid(link)){
+   const {value,done}=await link.reader.read();
+   if(!valid(link))return;
+   if(done)break;
+   if(value.length+link.input.length>4096)return failPort(link,'本机串口输入积压，已断开。');
+   link.input.push(...value);
+   pump(link);
+  }
+ }catch{}
+ failPort(link,'本机串口已断开。');
+}
+$('permit').onchange=controls;
+$('disconnect').onclick=()=>disconnect('已切回离线终端。');
+$('connect').onclick=async event=>{
+ if(!event.isTrusted||!active()||unsupported||!$('permit').checked||bridge||pending||linked())return;
+ $('token').value='';
+ const link={session:state.session,baud:state.baud,input:[],queued:0,started:Date.now()};
+ bridge=link;
+ controls();
+ notice();
+ try{
+  const port=await navigator.serial.requestPort();
+  if(!valid(link))return;
+  link.port=port;
+  link.lost=()=>failPort(link,'本机串口已拔出。');
+  port.addEventListener('disconnect',link.lost);
+  await port.open({baudRate:link.baud,dataBits:8,parity:'none',stopBits:1,flowControl:'none'});
+  if(!valid(link)){await port.close();return}
+  link.open=true;
+  link.reader=port.readable.getReader();
+  link.writer=port.writable.getWriter();
+  link.sync=nonce();
+  link.started=Date.now();
+  command('poll',{nonce:link.sync});
+ }catch(error){
+  failPort(link,error?.name==='NotFoundError'?'已取消选择端口。':error?.name==='SecurityError'?'宿主未授权串口访问。':'无法打开端口，请检查设备是否被占用。');
+ }
+};
+function render(next){
+ if(closed||!next?.ref||!Array.isArray(next.bytes))return;
+ const changed=!!state&&(next.session!==state.session||next.ref!==state.ref);
+ const reset=!state||changed;
+ const expired=stale();
+ const baudChanged=!!state&&next.baud!==state.baud;
+ if(reset||next.running||baudChanged)$('baud').value=String(next.baud);
+ if(reset){
+  after=0;
+  if(!state||next.running||state.ref!==next.ref)clearLog();
+ }
+ if(changed||expired||next.paused||!next.running||baudChanged||next.error){
+  $('token').value='';
+  if(bridge)disconnect('仿真或串口状态已变化，已断开本机端口。',true);
+  $('permit').checked=false;
+  if(changed||expired||next.paused)pending=undefined;
+ }
+ if(changed||expired||next.paused||!next.running||next.nonce===localAction?.id)localAction=undefined;
+ if(bridge&&['connecting','connected'].includes(next.bridge))disconnect('已切换至本机串口桥。');
+ state=next;
+ seen=Date.now();
+ text('identity',next.ref);
+ for(const key of ['rx','tx','vdd','gnd']){
+  const net=next.pins?.[key];
+  text(key,!net||net.startsWith('\0')?'未连接':net);
+ }
+ for(const key of ['rxBytes','txBytes'])text(key,next[key]);
+ text('errors','错误 '+next.errors);
+ text('bridgeError',next.bridgeError||'');
+ $('errors').dataset.bad=String(next.errors>0);
+ if(next.error)notice(next.error,true);
+ if(pending&&next.nonce===pending.id){
+  const previous=pending;
+  pending=undefined;
+  if(!next.error){
+   if(previous.action==='save')notice('波特率已保存。');
+   else append(previous.data.bytes,true);
+  }
+ }
+ if(bridge?.sync&&next.nonce===bridge.sync){
+  bridge.sync=undefined;
+  bridge.ready=true;
+  bridge.floor=next.rxBytes;
+  readPort(bridge);
+ }
+ if(next.start>after){
+  if(bridge?.ready&&next.start>bridge.floor)disconnect('接收缓存已覆盖，已断开本机端口。',true);
+  else notice('部分较早字节已被覆盖。',true);
+  after=next.start;
+ }
+ const end=next.start+next.bytes.length;
+ if(end>after){
+  if(bridge?.ready)writePort(bridge,next.bytes.slice(Math.max(after,bridge.floor)-next.start));
+  append(next.bytes.slice(after-next.start));
+  after=end;
+ }
+ controls();
+ if(bridge?.ready)pump(bridge);
+}
+const subscription=bus.subscribe('esp-cosim-telemetry-v51-com-'+slot,render);
+function poll(){
+ if(closed)return;
+ const now=Date.now();
+ if(stale()||pending&&now-pending.time>=staleMs||bridge?.writing&&now-bridge.writing>=staleMs
+  ||localAction&&now-localAction.time>=staleMs||bridge&&!bridge.ready&&now-bridge.started>=(bridge.sync?staleMs:30000)){
+  $('token').value='';
+  if(linked()&&localAction?.action!=='disconnect')localCommand('disconnect');
+  disconnect('等待响应超时，请重新确认连接。',true);
+  pending=undefined;
+ }
+ controls();
+ if(!document.hidden)command('poll');
+}
+const timer=setInterval(poll,125);
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden&&bridge)disconnect('窗口已隐藏，已断开本机端口。');
+});
+window.addEventListener('pagehide',()=>{
+ closed=true;
+ clearInterval(timer);
+ $('token').value='';
+ if(linked())command('disconnect');
+ disconnect();
+ subscription.cancel();
+},{once:true});
+poll();
+</script>
+</body>
+</html>

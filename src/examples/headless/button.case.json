@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "steps": [
+    { "us": 40, "inputs": [{ "uid": "SW1", "name": "closed", "value": false }] },
+    { "us": 40, "inputs": [{ "uid": "SW1", "name": "closed", "value": true }] },
+    { "us": 40, "inputs": [{ "uid": "R1", "name": "ohms", "value": 1000 }] },
+    { "us": 40, "inputs": [{ "uid": "SW1", "name": "closed", "value": false }] }
+  ]
+}

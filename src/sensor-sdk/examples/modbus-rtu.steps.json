@@ -1,0 +1,39 @@
+{
+  "steps": [
+    {
+      "op": "transact",
+      "baud": 9600,
+      "format": "8N1",
+      "request": [
+        1,
+        4,
+        0,
+        0,
+        0,
+        1,
+        49,
+        202
+      ]
+    },
+    {
+      "op": "set",
+      "name": "temperature",
+      "value": 30.5
+    },
+    {
+      "op": "transact",
+      "baud": 9600,
+      "format": "8N1",
+      "request": [
+        1,
+        4,
+        0,
+        0,
+        0,
+        1,
+        49,
+        202
+      ]
+    }
+  ]
+}

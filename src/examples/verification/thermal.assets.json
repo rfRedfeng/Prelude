@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "firmware": [
+    { "uid": "U1", "target": "stm32f103c8", "engine": "stm32f1.hsi8", "asset": "hal.bin" }
+  ],
+  "resources": [
+    { "id": "hal.bin", "sha256": "32fb95b9d182cc5e8fe8e3039c07c4bd01b10b77295a706a2bf4caa425556171" },
+    { "id": "stm32f103.wasm", "sha256": "4128809519f1222b50fac80973dcbd79707e6080808d7ea0573168bc0dc93e69" }
+  ]
+}

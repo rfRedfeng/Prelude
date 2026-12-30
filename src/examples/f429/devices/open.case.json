@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "移除 PA9 与 PA10 跳线后发送完成，接收端保持空闲",
+  "steps": [{
+    "us": 2000,
+    "checks": [
+      { "kind": "uart", "uid": "U1", "equals": "T=25.0C" },
+      { "kind": "register", "uid": "U1", "name": "USART1.txBytes", "equals": 7 },
+      { "kind": "register", "uid": "U1", "name": "USART1.rxBytes", "equals": 0 },
+      { "kind": "interrupts", "uid": "U1", "irq": 37, "equals": 0 },
+      { "kind": "memory", "uid": "U1", "address": 536870920, "bytes": 4, "equals": 0 }
+    ]
+  }]
+}

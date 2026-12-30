@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "firmware": [
+    {
+      "uid": "U9",
+      "target": "esp32c3",
+      "engine": "esp32sim",
+      "asset": "tx.bin"
+    },
+    {
+      "uid": "IC8",
+      "target": "esp32c3",
+      "engine": "esp32sim",
+      "asset": "rx.bin"
+    }
+  ],
+  "resources": [
+    {
+      "id": "tx.bin",
+      "sha256": "2ffa4e4436b59b2f020354884032c83b7912421adf8b7a501451dc8d416528cb"
+    },
+    {
+      "id": "rx.bin",
+      "sha256": "2b661f1833e6d33905577da30f93a7fec1d7d4b7e0e29847a90dbab986354873"
+    },
+    {
+      "id": "c3.wasm",
+      "sha256": "52da2e7249e2ec4819421f7d50e746d689b95651da955ae28a9f865dce0c43bd"
+    },
+    {
+      "id": "c3.rom",
+      "sha256": "19ac22e08707df926fb0cf4c54795d4067b983fae8635f396ded173a6d78fc3c"
+    }
+  ]
+}

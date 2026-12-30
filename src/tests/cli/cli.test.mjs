@@ -1,0 +1,109 @@
+import assert from 'node:assert/strict';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { main } from '../../cli/cosim.mjs';
+import { capabilities, diagnostic, execute, load, validate } from '../../cli/index.mjs';
+
+const repo = fileURLToPath(new URL('../../', import.meta.url));
+const files = {
+  circuit: join(repo, 'core/circuit/examples/button.json'),
+  assets: join(repo, 'examples/headless/button.assets.json'),
+  case: join(repo, 'examples/headless/button.case.json'),
+};
+const data = await load(files);
+function temp(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'cosim-cli-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+test('查询装配的能力，预检固件和实例，按绝对时刻观察按键及换阻', async () => {
+  const caps = capabilities();
+  assert.equal(caps.offline, true);
+  assert.deepEqual(caps.solver, { id: 'nodal', version: 1 });
+  assert.deepEqual(caps.engines.find(e => e.id === 'stm32f1.hsi8').errorInterrupts, [32]);
+  assert.ok(caps.engines.some(e => e.id === 'stm32f1.hsi8' && e.assets.includes('stm32f103.wasm')));
+  assert.equal(caps.devices.find(d => d.id === data.circuit.parts.find(p => p.uid === 'U1').profile).target, 'stm32f103c8');
+  const result = await main(['validate', '--circuit', files.circuit, '--assets', files.assets]);
+  assert.deepEqual(result.engines, { U1: 'stm32f1.hsi8' });
+  const run = await main(['run', '--assets', files.assets, '--case', files.case, '--circuit', files.circuit]);
+  assert.equal(run.stopped, true);
+  assert.deepEqual(run.samples.map(s => s.timeUs), [40, 80, 120, 160]);
+  assert.deepEqual(run.samples.map(s => s.controllers.U1.ports[5].level), [false, true, true, false]);
+  const mA = run.samples.map(s => s.currentsMA.D1);
+  assert.equal(mA[0], 0);
+  assert.ok(mA[1] > 3.5 && mA[1] < 3.53);
+  assert.ok(mA[2] > 1.2 && mA[2] < 1.3);
+  assert.equal(mA[3], 0);
+});
+
+test('缺文件、损坏摘要、未声明资源、错目标和重复主控均拒绝', async t => {
+  await assert.rejects(validate(data, { root: temp(t) }), { code: 'missing_asset' });
+  const wrongDigest = structuredClone(data);
+  wrongDigest.assets.resources[0].sha256 = '0'.repeat(64);
+  await assert.rejects(validate(wrongDigest), { code: 'asset_integrity' });
+  const noEngine = structuredClone(data);
+  noEngine.assets.resources.pop();
+  await assert.rejects(validate(noEngine), { code: 'missing_asset' });
+  const wrongTarget = structuredClone(data);
+  wrongTarget.assets.firmware[0].target = 'wrong';
+  await assert.rejects(validate(wrongTarget), /目标不匹配/);
+  const duplicate = structuredClone(data);
+  duplicate.assets.firmware.push(duplicate.assets.firmware[0]);
+  await assert.rejects(validate(duplicate), /重复主控/);
+});
+
+test('拒绝目录穿越、附加加载脚本、文件链接与子目录链接', async t => {
+  const dir = temp(t);
+  const root = join(dir, 'assets');
+  mkdirSync(root);
+  for (const id of ['../button.bin', 'https://example.invalid/file.bin', '/outside.bin', 'hook.mjs']) {
+    const altered = structuredClone(data);
+    altered.assets.resources[0].id = id;
+    await assert.rejects(validate(altered, { root }), { code: 'format' });
+  }
+  const injected = structuredClone(data);
+  injected.assets.resources[0].path = '../outside.bin';
+  await assert.rejects(validate(injected, { root }), { code: 'format' });
+  const program = join(dir, 'button.bin');
+  copyFileSync(join(repo, 'lab/stm32-f1/button.bin'), program);
+  symlinkSync(program, join(root, 'button.bin'));
+  await assert.rejects(validate(data, { root }), { code: 'unsafe_asset' });
+  rmSync(join(root, 'button.bin'));
+  copyFileSync(program, join(root, 'button.bin'));
+  symlinkSync(join(repo, 'lab/stm32-f1/hal'), join(root, 'hal'), 'dir');
+  await assert.rejects(validate(data, { root }), { code: 'unsafe_asset' });
+});
+
+test('命令参数、JSON 和输入类型错误具有明确位置', async t => {
+  for (const flags of [
+    ['validate', '--assets'], ['validate', '--assets', 'x', '--assets', 'y'],
+    ['run', '--assets', 'x'], ['run', '--module', 'file.mjs'],
+  ]) await assert.rejects(main(flags), { code: 'argument' });
+  const file = join(temp(t), 'case.json');
+  writeFileSync(file, '{');
+  await assert.rejects(load({ ...files, case: file }), { code: 'invalid_json', path: 'case' });
+  const bad = structuredClone(data);
+  bad.case.steps[0].inputs[0].value = {};
+  await assert.rejects(execute(bad), error => diagnostic(error).path === 'case.steps[0].inputs[0].value');
+  bad.case.steps[0].us = -1;
+  await assert.rejects(execute(bad), { code: 'time', path: 'case.steps[0].us' });
+  bad.case.steps = [];
+  await assert.rejects(execute(bad), { code: 'format' });
+});
+
+test('输入无效、取消与停机失败都不能返回成功，记录器只释放一次', async () => {
+  let stops = 0;
+  const sessionOptions = { recorder: { observe() {}, stop() { stops++; } } };
+  const bad = structuredClone(data);
+  bad.case.steps[0].inputs[0].uid = 'absent';
+  await assert.rejects(execute(bad, { sessionOptions }), { code: 'invalid_input' });
+  assert.equal(stops, 1);
+  await assert.rejects(execute(data, { sessionOptions, budget: { cancelled: () => true } }), /取消/);
+  assert.equal(stops, 2);
+  sessionOptions.recorder.stop = () => { throw Error('release failed'); };
+  await assert.rejects(execute(data, { sessionOptions }), /release failed/);
+});

@@ -1,0 +1,19 @@
+{
+  "circuit": "thermal",
+  "sensor": { "sda": "SDA", "scl": "SCL", "address": 68 },
+  "firmware": "hal.bin",
+  "engine": "stm32f1.hsi8",
+  "ports": { "PA5": 5, "PB6": 22, "PB7": 23 },
+  "cases": [
+    {
+      "id": "thermal-hysteresis",
+      "steps": [
+        { "us": 200000, "temperature": 22.5, "lit": false, "read": true },
+        { "us": 200000, "temperature": 29, "lit": false, "read": true },
+        { "us": 200000, "temperature": 30, "lit": true, "read": true },
+        { "us": 200000, "temperature": 29, "lit": true, "read": true },
+        { "us": 200000, "temperature": 28, "lit": false, "read": true }
+      ]
+    }
+  ]
+}

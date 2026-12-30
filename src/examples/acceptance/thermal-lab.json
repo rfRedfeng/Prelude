@@ -1,0 +1,14 @@
+{
+  "name": "课堂页温控灯回差",
+  "firmware": { "example": "thermal" },
+  "sensor": "TH1",
+  "lamp": "LED1",
+  "io": 7,
+  "steps": [
+    { "temperature": 22.5, "us": 200000, "lit": false },
+    { "temperature": 29, "us": 200000, "lit": false },
+    { "temperature": 30, "us": 200000, "lit": true },
+    { "temperature": 29, "us": 200000, "lit": true },
+    { "temperature": 28, "us": 200000, "lit": false }
+  ]
+}

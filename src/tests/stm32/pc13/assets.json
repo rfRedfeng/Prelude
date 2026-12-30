@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "firmware": [
+    {
+      "uid": "U1",
+      "target": "stm32f103c8",
+      "engine": "stm32f1.hsi8",
+      "asset": "pc13.bin"
+    }
+  ],
+  "resources": [
+    {
+      "id": "pc13.bin",
+      "sha256": "f30c4c550743640f24d1d67124dd3bff81100043fd50e52339d31c9c57f0279d"
+    },
+    {
+      "id": "stm32f103.wasm",
+      "sha256": "4128809519f1222b50fac80973dcbd79707e6080808d7ea0573168bc0dc93e69"
+    }
+  ]
+}

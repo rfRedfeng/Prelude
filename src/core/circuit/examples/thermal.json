@@ -1,0 +1,127 @@
+{
+  "version": 1,
+  "supply": {
+    "power": "3V3",
+    "ground": "GND",
+    "volts": 3.3
+  },
+  "parts": [
+    {
+      "uid": "R2",
+      "ref": "R2",
+      "profile": "generic.resistor",
+      "version": 1,
+      "terminals": {
+        "P": "SDA",
+        "N": "3V3"
+      },
+      "ohms": 10000
+    },
+    {
+      "uid": "R3",
+      "ref": "R3",
+      "profile": "generic.resistor",
+      "version": 1,
+      "terminals": {
+        "P": "SCL",
+        "N": "3V3"
+      },
+      "ohms": 10000
+    },
+    {
+      "uid": "U2",
+      "ref": "U2",
+      "profile": "sensirion.sht31-dis-b2",
+      "version": 1,
+      "terminals": {
+        "SDA": "SDA",
+        "ADDR": "GND",
+        "ALERT": null,
+        "SCL": "SCL",
+        "VDD": "3V3",
+        "NRESET": null,
+        "R": null,
+        "GND": "GND",
+        "EPAD": null
+      }
+    },
+    {
+      "uid": "U1",
+      "ref": "U1",
+      "profile": "st.stm32f103c8t6.lqfp48.v1",
+      "version": 1,
+      "terminals": {
+        "VBAT": "3V3",
+        "PC13": null,
+        "PC14": null,
+        "PC15": null,
+        "PD0": null,
+        "PD1": null,
+        "NRST": "3V3",
+        "VSSA": "GND",
+        "VDDA": "3V3",
+        "PA0": null,
+        "PA1": null,
+        "PA2": null,
+        "PA3": null,
+        "PA4": null,
+        "PA5": "LIGHT",
+        "PA6": null,
+        "PA7": null,
+        "PB0": null,
+        "PB1": null,
+        "PB2": null,
+        "PB10": null,
+        "PB11": null,
+        "GND": "GND",
+        "VDD": "3V3",
+        "PB12": null,
+        "PB13": null,
+        "PB14": null,
+        "PB15": null,
+        "PA8": null,
+        "PA9": null,
+        "PA10": null,
+        "PA11": null,
+        "PA12": null,
+        "PA13": null,
+        "VSS2": "GND",
+        "VDD2": "3V3",
+        "PA14": null,
+        "PA15": null,
+        "PB3": null,
+        "PB4": null,
+        "PB5": null,
+        "PB6": "SCL",
+        "PB7": "SDA",
+        "BOOT0": "GND",
+        "PB8": null,
+        "PB9": null,
+        "VSS3": "GND",
+        "VDD3": "3V3"
+      }
+    },
+    {
+      "uid": "R1",
+      "ref": "R1",
+      "profile": "generic.resistor",
+      "version": 1,
+      "terminals": {
+        "P": "LIGHT",
+        "N": "ANODE"
+      },
+      "ohms": 330
+    },
+    {
+      "uid": "D1",
+      "ref": "D1",
+      "profile": "xinglight.green",
+      "version": 1,
+      "terminals": {
+        "K": "GND",
+        "A": "ANODE"
+      }
+    }
+  ],
+  "omitted": []
+}

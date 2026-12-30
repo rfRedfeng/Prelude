@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "steps": [
+    { "us": 150000 },
+    { "us": 200000 },
+    { "us": 250000, "inputs": [{ "uid": "SW1", "name": "closed", "value": true }] },
+    { "us": 100000 },
+    { "us": 250000, "inputs": [{ "uid": "SW1", "name": "closed", "value": false }] }
+  ]
+}

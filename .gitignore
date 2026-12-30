@@ -1,0 +1,26 @@
+# Local dependencies, binaries and machine-specific data
+node_modules/
+build-cache/
+__pycache__/
+*.pyc
+*.log
+*.bin
+*.elf
+*.map
+*.wasm
+*.rom
+*.eext
+*.zip
+*.tgz
+.env
+.env.*
+*.pem
+*.key
+lab/
+out/
+tmp/
+docs/manual/.vitepress/cache/
+docs/manual/.vitepress/dist/
+src/extension/dist/
+src/extension/build/dist/
+examples/*/firmware/build/

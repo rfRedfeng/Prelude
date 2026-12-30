@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "name": "PB6/PB7 读取 SHT31，30 °C 及以上点亮 PB1 上的 D1",
+  "steps": [
+    {
+      "us": 25000,
+      "inputs": [
+        { "uid": "U2", "name": "temperature", "value": 22.5 },
+        { "uid": "U2", "name": "humidity", "value": 53.5 }
+      ],
+      "checks": [
+        { "kind": "reads", "uid": "U2", "equals": 1 },
+        { "kind": "memory", "uid": "U1", "address": 536870912, "bytes": 4, "equals": 225 },
+        { "kind": "memory", "uid": "U1", "address": 536870916, "bytes": 4, "equals": 535 },
+        { "kind": "memory", "uid": "U1", "address": 536870920, "bytes": 4, "equals": 1 },
+        { "kind": "port", "uid": "U1", "io": 17, "level": true },
+        { "kind": "current", "uid": "D1", "min": -0.01, "max": 0.01 }
+      ]
+    },
+    {
+      "us": 25000,
+      "inputs": [
+        { "uid": "U2", "name": "temperature", "value": 30 },
+        { "uid": "U2", "name": "humidity", "value": 62 }
+      ],
+      "checks": [
+        { "kind": "reads", "uid": "U2", "equals": 1 },
+        { "kind": "memory", "uid": "U1", "address": 536870912, "bytes": 4, "equals": 300 },
+        { "kind": "memory", "uid": "U1", "address": 536870916, "bytes": 4, "equals": 620 },
+        { "kind": "memory", "uid": "U1", "address": 536870920, "bytes": 4, "equals": 2 },
+        { "kind": "port", "uid": "U1", "io": 17, "level": false },
+        { "kind": "current", "uid": "D1", "min": 2.3, "max": 2.5 }
+      ]
+    },
+    {
+      "us": 25000,
+      "inputs": [
+        { "uid": "U2", "name": "temperature", "value": 27.5 },
+        { "uid": "U2", "name": "humidity", "value": 45 }
+      ],
+      "checks": [
+        { "kind": "reads", "uid": "U2", "equals": 1 },
+        { "kind": "memory", "uid": "U1", "address": 536870912, "bytes": 4, "equals": 275 },
+        { "kind": "memory", "uid": "U1", "address": 536870916, "bytes": 4, "equals": 450 },
+        { "kind": "memory", "uid": "U1", "address": 536870920, "bytes": 4, "equals": 3 },
+        { "kind": "port", "uid": "U1", "io": 17, "level": true },
+        { "kind": "current", "uid": "D1", "min": -0.01, "max": 0.01 },
+        { "kind": "register", "uid": "U1", "name": "ADC1.conversions", "equals": 0 }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "steps": [
+    {
+      "op": "transact",
+      "mode": 0,
+      "order": "msb",
+      "selected": true,
+      "request": [
+        128
+      ]
+    },
+    {
+      "op": "set",
+      "name": "temperature",
+      "value": 30.5
+    },
+    {
+      "op": "transact",
+      "mode": 0,
+      "order": "msb",
+      "selected": true,
+      "request": [
+        128
+      ]
+    }
+  ]
+}

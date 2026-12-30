@@ -1,0 +1,55 @@
+{
+  "$schema": "../sensor.schema.json",
+  "version": 1,
+  "id": "lab.temp.1-wire",
+  "match": {
+    "manufacturer": "Virtual Lab",
+    "mpn": "TEMP-1-WIRE",
+    "footprint": "header-3"
+  },
+  "pins": [
+    {
+      "number": "1",
+      "label": "DQ",
+      "role": "DQ"
+    },
+    {
+      "number": "2",
+      "label": "VDD",
+      "role": "VDD"
+    },
+    {
+      "number": "3",
+      "label": "GND",
+      "role": "GND"
+    }
+  ],
+  "bus": {
+    "kind": "1-wire",
+    "rom": "280000000000001e"
+  },
+  "inputs": [
+    {
+      "name": "temperature",
+      "unit": "°C",
+      "min": -40,
+      "max": 125,
+      "initial": 22.5
+    }
+  ],
+  "rules": [
+    {
+      "request": [
+        190
+      ],
+      "reply": [
+        {
+          "input": "temperature",
+          "format": "i16be",
+          "scale": 100,
+          "offset": 0
+        }
+      ]
+    }
+  ]
+}

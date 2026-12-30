@@ -1,0 +1,18 @@
+{
+  "circuit": "wire",
+  "firmware": "hal-wire.bin",
+  "engine": "stm32f1.hsi8",
+  "ports": { "PA5": 5, "PB6": 22, "PB7": 23 },
+  "cases": [
+    {
+      "id": "peer-52",
+      "address": "0x52",
+      "steps": [{ "us": 5000, "lit": true, "bytes": [165, 25] }]
+    },
+    {
+      "id": "peer-53",
+      "address": "0x53",
+      "steps": [{ "us": 5000, "lit": false, "bytes": [], "error": true }]
+    }
+  ]
+}

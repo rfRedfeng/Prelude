@@ -1,0 +1,132 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { channels, intensity, plan } from '../../src/devices.ts';
+import { canonicalWire, NativePage, pack, tabs, unpack } from '../../src/native.ts';
+
+test('反向端点、换序与合并直线等价，间隙、错网或缺段不等价', () => {
+	const expected = canonicalWire({ net: 'A', line: [[10, 0, 10, 8], [0, 0, 4, 0], [4, 0, 10, 0]] });
+	assert.equal(canonicalWire({ net: 'A', line: [10, 0, 0, 0, 10, 8, 10, 0] }), expected);
+	assert.notEqual(canonicalWire({ net: 'B', line: [10, 0, 0, 0, 10, 8, 10, 0] }), expected);
+	assert.notEqual(canonicalWire({ net: 'A', line: [10, 0, 5, 0, 0, 0, 4, 0, 10, 8, 10, 0] }), expected);
+	assert.throws(() => canonicalWire({ net: '', line: [1, 2, 3] }), /端点/);
+	assert.throws(() => canonicalWire({ net: '', line: [1, 2, 3, 4] }), /斜向/);
+});
+
+test('仿真页索引分段满足 255 字符限制，丢段拒绝恢复，分屏均可查找', () => {
+	const map = { project: 'test', wires: Array.from({ length: 300 }, (_, n) => `id${n}`) };
+	const props = pack(map);
+	assert.ok(Object.values(props).every(v => v.length < 255));
+	assert.deepEqual(unpack(props), map);
+	delete props.CosimPageV2_1;
+	assert.throws(() => unpack(props), /映射不完整/);
+	assert.deepEqual(tabs({ children: [{ tabs: [1] }, { children: [{ tabs: [2] }] }] }), [1, 2]);
+});
+
+test('四脚开关成对收拢至官方 SPST，LED 按阳极对脚，不改原图', () => {
+	const pins = [[80, 60], [120, 60], [80, 40], [120, 40]].map(([x, y], i) => ({ x, y, number: String(i + 1) }));
+	const sw = { model: 'SW', pins: [...pins].reverse(), x: 100, y: 50, uid: 'sw', ref: 'SW1' };
+	const led = { model: 'LED', pins: pins.slice(0, 2), x: 100, y: 60, uid: 'led', ref: 'D1' };
+	const wires = [[150, 60, 120, 60, 120, 60, 80, 60], [15, 40, 80, 40, 80, 40, 120, 40]].map(line => ({ line, net: '' }));
+	const board = { mcu: { pins: [] }, switches: [sw], leds: [led], resistors: [], wires };
+	const before = JSON.stringify(board);
+	const result = plan(board);
+	assert.equal(JSON.stringify(board), before);
+	assert.deepEqual(result.devices[0].anchors, [[120, 60], [80, 60]]);
+	assert.deepEqual(result.devices[1].anchors, [[73, 50], [127, 50]]);
+	assert.deepEqual(result.wires[0].line, [127, 60, 127, 50, 150, 60, 127, 60]);
+	assert.deepEqual(result.wires[1].line, [73, 40, 73, 50, 15, 40, 73, 40]);
+	assert.throws(() => plan({ ...board, wires: [] }), /外接引线/);
+});
+
+test('原生仿真通道跟随当次网表，拒绝错页、丢灯或重复 ID', () => {
+	const xml = '<item itemtype="Led" CircId="Led-34"/><item itemtype="Led" CircId="Led-29"/>';
+	assert.equal(channels(xml, ['b', 'a']).get('a'), 'Led-29');
+	assert.throws(() => channels(xml, ['a']));
+	assert.throws(() => channels(xml.replace('29', '34'), ['a', 'b']));
+	assert.ok(intensity(0) === 0 && intensity(1) < intensity(4) && intensity(30) === 255);
+});
+
+test('图框快查始终限定当前工程和当前页，拒绝空白、重复或切换后的图框', async () => {
+	const original = globalThis.eda;
+	let project = 'mine';
+	let frames = ['target'];
+	let full = 0;
+	let calls = 0;
+	globalThis.eda = {
+		dmt_Project: { getCurrentProjectInfo: () => ({ uuid: project }) },
+		sch_PrimitiveComponent: {
+			getAllPrimitiveId(kind, crossPage) {
+				calls++;
+				assert.equal(kind, 'sheet');
+				assert.equal(crossPage, false);
+				return frames;
+			},
+			getAll() {
+				full++;
+				return [
+					{ getState_ComponentType: () => 'sheet', getState_PrimitiveId: () => 'target' },
+					{ getState_ComponentType: () => 'part', getState_OtherProperty: () => ({ Value: ' ' }), getState_Designator: () => 'LA8' },
+				];
+			},
+		},
+	};
+	try {
+		const view = new NativePage({ project: 'mine', frame: 'target' }, {}, {});
+		assert.equal(await view.active(), true);
+		for (frames of [[], ['other'], ['target', 'target']]) {
+			assert.equal(await view.active(), false);
+			await assert.rejects(view.ensure(), /已离开/);
+		}
+		project = 'other';
+		frames = ['target'];
+		assert.equal(await view.active(), false);
+		assert.equal(calls, 7);
+		assert.equal(full, 0);
+		project = 'mine';
+		assert.equal(await view.active(true), true);
+		assert.deepEqual(view.emptyValues, ['LA8']);
+		assert.equal(full, 1);
+	}
+	finally { globalThis.eda = original; }
+});
+
+test('单个 SPST 对应一个开关，连接期间发送亮度帧，零图元写入', async () => {
+	const frames = [];
+	let frame = 'target';
+	const original = globalThis.eda;
+	globalThis.eda = {
+		dmt_Project: { getCurrentProjectInfo: () => ({ uuid: 'test' }) },
+		sch_PrimitiveComponent: { getAll: kind => kind
+			? [{ getState_PrimitiveId: () => 'light' }]
+			: [{ getState_ComponentType: () => 'sheet', getState_PrimitiveId: () => frame }] },
+		sch_SimulationEngine: { pushData: (kind, data) => {
+			assert.equal(kind, 'STREAM_DATA');
+			frames.push(JSON.parse(data));
+		} },
+	};
+	try {
+		const map = { project: 'test', frame: 'target', bodies: [{ uid: 'sw', body: 'button' }, { uid: 'led', body: 'light' }] };
+		const view = new NativePage(map, { switches: [{ uid: 'sw' }], leds: [{ uid: 'led' }] }, {});
+		assert.equal(view.switchFor('button').uid, 'sw');
+		assert.equal(view.switchFor('light'), undefined);
+		view.rebuild = async () => {}; // Rendering only. Full readback is tested in the package suite.
+		const running = { state: { currents: new Map([['led', 3.514]]) } };
+		await view.start('<item itemtype="Led" CircId="Led-52"/>');
+		await view.render(running);
+		assert.equal(frames.length, 1);
+		view.paused = true;
+		await view.render(running);
+		await view.render(running);
+		assert.equal(frames.length, 1);
+		assert.equal(frames[0]['Led-52'][0][1], String(intensity(3.514)));
+		frame = 'source';
+		await assert.rejects(view.render(), /离开绑定/);
+		frame = 'target';
+		await view.render();
+		assert.equal(frames[1]['Led-52'][0][1], '0');
+		view.reset();
+		await view.render(running);
+		assert.equal(frames.length, 2);
+	}
+	finally { globalThis.eda = original; }
+});

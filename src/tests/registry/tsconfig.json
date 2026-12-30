@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "strict": true,
+    "target": "ES2023",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2023", "DOM"],
+    "allowJs": true,
+    "resolveJsonModule": true,
+    "types": [],
+    "isolatedModules": true,
+    "skipLibCheck": true
+  },
+  "include": ["../../core/**/*.ts", "../../kernel/sdk.ts", "../../kernel/port.ts", "../../kernel/stm32f1/**/*.ts", "../../kernel/esp/**/*.ts"]
+}

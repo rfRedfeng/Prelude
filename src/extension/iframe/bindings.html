@@ -1,0 +1,559 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>仿真模型与引脚</title>
+<style>
+:root{color-scheme:dark;--bg:#24292f;--edge:#3b434d;--muted:#a8b6c6;--blue:#83c5ff;--amber:#ffce85;--green:#6ae1bd;--red:#ff9999}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;height:100vh;background:var(--bg);color:#edf3fa;font:12px/1.5 "Segoe UI","Microsoft YaHei",sans-serif;display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+header,footer,.row{display:flex;align-items:center;gap:9px}
+header,footer{background:#2b3139;padding:10px 14px}
+header{border-bottom:1px solid var(--edge)}
+h1,h2,h3,p{margin:0}
+h1,h2{font-size:14px;font-weight:600}
+h3{font-size:12px}
+small,.muted{font-size:11px;color:var(--muted)}
+.warn{color:var(--amber)}
+.good{color:var(--green)}
+.bad{color:var(--red)}
+.space{flex:1;min-width:0}
+.truncate{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+button,input,select{color:inherit;font:inherit;border:1px solid #505e6e;border-radius:5px;background:#1b2128;padding:5px 8px;min-width:0}
+button{cursor:pointer;background:#353e49;white-space:nowrap}
+button:not(:disabled):hover,select:hover{border-color:var(--blue);filter:brightness(1.1)}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid #80c3ff;outline-offset:-2px}
+button.link{color:var(--blue);padding:2px 4px;border:0;background:transparent}
+button.link:hover{background:#32475a}
+button.primary{border-color:#2790ed;background:#1476ca;color:white;font-weight:600}
+select{cursor:pointer;text-overflow:ellipsis;width:100%}
+input[type=checkbox]{margin:0;accent-color:#2188ed}
+main{display:grid;grid-template-columns:clamp(175px,29%,325px) minmax(0,1fr);min-height:0}
+aside{display:flex;flex-direction:column;min-height:0;background:#1f242b;border-right:1px solid var(--edge)}
+#search{margin:10px 10px 6px}
+nav{display:flex;gap:2px;padding:0 6px;border-bottom:1px solid var(--edge)}
+nav button{flex:1;background:none;color:var(--muted);font-size:11px;border:0;border-bottom:2px solid transparent;border-radius:0;padding:6px 1px}
+nav [aria-pressed=true]{border-color:var(--blue);color:var(--blue)}
+#parts,article,#message{overflow:auto;scrollbar-width:thin}
+#parts button{width:100%;text-align:left;background:transparent;border:0;border-bottom:1px solid #343b44;border-radius:0;padding:9px 12px}
+#parts button:hover{background:#2b3541}
+#parts button[aria-current=true]{background:#203e59;box-shadow:inset 3px 0 #57b1ff}
+#parts small{display:block;margin-top:2px}
+#parts strong{font-size:13px;flex:1}
+.flag{font-size:11px}
+#parts .empty,#empty{padding:20px 12px;text-align:center;color:var(--muted)}
+article{padding:12px 16px 20px;overflow-wrap:anywhere}
+#ref{font-size:16px;color:var(--blue)}
+#metadata{margin:3px 0 10px;color:var(--muted);font-size:11px}
+#metadata summary{cursor:pointer}
+#metadata p{margin:3px 0}
+#profile{flex:1;width:0}
+#rememberLabel{white-space:nowrap;display:flex;gap:5px;align-items:center}
+#rememberLabel:has(:disabled){color:#85919e}
+#help{margin-top:7px;font-size:11px}
+#mappingTitle{margin-top:13px;padding:8px 0;border-top:1px solid var(--edge);min-height:39px}
+#mappingTitle small{line-height:1.4}
+table{width:100%;border-spacing:0;table-layout:fixed;text-align:left}
+th{position:sticky;top:-12px;background:#303842;color:#c3d0de;font-weight:400;font-size:11px;padding:5px 7px;z-index:1}
+td{padding:6px 7px;border-bottom:1px solid var(--edge);vertical-align:middle}
+td small{display:block}
+th:first-child{width:28%}
+th:nth-child(2){width:42%}
+td select{padding:4px}
+td select[aria-invalid=true]{border-color:#cc6f77}
+td .hint{color:var(--blue);font-size:11px}
+#raw{margin-top:10px;color:var(--muted)}
+#raw summary{cursor:pointer;padding:5px 0}
+#message,#mapFault{font-size:11px;max-height:72px;overflow-wrap:anywhere;overflow:auto}
+#mapFault{color:var(--red)}
+#retry{margin-top:12px}
+footer{padding-right:26px;border-top:1px solid var(--edge)}
+footer button{padding:6px 12px}
+#busy{position:fixed;inset:0;display:grid;place-items:center;background:#10182082}
+#busy p{background:#303c49;padding:12px 20px;border-radius:6px}
+@media(max-width:675px){
+ header,footer,.row{gap:6px}
+ header{padding:8px 10px}
+ #steps{display:none}
+ #parts button{padding:7px}
+ article{padding:9px}
+ th{top:-9px}
+ #modelRow{flex-wrap:wrap}
+ #rememberLabel{flex-basis:100%;font-size:11px}
+ #mappingTitle{margin-top:7px}
+ th,td{padding:5px 4px}
+ footer button{padding:5px 8px}
+}
+@media(max-height:410px){
+ header,footer{padding-top:5px;padding-bottom:5px}
+ #message{max-height:39px}
+}
+</style>
+</head>
+<body>
+<header>
+ <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#83c5ff" stroke-width="1.7" aria-hidden="true"><rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="15" width="6" height="6" rx="1"/><path d="M9 6h6a3 3 0 0 1 3 3v6M6 9v6a3 3 0 0 0 3 3h6"/></svg>
+ <h1>仿真模型与引脚</h1><small id="steps">选择器件　→　指定模型　→　核对接线</small>
+ <span class="space"></span><small id="progress"></small><button id="next" class="link" disabled>下一项待处理 ›</button>
+</header>
+<main>
+ <aside>
+  <input id="search" type="search" placeholder="搜索位号、型号、网络" aria-label="搜索位号、型号、网络">
+  <nav aria-label="筛选器件"><button data-filter="all">全部</button><button data-filter="pending">待处理</button><button data-filter="ignore">开路</button></nav>
+  <div id="parts" aria-label="图上器件"></div>
+ </aside>
+ <article id="editor" hidden>
+  <div class="row"><strong id="ref"></strong><h2 class="space" id="mpn"></h2><span id="originBadge" class="muted"></span><button id="undo" class="link">还原</button></div>
+  <details id="metadata"><summary id="footprint"></summary><p id="reason"></p></details>
+  <div class="row" id="modelRow">
+   <label for="profile">仿真模型</label><select id="profile"></select>
+   <label id="rememberLabel"><input id="remember" type="checkbox">记为同符号模板</label>
+  </div>
+  <div class="row" id="savedTemplate" hidden><small class="space" id="templateHint"></small><button class="link" id="forget">取消复用</button></div>
+  <p id="help"></p>
+  <div class="row" id="mappingTitle">
+   <h3 id="heading"></h3><small class="space" id="check"></small>
+   <button id="suggest" class="link">采用同名建议</button>
+  </div>
+  <p id="unmapped" class="warn"></p>
+  <table id="pins"></table>
+  <details id="raw"><summary>查看器件全部引脚</summary><table id="allPins"></table></details>
+ </article>
+ <div id="empty"><p id="loading" role="status">正在读取仿真图上的器件…</p><button id="retry" hidden>重新读取</button></div>
+</main>
+<footer>
+ <div class="space"><div id="mapFault" role="alert" hidden></div><div id="message" role="status"></div></div><button id="save" disabled>只保存绑定</button><button id="apply" class="primary" disabled>校验并应用</button>
+</footer>
+<div id="busy" hidden><p role="status">正在提交绑定…</p></div>
+<script>
+// Keep this separate so errors parsing or initializing the main script
+// remain visible even when the extension has no developer console.
+(() => {
+ const fault=document.getElementById('mapFault');
+ function report(text){
+  fault.textContent=text;
+  fault.hidden=false;
+  document.getElementById('busy').hidden=true;
+  for(const part of document.querySelectorAll('header,main,footer'))part.inert=false;
+  const loading=document.getElementById('loading');
+  if(!document.getElementById('empty').hidden)loading.textContent='窗口初始化异常，请查看下方提示。';
+ }
+ window.addEventListener('error',e=>{
+  if(e.message)report('窗口脚本错误（第 '+e.lineno+' 行）· '+e.message);
+ });
+ window.addEventListener('unhandledrejection',e=>report('窗口异步操作失败 · '+String(e.reason?.message||e.reason)));
+})();
+</script>
+<script>
+(() => {
+'use strict';
+const $=id=>document.getElementById(id);
+let bus,subscription,retryTimer,attempt=0,received=false,closed=false;
+const send=payload=>bus.publish('cosim-map-control-v1',payload);
+const edit=new Map(),remember=new Set(),forget=new Set();
+const origins={manual:'手动',auto:'自动',template:'模板',unbound:'未绑定'};
+const categories={mcu:'主控',sensor:'传感器',display:'显示屏',connector:'通信',led:'LED',switch:'开关',resistor:'电阻',capacitor:'电容',npn:'三极管'};
+let state,selected,models=new Map(),filter='all',timer,pending=false,checks=new Map();
+const node=(tag,text='',style='')=>{
+ const el=document.createElement(tag);
+ el.textContent=text;
+ el.className=style;
+ return el;
+};
+function choice(row){
+ return edit.has(row.uid)?edit.get(row.uid):row.choice;
+}
+function check(row){
+ const binding=choice(row);
+ const profile=binding?.profile;
+ if(!profile)return {pending:true,text:'未绑定',tone:'warn'};
+ if(profile==='ignore')return {ignore:true,text:'仅保留',tone:'muted'};
+ const model=models.get(profile);
+ if(!model)return {pending:true,error:true,text:'模型缺失',tone:'bad'};
+ const pins=binding.pins??{};
+ const used=new Set(),repeated=new Set();
+ for(const n of Object.values(pins)){
+  if(!n)continue;
+  if(used.has(n))repeated.add(n);
+  used.add(n);
+ }
+ const faults=new Map();
+ for(const p of model.pins){
+  const n=pins[p.number];
+  if(!n&&!p.optional)faults.set(p.number,'必需脚未选');
+  else if(n&&repeated.has(n))faults.set(p.number,'重复占用');
+  else if(n&&!row.pins.some(q=>q.number===n))faults.set(p.number,'脚号已失效');
+ }
+ const omitted=row.pins.filter(p=>p.net&&!used.has(p.number));
+ const rejected=row.origin==='unbound'&&!edit.has(row.uid);
+ const error=faults.size>0||omitted.length>0||rejected;
+ return {model,faults,used,omitted,error,pending:error,rejected,text:rejected?'待校验':error?repeated.size?'引脚冲突':'待配脚':edit.has(row.uid)?'手动':origins[row.origin],tone:error?'bad':'good'};
+}
+function notice(text='',tone='muted'){
+ $('message').textContent=text;
+ $('message').className='space '+tone;
+}
+function list(){
+ const query=$('search').value.trim().toLowerCase();
+ const items=[];
+ const counts={all:state.rows.length,pending:0,ignore:0};
+ for(const row of state.rows){
+  const info=checks.get(row.uid);
+  if(info.pending)counts.pending++;
+  if(info.ignore)counts.ignore++;
+  if(filter!=='all'&&!info[filter])continue;
+  if(query&&![row.ref,row.mpn,row.footprint,info.model?.label,...row.pins.map(pin=>pin.net)].some(s=>s?.toLowerCase().includes(query)))continue;
+  const button=node('button'),head=node('span','','row');
+  button.dataset.uid=row.uid;
+  button.title=[row.ref,row.mpn,info.model?.label,row.reason].filter(Boolean).join(' · ');
+  head.append(node('strong',row.ref,'truncate'),node('span',info.text,'flag '+info.tone));
+  button.append(head,node('small',row.mpn||row.footprint||'无型号','truncate'));
+  button.setAttribute('aria-current',String(row.uid===selected));
+  button.onclick=()=>select(row.uid);
+  items.push(button);
+ }
+ $('progress').textContent=(counts.all-counts.pending-counts.ignore)+' 已配脚 · '+counts.pending+' 待处理';
+ $('next').disabled=!counts.pending;
+ for(const button of document.querySelectorAll('nav button')){
+  const id=button.dataset.filter;
+  button.textContent=({all:'全部',pending:'待处理',ignore:'开路'})[id]+' '+counts[id];
+  button.setAttribute('aria-pressed',String(filter===id));
+ }
+ $('parts').replaceChildren(...(items.length?items:[node('p','没有匹配的器件','empty')]));
+ $('save').disabled=$('apply').disabled=!state.rows.length;
+}
+function select(uid,reveal=false){
+ selected=uid;
+ if(reveal){filter='all';$('search').value='';}
+ list();
+ $('parts').querySelector('[aria-current=true]')?.scrollIntoView({block:'nearest'});
+ $('metadata').open=$('raw').open=false;
+ $('editor').scrollTop=0;
+ render();
+}
+$('next').onclick=()=>{
+ const i=state.rows.findIndex(row=>row.uid===selected);
+ const row=[...state.rows.slice(i+1),...state.rows.slice(0,i+1)].find(row=>checks.get(row.uid).pending);
+ if(row)select(row.uid,true);
+};
+$('search').oninput=()=>{if(state)list();};
+for(const button of document.querySelectorAll('nav button'))button.onclick=()=>{
+ filter=button.dataset.filter;
+ if(state)list();
+};
+function beginTable(table,titles){
+ const head=document.createElement('thead'),tr=document.createElement('tr');
+ tr.append(...titles.map(title=>node('th',title)));
+ head.append(tr);
+ const body=document.createElement('tbody');
+ table.replaceChildren(head,body);
+ return body;
+}
+function netCell(pin){
+ if(!pin)return node('td','—','muted');
+ return pin.net?node('td',pin.net):node('td','悬空','warn');
+}
+function rawPins(row,table){
+ const body=beginTable(table,['真实脚号','引脚名','原图网络']);
+ for(const pin of row.pins){
+  const tr=node('tr');
+  tr.append(node('td',pin.number),node('td',pin.name||'—'),netCell(pin));
+  body.append(tr);
+ }
+}
+// Propose only unambiguous symbolic names. A matching pin number or net is never evidence.
+function suggestions(row,info,pins){
+ const key=name=>String(name??'').trim().toUpperCase().replace(/^GPIO(?=\d+$)/,'IO');
+ const proposals=new Map(),targets=new Set();
+ for(const pin of info.model.pins){
+  if(pins[pin.number])continue;
+  const names=[key(pin.label),key(pin.role)].filter(name=>/[A-Z]/.test(name)&&name!=='NC');
+  const matched=row.pins.filter(q=>names.includes(key(q.name)));
+  if(matched.length!==1||(info.model.category==='mcu'&&!matched[0].net)||info.used.has(matched[0].number))continue;
+  const target=matched[0];
+  if(targets.has(target.number))proposals.delete(target.number);
+  else proposals.set(target.number,[pin.number,target.number]);
+  targets.add(target.number);
+ }
+ return Object.fromEntries(proposals.values());
+}
+function update(row,binding,focus){
+ edit.set(row.uid,binding);
+ checks.set(row.uid,check(row));
+ if(!checks.get(row.uid).model)remember.delete(row.uid);
+ list();
+ render();
+ notice('修改尚未保存。只保存绑定可稍后继续。');
+ if(focus!=null)[...$('pins').querySelectorAll('select')].find(item=>item.dataset.pin===focus)?.focus({preventScroll:true});
+}
+// List the user's physical pins first. Chip roles are selectable targets,
+// including high GPIO numbers, never inferred from a signal or image name.
+function controllerPins(row,info,binding){
+ const {pins}=binding,model=info.model;
+ const body=beginTable($('pins'),['原图引脚 · '+row.ref,'仿真端口','原图网络']);
+ const required=model.pins.filter(p=>!p.optional&&!pins[p.number]).map(p=>p.label);
+ $('heading').textContent='主控转接';
+ $('check').textContent=required.length?'待接 '+required.join('、'):'已接线的引脚必须映射';
+ const ordered=[...row.pins].sort((a,b)=>Number(!!b.net)-Number(!!a.net));
+ for(const q of ordered){
+  const tr=node('tr'),cell=node('td'),select=node('select');
+  const assigned=model.pins.filter(p=>pins[p.number]===q.number);
+  select.dataset.pin=q.number;
+  select.setAttribute('aria-label',row.ref+' 第 '+q.number+' 脚的仿真端口');
+  select.add(new Option(q.net?'请选择':'未连接',''));
+  for(const p of model.pins){
+   const taken=pins[p.number]&&pins[p.number]!==q.number;
+   const opt=new Option(p.label+(taken?' · 已接 '+pins[p.number]+' 脚':''),p.number);
+   opt.disabled=!!taken;
+   select.add(opt);
+  }
+  select.value=assigned[0]?.number??'';
+  if((q.net&&!assigned.length)||assigned.length>1)select.setAttribute('aria-invalid','true');
+  select.onchange=()=>{
+   const next={...pins};
+   for(const p of assigned)delete next[p.number];
+   if(select.value)next[select.value]=q.number;
+   update(row,{profile:binding.profile,pins:next},q.number);
+  };
+  cell.append(select);
+  if(assigned.length>1)cell.append(node('small','端口冲突，请重新选择','bad'));
+  tr.append(node('td',q.number+' · '+(q.name||'无名称')),cell,netCell(q));
+  body.append(tr);
+ }
+}
+function pinMap(row,info,binding){
+ const pins=binding.pins??{},suggest=suggestions(row,info,pins);
+ const count=Object.keys(suggest).length;
+ $('heading').textContent='引脚映射';
+ $('check').textContent=info.faults.size?info.faults.size+' 项待修正':'* 必需，其余可省略';
+ $('check').className='space '+(info.error?'warn':'muted');
+ $('suggest').hidden=!count;
+ $('suggest').textContent='采用同名建议 ('+count+')';
+ $('suggest').onclick=()=>update(row,{profile:binding.profile,pins:{...pins,...suggest}});
+ if(info.model.category==='mcu')return controllerPins(row,info,binding);
+ const body=beginTable($('pins'),['模型脚 * 必需','真实引脚 · '+row.ref,'原图网络']);
+ for(const p of info.model.pins){
+  const tr=node('tr'),role=node('td'),real=node('td'),select=node('select');
+  const label=p.label&&p.label!==p.role?p.label+' · '+p.role:p.role||p.label;
+  role.append(node('b',label),node('span',p.optional?'':' *','warn'),node('small','模型脚 '+p.number));
+  select.setAttribute('aria-label',row.ref+' 的 '+label+' 对应的真实引脚');
+  select.dataset.pin=p.number;
+  select.add(new Option(p.optional?'不使用':'请选择',''));
+  for(const q of row.pins)select.add(new Option([q.number,q.name,q.net||'悬空'].filter(Boolean).join(' · '),q.number));
+  const target=row.pins.find(q=>q.number===pins[p.number]);
+  select.value=target?.number??'';
+  select.title=select.selectedOptions[0].text;
+  select.onchange=()=>{
+   const next={...pins};
+   if(select.value)next[p.number]=select.value;
+   else delete next[p.number];
+   update(row,{profile:binding.profile,pins:next},p.number);
+  };
+  real.append(select);
+  const fault=info.faults.get(p.number);
+  if(fault){
+   select.setAttribute('aria-invalid','true');
+   real.append(node('small',fault,'bad'));
+  }
+  if(suggest[p.number]){
+   const suggestion=row.pins.find(q=>q.number===suggest[p.number]);
+   real.append(node('small','同名建议　'+suggestion.number+' · '+suggestion.name,'hint'));
+  }
+  tr.append(role,real,netCell(target));
+  body.append(tr);
+ }
+}
+function render(){
+ const row=state.rows.find(r=>r.uid===selected);
+ $('editor').hidden=!row;
+ $('empty').hidden=!!row;
+ if(!row){$('loading').textContent='当前图页没有可绑定的器件。';return;}
+ const info=checks.get(row.uid),binding=choice(row),model=info.model;
+ $('ref').textContent=row.ref;
+ $('mpn').textContent=row.mpn||'无型号';
+ $('originBadge').textContent=edit.has(selected)?'已修改':origins[row.origin];
+ $('undo').disabled=!edit.has(selected)&&!remember.has(selected);
+ $('undo').onclick=()=>{
+  remember.delete(selected);edit.delete(selected);checks.set(selected,check(row));
+  list();render();notice('已还原 '+row.ref+' 的原绑定。');
+ };
+ $('footprint').textContent=(row.footprint||'无封装信息')+' · '+row.pins.length+' 脚 · 查看识别依据';
+ $('reason').textContent=row.reason||'没有自动匹配依据。';
+ const picker=$('profile');
+ picker.replaceChildren(new Option('未绑定 · 请选择模型',''),new Option('仅保留图形（电气开路）','ignore'));
+ const groups=new Map();
+ for(const item of state.models){
+  if(item.id==='ignore')continue;
+  let group=groups.get(item.category);
+  if(!group){
+   group=node('optgroup');group.label=categories[item.category]||item.category;
+   groups.set(item.category,group);picker.append(group);
+  }
+  group.append(new Option(item.label,item.id));
+ }
+ if(info.error&&!model)picker.add(new Option('模型已失效 · '+binding.profile,binding.profile));
+ picker.value=binding?.profile||'';
+ picker.onchange=()=>{
+  remember.delete(selected);
+  const profile=picker.value;
+  const saved=state.variants?.[row.uid]?.[profile];
+  update(row,!profile?undefined:profile===row.choice?.profile?row.choice:saved??{profile,pins:{}});
+  if(saved)notice('已恢复此器件在该主控上的映射。确认接线后应用，固件需重新导入。');
+ };
+ const sameSymbol=state.rows.filter(r=>r.templateKey===row.templateKey);
+ const removed=sameSymbol.some(r=>forget.has(r.uid));
+ $('savedTemplate').hidden=!state.remembered?.includes(row.uid);
+ $('templateHint').textContent=removed?'保存后取消同符号模板，保留本页绑定。':'此符号已有模板。勾选可用当前映射更新模板。';
+ $('forget').textContent=removed?'撤销取消':'取消复用';
+ $('forget').onclick=()=>{
+  for(const r of sameSymbol){remember.delete(r.uid);forget.delete(r.uid);}
+  if(!removed)forget.add(row.uid);
+  render();
+  notice(removed?'保留原模板。':'保存后，相同符号将不再自动套用此模板。其他手动绑定保留。');
+ };
+ const allowed=!!model&&row.templateKey!==''&&!removed;
+ $('remember').disabled=!allowed;
+ $('remember').checked=allowed&&remember.has(selected);
+ $('rememberLabel').title=!model?'请先指定仿真模型':!allowed?'缺少稳定的符号标识，不能保存模板':'默认只保存当前位号。勾选后相同符号可复用这份引脚映射。';
+ $('remember').onchange=()=>{
+  if($('remember').checked)remember.add(selected);else remember.delete(selected);
+  $('undo').disabled=!edit.has(selected)&&!remember.has(selected);
+  notice(remember.has(selected)?'保存后，相同符号可复用 '+row.ref+' 的映射。请先核对脚序。':'不新增模板，只保存当前实例。');
+ };
+ $('help').textContent=info.rejected?row.reason:info.ignore?'此器件保留在图上，各脚之间按开路处理，不导通也不参与求解。':
+  !model?'对照数据手册选择模型。找不到合适模型时，可选择仅保留图形。':
+  model.category==='mcu'?(model.virtual?'替代仿真 · ':'')+model.architecture+'。原图、封装及接线保持不变。请按目标固件分配端口，应用后重新导入。':
+  '按手册逐脚核对。网络来自原图，修改映射不会改变接线。';
+ $('help').className=info.rejected||info.ignore||model?.category==='mcu'?'warn':'muted';
+ $('raw').hidden=!model;
+ $('unmapped').textContent=info.omitted?.length?'已接线待映射　'+info.omitted.map(p=>p.number+' · '+p.net).join('，'):'';
+ if(model){
+  pinMap(row,info,binding);
+  rawPins(row,$('allPins'));
+ }else{
+  $('suggest').hidden=true;
+  $('heading').textContent='原图接线';
+  $('check').textContent='';
+  rawPins(row,$('pins'));
+ }
+}
+function setPending(value){
+ pending=value;
+ $('busy').hidden=!value;
+ for(const part of document.querySelectorAll('header,main,footer'))part.inert=value;
+ clearTimeout(timer);
+ if(value)timer=setTimeout(()=>{setPending(false);notice('尚未收到确认，请检查当前图页后重试。','warn');},12000);
+}
+function submit(type){
+ if(!state||pending)return;
+ const invalid=state.rows.find(row=>checks.get(row.uid).error);
+ if(invalid){
+  select(invalid.uid,true);
+  notice(invalid.ref+' 存在无效映射。请核对必需脚、重复脚和模型。','bad');
+  return;
+ }
+ const unbound=state.rows.find(row=>checks.get(row.uid).pending);
+ if(type==='apply'&&unbound){
+  select(unbound.uid,true);
+  notice('请为 '+unbound.ref+' 选择模型或明确选「仅保留图形」。暂不处理可只保存绑定。','warn');
+  return;
+ }
+ const bindings=Object.fromEntries(state.rows.filter(row=>choice(row)?.profile).map(row=>[row.uid,choice(row)]));
+ setPending(true);
+ send({type,token:state.token,bindings,remember:[...remember],forget:[...forget]});
+}
+$('save').onclick=()=>submit('save');
+$('apply').onclick=()=>submit('apply');
+function receive(snapshot){
+ if(!snapshot?.rows||!snapshot.models){
+  if(snapshot?.error&&(!state||snapshot.token===state.token)){setPending(false);notice(snapshot.error,'bad');}
+  return;
+ }
+ const fresh=!state||snapshot.token!==state.token;
+ if(fresh||snapshot.saved){edit.clear();remember.clear();forget.clear();}
+ if(fresh){filter='all';$('search').value='';}
+ state=snapshot;
+ models=new Map(state.models.map(m=>[m.id,m]));
+ checks=new Map(state.rows.map(row=>[row.uid,check(row)]));
+ if(snapshot.error||snapshot.saved||fresh)setPending(false);
+ if(snapshot.focus&&checks.has(state.selected))select(state.selected,true);
+ else if(fresh||!checks.has(selected))select(checks.has(state.selected)?state.selected:state.rows.find(r=>checks.get(r.uid).pending)?.uid??state.rows[0]?.uid);
+ else {list();render();}
+ if(state.error)notice(state.error,'bad');
+ else if(state.saved)notice('绑定已保存。可继续调整，或校验并应用。','good');
+ else if(fresh)notice('默认只保存当前实例。校验并应用后，在仿真图顶部点 ▶ 启动。');
+}
+function readFailure(reason){
+ clearTimeout(retryTimer);
+ setPending(false);
+ $('loading').textContent='未能读取图页。请确认仍在已转换的仿真页。';
+ $('retry').hidden=false;
+ notice(reason,'bad');
+}
+function snapshot(data){
+ if(closed)return;
+ try{
+  if(!data?.error&&(!Array.isArray(data?.rows)||!Array.isArray(data.models)||!data.token))
+   throw new Error('收到的器件列表、模型或会话标识不完整');
+  if(!received&&data.error)return readFailure(data.error);
+  receive(data);
+  received=true;
+  clearTimeout(retryTimer);
+  $('retry').hidden=true;
+ }catch(error){
+  readFailure('器件列表显示失败 · '+error.message);
+ }
+}
+const delays=[150,350,700,1200,2000];
+function request(){
+ if(closed||received)return;
+ let reason='图页没有返回器件列表。请在仿真页重新打开「仿真模型与引脚」。';
+ try{
+  if(!subscription){
+   const sdk=typeof eda==='undefined'?null:eda;
+   if(!sdk?.sys_MessageBus)throw new Error('EDA 消息接口尚未就绪');
+   bus=sdk.sys_MessageBus;
+   subscription=bus.subscribe('cosim-map-state-v1',snapshot);
+  }
+  if(!received)send({type:'snapshot'});
+ }catch(error){
+  reason='连接图页失败 · '+error.message;
+ }
+ if(received||!$('retry').hidden)return;
+ if(attempt>=delays.length)return readFailure(reason);
+ $('loading').textContent=attempt?'正在重新读取器件列表（'+attempt+'/'+delays.length+'）…':'正在读取仿真图上的器件…';
+ retryTimer=setTimeout(request,delays[attempt++]);
+}
+$('retry').onclick=()=>{
+ subscription?.cancel();
+ subscription=undefined;
+ attempt=0;
+ received=false;
+ $('retry').hidden=true;
+ notice();
+ request();
+};
+window.addEventListener('pagehide',()=>{
+ closed=true;
+ clearTimeout(timer);
+ clearTimeout(retryTimer);
+ subscription?.cancel();
+},{once:true});
+// The optional resize helper must never block the initial subscription.
+window.addEventListener('DOMContentLoaded',()=>{
+ if(typeof installGrip==='function')installGrip((width,height)=>{
+  if(bus)send({type:'resize',width,height});
+ },true);
+ else{
+  $('mapFault').textContent='窗口缩放组件未加载，仍可编辑和保存绑定。';
+  $('mapFault').hidden=false;
+ }
+},{once:true});
+request();
+})();
+</script>
+<script src="../iframe/sizing.js"></script>
+</body>
+</html>
