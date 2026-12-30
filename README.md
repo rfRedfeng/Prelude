@@ -53,7 +53,7 @@
 
 **体验内置示例无需编译**。准备嘉立创 EDA 专业版桌面客户端、`Prelude-v1.0.0.eext` 和同批次的 `SHA256SUMS`。插件包含仿真、仪器、固件日志和指令调试，无需安装 Node.js、MCP 或原版 SimulIDE 扩展。
 
-> v1.0.0 尚在发布前验收。已在现有 Windows 4.1.128 客户端导入独立包并运行四个工程副本。干净环境安装、与原版共存、升级、卸载及完整保存重开仍需验证。试用请使用工程副本，核对[验证状态](docs/验证状态.md)。正式发布后从 [Releases](https://github.com/rfRedfeng/Prelude/releases) 获取交付物。
+> v1.0.0 尚在发布前验收。旧候选曾在现有 Windows 4.1.128 客户端导入独立包并运行四个工程副本。干净环境安装、与原版共存、升级、卸载及完整保存重开仍需验证。试用请使用工程副本，核对[验证状态](docs/验证状态.md)。正式发布后从 [Releases](https://github.com/rfRedfeng/Prelude/releases) 获取交付物。
 
 1. 在 PowerShell 运行 `Get-FileHash -Algorithm SHA256 .\Prelude-v1.0.0.eext` 核对安装包摘要。备份工程和旧安装包，在「高级 → 扩展管理器」导入并启用 **Prelude 1.0.0**。独立版使用固定 UUID `2e5226685b954c85b44a0765bcf6c44b`。**如果提示替换 SimulIDE，请取消安装**。
 2. 新建一张**空白 SimulIDE 类型仿真页**，在「高级 → Prelude → 帮助」运行「环境自检」。下文将「高级 → Prelude」简称为「Prelude」。
@@ -62,7 +62,9 @@
 
 **只需启动一次。** 主控面板和顶部「Prelude → 运行」控制同一轮联算。可以在面板开始，再用菜单暂停、继续和停止。若 EDA 的圆形播放按钮提示安装其他仿真引擎，关闭提示，确认原生仿真已停止，再从主控开始。
 
-**可选的 Windows 播放栏联动。** 在 4.1.128 上，EDA 圆形播放栏发出的事件可控制 Prelude，插件发回的状态通知无法直接控制原生引擎。需要从主控同时操作原生播放栏时，可在中文客户端并装原版 SimulIDE 1.10.1 和 Prelude，按[联动助手教程](docs/manual/troubleshooting.md#顶部播放与联算)使用同版源码或 `Prelude-v1.0.0-windows.zip` 中的脚本。当前图页的双向启停已实测，最终安装复验待完成。两端启停一致不代表时钟锁步，请以 Prelude 仪表核对读数。
+在专业版 4.1.128 上，从 MCP 启动后，图上开关和 MCP 都能改变 LED 支路电流，但原生灯体可能不变色。请在「监视器件」核对电流。Prelude 暂停或停止时，EDA 原生圆形播放栏可能仍在运行。详见[实测记录](docs/发布验收.md)。
+
+**MCP 和 CLI 直接控制当前图页。** 打开 [图页访问](docs/manual/headless.md#检查当前图页)，确认工程和图框后调用 `cosim_start`。默认持续运行，带 `paused=true` 可逐段推进。EDA 圆形播放栏由宿主管理，见[顶部播放与联算](docs/manual/troubleshooting.md#顶部播放与联算)。
 
 ### 选择一个实验
 
@@ -228,7 +230,7 @@ SHT31 ACK T=28.00 C LED=OFF PA5 0.000 V  D1 0.000 mA
 
 在单颗支持调试的主控图上，可以继续往指令层查。
 
-1. 结束其他验收会话，选择「调试 → 从复位入口调试」，或在「Prelude → 运行」中启动后暂停。
+1. 确认当前图页已停机，选择「调试 → 从复位入口调试」，或在「Prelude → 运行」中启动后暂停。
 2. 点「执行一条指令」，对比 PC、SP、寄存器、指令数和引脚。S3 可切换观察核。
 3. 参考同一份 ELF 的符号表，在「目标 PC」输入十六进制指令地址，点「运行到此」。命中时停在执行该地址之前，面板每次最多尝试 1000 步。
 4. 在可读的主 RAM 范围内查看 16 字节，核对变量或栈内容。退出时使用原入口的停止按钮。
@@ -292,7 +294,7 @@ node cli/cosim.mjs verify \
 | 复现一份实验 | 用 `cosim_capabilities` 确认能力，`cosim_validate` 核对资源，`cosim_verify` 运行用例，`cosim_report` 读证据 |
 | 查程序为什么没点亮灯 | 用 `cosim_debug_start` 打开调试会话，保留 `sessionId`。单步执行 `cosim_debug_step`，用 `cosim_debug_inspect` 查看寄存器、引脚和电流，结束时 `cosim_debug_stop` |
 | 检查当前工程 | 用 `cosim_sessions`、`cosim_status` 确认窗口和图框，`cosim_bindings` 查网络，`cosim_preflight` 预检，`cosim_result` 读取结果 |
-| 对照图页与固件 | 若图页已由 Prelude 启动，只观察结果。停机后用 `cosim_start` 启动验收，`cosim_input` 改输入，`cosim_page_debug` 检查支持调试的主控，最后 `cosim_stop` |
+| 对照图页与固件 | 在空闲图页调用 `cosim_start`，保存 `runId`。用 `cosim_input` 改输入，`cosim_result` 读电流与日志。用 `cosim_pause` 和 `cosim_resume` 暂停、继续，最后用 `cosim_stop` 停止本次运行 |
 
 <details>
 <summary><strong>展开查看 Prelude MCP 配置和权限</strong></summary>
@@ -305,7 +307,7 @@ command = "node"
 args = ["D:/Prelude/src/tools/cosim-mcp/server.mjs", "--eda", "--resources", "D:/Prelude/src/lab/debug-engines"]
 ```
 
-启用 `--eda` 后，同一连接可发现 28 个工具。操作图页还需要嘉立创专业版及已启用的插件。转换、放置和应用映射会改图，仅在获准的副本上操作。只复测本地用例时可去掉 `--eda`，无需启动桌面程序。
+启用 `--eda` 后，同一连接可发现 34 个工具。操作图页还需要嘉立创专业版及已启用的插件。转换、放置和应用映射会改图，仅在获准的副本上操作。只复测本地用例时可去掉 `--eda`，无需启动桌面程序。
 
 `cosim_debug_advance` 的 `timeUs` 是目标绝对时刻，`cosim_advance` 的 `us` 是图页本次推进的增量。不要混用会话标识。
 
@@ -313,7 +315,7 @@ args = ["D:/Prelude/src/tools/cosim-mcp/server.mjs", "--eda", "--resources", "D:
 
 **可以直接交给 AI 的复测任务**
 
-> 先确认当前工程、图框和 U1 的固件，保持接线不变。若图页已由 Prelude 启动，只读取状态。否则在同一次独立验收中，依次把 SHT31 调到 30、29、28 °C。每次等固件输出新读数，记录 LED 支路电流，核对亮、亮、灭。指出第一次不符的时刻和证据，最后停止你创建的会话。
+> 先确认当前工程、图框和 U1 的固件，保持接线不变。若图页已由 Prelude 启动，只读取状态。否则用 `cosim_start` 启动本图页并记下 `runId`，在同一次运行中，依次把 SHT31 调到 30、29、28 °C。每次等固件输出新读数，记录 LED 支路电流，核对亮、亮、灭。指出第一次不符的时刻和证据，最后停止你创建的会话。
 
 [Prelude MCP 上手步骤](docs/manual/headless.md) · [调试示例](src/tools/debug/README.md) · [图页工具与参数](src/tools/eda-cosim-mcp/README.md)
 

@@ -23,7 +23,7 @@
 
 ## 图页调试
 
-确认 `cosim_status` 的 `capabilities.pageDebug` 和目标主控的 `debug`，用 `cosim_start` 启动独立会话。例如 `cosim_page_debug` 使用参数 `{"session":"S","frame":"F","uid":"U","op":"inspect","core":0}`。替换实际标识。换成 `step` 执行一步，换成 `runToPC` 并传整数 `address` 最多前进 1000 步。仅 `inspect` 可用 `address` 读取 16 字节主 RAM。最后用 `cosim_stop` 停止。Prelude 菜单会话运行时不能用这一接口单步。
+确认 `cosim_status` 的 `capabilities.pageDebug` 和目标主控的 `debug`，调用 `cosim_start` 并传 `paused=true` 启动图页，保留返回的 `runId`。例如 `cosim_page_debug` 使用参数 `{"session":"S","frame":"F","uid":"U","op":"inspect","core":0}`。替换实际标识。换成 `step` 执行一步，换成 `runToPC` 并传整数 `address` 最多前进 1000 步。仅 `inspect` 可用 `address` 读取 16 字节主 RAM。最后用 `cosim_stop` 停止。已有运行时先暂停，使用同一个 `runId`。
 
 ## 从空白仿真页开始
 
@@ -37,7 +37,7 @@ python3 -B server.py cosim_preflight '{"session":"S","frame":"F"}'
 
 该命令会在当前页创建 16 个原生实例和 14 组连接。在线工程会同步图纸。示例模式的绑定信息只读，按模型脚号和实际脚号返回接线，改接线用原生编辑器。固件可通过 `cosim_firmware` 指定主控和本地文件，也可双击主控导入。原生验证由「Prelude → 运行 → 开始」，调用 `cosim_result` 确认固件日志与电流。
 
-仅做独立验收时可从本目录执行以下命令，要求目标页已搭建并停机。示例使用 TH1、LED1 和 GPIO7。自己的电路先核验位号和预期行为。独立用例不会放置器件或点击顶部。
+复测当前图页时可从本目录执行以下命令，要求目标页已搭建并停机。示例使用 TH1、LED1 和 GPIO7。自己的电路先核验位号和预期行为。用例不会放置器件或点击顶部。
 
 ```bash
 python3 -B run_case.py --session S --project P --frame F --case ../../examples/acceptance/thermal-lab.json
@@ -92,7 +92,7 @@ python3 -B server.py cosim_preflight '{"session":"S","frame":"F"}'
 
 ```bash
 python3 -B server.py cosim_firmware '{"session":"S","frame":"F","path":"/path/to/merged.bin"}'
-python3 -B server.py cosim_start '{"session":"S","frame":"F"}'
+python3 -B server.py cosim_start '{"session":"S","frame":"F","paused":true}'
 python3 -B server.py cosim_advance '{"session":"S","frame":"F","us":250000}'
 python3 -B server.py cosim_result '{"session":"S","frame":"F"}'
 python3 -B server.py cosim_stop '{"session":"S","frame":"F"}'
@@ -100,14 +100,14 @@ python3 -B server.py cosim_stop '{"session":"S","frame":"F"}'
 
 `cosim_firmware` 只读取显式指定的本地普通文件。STM32 的 `path` 可指向 `.bin` 或 Intel HEX `.hex`，ESP 仍使用合并 BIN。输入文件上限为 4 MiB，按最多 128 KiB 分块确认。HEX 需从目标主 Flash 基址包含向量表，详见[导入说明](../../../docs/manual/firmware.md)。服务不会把目录路径发给插件，也不会回传固件内容。使用内置示例时用 `"example":"thermal"`、`"example":"pwm"`、`"example":"displays"` 或 `"example":"buses"` 替换 `path`，分别对应温控灯、PWM 与仪器、LCD 与 OLED、三总线与 OLED。PWM 与双屏需要 ESP32-C3，三总线使用 STM32F429IG，调用前核对[配套工程](../../../examples/README.md)。
 
-多主控从状态的 `controllers` 逐一确认目标，传 `ref` 或 `uid`。两者同时提供时要指向同一颗。若需要导入同名镜像，仍按实例分别上传。待所有主控均有文件后再启动一次。中断上传可用 `cosim_stop` 取消，不会替换已校验的旧固件。
+多主控从状态的 `controllers` 逐一确认目标，传 `ref` 或 `uid`。两者同时提供时要指向同一颗。若需要导入同名镜像，仍按实例分别上传。待所有主控均有文件后再启动一次。中断上传可用 `cosim_cancel_upload` 取消，不会替换已校验的旧固件。
 
 ```bash
 python3 -B server.py cosim_firmware '{"session":"S","frame":"F","ref":"U9","path":"/path/to/tx.bin"}'
 python3 -B server.py cosim_firmware '{"session":"S","frame":"F","ref":"IC8","path":"/path/to/rx.bin"}'
 ```
 
-`cosim_start` 启动手动推进会话。每次 `cosim_advance` 前进 1 至 250000 微秒。可在两次推进间用 `cosim_input` 传入 `session`、`frame`、实际位号 `ref`、设备参数名 `name` 和数值 `value`。检查 `cosim_result` 后停止。请求超时不会自动重发，先核对窗口与状态。结果及串口日志可能含工程数据，只交给可信的 MCP 客户端。
+`cosim_start` 默认持续运行。上例传入 `paused=true` 以便逐段推进。每次 `cosim_advance` 前进 1 至 250000 微秒。可在两次推进间用 `cosim_input` 传入 `session`、`frame`、实际位号 `ref`、设备参数名 `name` 和数值 `value`。检查 `cosim_result` 后停止。请求超时不会自动重发，先核对窗口与状态。结果及串口日志可能含工程数据，只交给可信的 MCP 客户端。
 
 活动验收中支持按位号调整传感器的 `temperature` 或 `humidity`、开关的 `closed` 以及非零电阻的 `ohms`（1 至 100000000 Ω）。电阻变化仅作用于本次验收，需再推进后读取支路结果。例子中的 R3 换成当前实验的实际位号。
 
@@ -129,18 +129,18 @@ python3 -B server.py cosim_open '{"session":"S","frame":"F","ref":"LA1"}'
 
 ## 用逻辑分析仪采集电压
 
-先在仿真图接好分析仪参考地和待测信号。核对图框与仪器位号并加载固件后，按下列顺序开始独立验收，采集 100 ms。期间不要点击「Prelude → 运行 → 开始」。采集不依赖仪器窗口是否打开。
+先在仿真图接好分析仪参考地和待测信号。核对图框与仪器位号并加载固件后，按下列顺序启动图页并保持暂停，采集 100 ms。如需同步采集示波器，在推进前再给 SC1 发相同的采集请求。采集不依赖仪器窗口是否打开。
 
 ```bash
-python3 -B server.py cosim_start '{"session":"S","frame":"F"}'
+python3 -B server.py cosim_start '{"session":"S","frame":"F","paused":true}'
 python3 -B server.py cosim_capture '{"session":"S","frame":"F","ref":"LA1","ms":100}'
 python3 -B server.py cosim_advance '{"session":"S","frame":"F","us":100000}'
 python3 -B server.py cosim_result '{"session":"S","frame":"F"}'
 ```
 
-`cosim_capture` 的 `ms` 取 1 至 5000 的整数，设为 0 可提前结束本段采集。仿真时钟只在 `cosim_advance` 时推进，超过 250 ms 需分次推进。检查 `analyzer.segment.done` 为真后，在验收会话仍运行时读取。若 `full` 为真，记录缓冲已满，请按 `start` 与 `end` 核对实际覆盖范围。
+`cosim_capture` 的 `ms` 取 1 至 5000 的整数，设为 0 可提前结束本段采集。本例保持暂停，仿真时钟只在 `cosim_advance` 时推进，超过 250 ms 需分次推进。从 `cosim_result.instruments` 中按 `ref` 找到仪器，确认该项的 `segment.done` 为真后，在本次运行停止前读取。若 `full` 为真，记录缓冲已满，请按 `start` 与 `end` 核对实际覆盖范围。
 
-取本次 `cosim_result` 中的字符串 `analyzer.startedAt` 和正整数 `analyzer.segment.id` 替换下面的 `T` 和 `1`。从 `index=0` 开始，按 `ceil(segment.count / 512)` 页读取，页码范围为 0 到 127。请在新一段采集或停止验收之前读完。
+取同一仪器记录的字符串 `startedAt` 和正整数 `segment.id` 替换下面的 `T` 和 `1`。从 `index=0` 开始，按 `ceil(segment.count / 512)` 页读取，页码范围为 0 到 127。请在新一段采集或停止验收之前读完。
 
 ```bash
 python3 -B server.py cosim_samples '{"session":"S","frame":"F","ref":"LA1","startedAt":"T","id":1,"index":0}'

@@ -83,7 +83,7 @@ def check(package, profile, version, manifest):
         require("dist/sim.wasm" not in names, "不得装入原仿真扩展")
         require({n for n in names if n.startswith("dist/f429-")} == {"dist/f429-bus-display.bin"},
                 "F429 只分发三总线与 OLED 工程固件，请清理旧练习及其符号和停点")
-        require(b"addSimulationEnginePullEventListener" in code and b"prelude-playback" in code, "缺少仿真启停联动")
+        require(b"addSimulationEnginePullEventListener" in code and b"prelude-engine-events" in code, "缺少仿真启停联动")
         require(b"replaceHeaderMenus" in code, "缺少顶部 Prelude 菜单同步")
         require(b"SESSION_STATE" in code and b"sch_SimulationEngine" in code, "缺少联算状态回传")
         require(b"STREAM_DATA" in code, "缺少原生仪器与灯体 STREAM_DATA 推帧")

@@ -1,6 +1,7 @@
 import type { GeneratorConfig } from '../../core/devices/signal-generator.ts';
 import type { ActionReceipt, Origin, Request, RunState } from './automation.ts';
 import type { BindingPanel } from './binding-panel.ts';
+import { bindingState } from './bindings.ts';
 import type { Part } from './board.ts';
 import type { Electrical } from './circuit.ts';
 import type { Input, Variation } from './environment.ts';
@@ -145,7 +146,7 @@ export class RemoteCoordinator {
 				pageDebug: true,
 				sheetEdit: true,
 			},
-			source: ready ? w.page?.uuid : page.source,
+			source: ready ? (w.page?.uuid ?? (nativeView?.map.source || undefined)) : page.source,
 			ready,
 			sheetVersion: nativeView?.sheetVersion || undefined,
 			sourceVersion: nativeView?.sourceVersion || undefined,
@@ -312,8 +313,13 @@ export class RemoteCoordinator {
 				await view.rebuild();
 			return labBindings(view.board, view.sheetVersion);
 		}
-		if (q.method === 'bindings')
+		if (q.method === 'bindings') {
+			// Reopening a paired sheet restores a verified source snapshot, but
+			// does not grant an editable source tab to the mapping panel.
+			if (!(view instanceof Draft) && !w.page && view.raw && view.map.source)
+				return { ...bindingState(view.raw, view.map.bindings), variants: {} };
 			return w.configure(view).state();
+		}
 		if (q.method === 'open' && !(view instanceof Draft))
 			return record(await this.openDevice(w, view, p));
 		if (q.method === 'sheet_preview') {

@@ -1,6 +1,6 @@
 import { pairedFrame } from './native.ts';
 import { topic } from './engine-profile.ts';
-export { compatibility, integrated, topic } from './engine-profile.ts';
+export { integrated, topic } from './engine-profile.ts';
 
 const accepted = new Set(['SESSION_START', 'SESSION_PAUSE', 'SESSION_RESUME', 'SESSION_STOP', 'SESSION_STATE_QUERY', 'COMPONENT_UPDATE']);
 
@@ -40,7 +40,7 @@ export function activateEngine(status?: string, ready?: (direct: boolean) => boo
 	let page: { project: string; frame: string } | undefined;
 	let queue = Promise.resolve();
 	try {
-		eda.sch_Event.addSimulationEnginePullEventListener('prelude-playback', 'all', (kind, data) => {
+		eda.sch_Event.addSimulationEnginePullEventListener('prelude-engine-events', 'all', (kind, data) => {
 			if (publishing || !accepted.has(kind)) return;
 			queue = queue.then(async () => {
 				const start = kind === 'SESSION_START';

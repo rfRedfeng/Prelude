@@ -210,8 +210,13 @@ class Client:
             assigned = {k: params[k] for k in ('ref', 'uid') if k in params}
             while offset < len(data):
                 chunk = data[offset:offset + CHUNK]
+                # The page deduplicates individual writes. Retrying a transfer
+                # must reuse each block's ID without colliding with other offsets.
+                block = {**params, **assigned}
+                if params.get("actionId") and len(data) > CHUNK:
+                    block["actionId"] = f"{params['actionId']}:chunk:{offset}"
                 ack = await self._invoke(session, method, {
-                    **params, **assigned, "name": filename, "size": len(data), "offset": offset, "hex": chunk.hex()})
+                    **block, "name": filename, "size": len(data), "offset": offset, "hex": chunk.hex()})
                 for key in ("ref", "uid"):
                     value = ack.get(key)
                     if isinstance(value, str):

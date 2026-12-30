@@ -37,14 +37,12 @@ export interface Request {
 	actionId?: string;
 	origin?: Origin;
 	method:
-		| 'playback' | 'status' | 'place_thermal' | 'convert' | 'bindings' | 'apply'
+		| 'status' | 'place_thermal' | 'convert' | 'bindings' | 'apply'
 		| 'preflight' | 'firmware' | 'start' | 'pause' | 'resume' | 'advance'
 		| 'page_debug' | 'input' | 'result' | 'stop' | 'cancel_upload' | 'close_page'
 		| 'open' | 'capture' | 'samples' | 'sheet_preview' | 'sheet_apply';
 	params: {
 		frame?: string;
-		client?: string;
-		link?: string;
 		project?: string;
 		source?: string;
 		manual?: boolean;

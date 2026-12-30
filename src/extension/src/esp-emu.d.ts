@@ -6,4 +6,3 @@ declare module 'esp-protocol' {
 	const pb: { esp_cosim: { v1: import('./sensor.ts').Protocol } };
 	export default pb;
 }
-declare const PRELUDE_COMPAT: boolean;

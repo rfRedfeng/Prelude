@@ -290,6 +290,25 @@ class Tests(unittest.IsolatedAsyncioTestCase):
                 await self.client.call("cosim_firmware", args)
             self.assertNotIn("abab", str(caught.exception))
 
+    async def test_firmware_chunk_ids_are_distinct_and_repeatable(self):
+        ids = []
+        def accept(q):
+            p = q["params"]
+            self.assertEqual(q["actionId"], p["actionId"])
+            ids.append(q["actionId"])
+            return {"id": q["id"], "protocolVersion": 2, "ok": True,
+                    "data": {"ref": "U1", "next": p["offset"] + len(bytes.fromhex(p["hex"]))}}
+        self.host.reply = accept
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "image.bin"
+            path.write_bytes(b"x" * (server.CHUNK + 1))
+            args = {**self.frame, "path": str(path), "ref": "U1", "actionId": "upload-1"}
+            for _ in range(2):
+                await self.client.call("cosim_firmware", args)
+            self.assertEqual(len(set(ids[:2])), 2)
+            self.assertEqual(ids[:2], ids[2:])
+            self.assertEqual(args["actionId"], "upload-1")
+
     async def test_intel_hex_transfers_original_bytes(self):
         raw = b":020000040800F2\r\n:0400000001020304F2\r\n:00000001FF\r\n"
         received = bytearray()

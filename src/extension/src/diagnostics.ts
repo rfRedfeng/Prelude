@@ -56,7 +56,7 @@ async function inspect() {
 export async function selfCheck() {
 	const r = await inspect();
 	return eda.sys_Dialog.showInformationMessage(
-		`Prelude ${r.version} · EDA ${r.editor} · 已核验 ${r.checked} 项资源\n` + (r.ok ? '自检通过' : r.issues.slice(0, 6).join('\n')) + '\n' + (r.playbackEvents ? '可监听 EDA 原生播放事件。' : '未检测到宿主仿真事件接口。') + '主控面板与 Prelude 运行菜单共用时钟。4.1.128 反控原生播放栏需运行 Windows 联动脚本。'
+		`Prelude ${r.version} · EDA ${r.editor} · 已核验 ${r.checked} 项资源\n` + (r.ok ? '自检通过' : r.issues.slice(0, 6).join('\n')) + '\n' + (r.playbackEvents ? '可监听 EDA 原生播放事件。' : '未检测到宿主仿真事件接口。') + '主控面板、Prelude 运行菜单和图页命令共用时钟。原生播放栏状态由 EDA 管理。'
 		+ (r.flashDirectory ? '' : '\n本机目录不可用，内置示例可记住选择，自选固件仅本次会话有效。'),
 		'Prelude 环境自检');
 }

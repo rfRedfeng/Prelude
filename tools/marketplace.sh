@@ -35,7 +35,7 @@ python3 tools/release.py --profile "$PRELUDE_PROFILE" --check "$COSIM_EEXT"
 node examples/verify.mjs "$COSIM_EEXT"
 (
     cd src/extension
-    node --expose-gc --test --test-isolation=none build/tests/{native-playback,adjustments,example-placement,lab-catalogue,library-search,display-window,pin-guide,package,firmware-persistence}.test.mjs \
+    node --expose-gc --test --test-isolation=none build/tests/{native,acceptance,display-markers,adjustments,example-placement,lab-catalogue,library-search,display-window,pin-guide,package,firmware-persistence}.test.mjs \
         ../tests/sensor-buses/{w25q32,sensor-power}.test.mjs ../tests/lceda/package.test.mjs ../tests/f429/plugin.mjs
 )
 dest="out/$PRELUDE_PROFILE"

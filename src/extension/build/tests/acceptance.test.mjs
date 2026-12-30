@@ -141,7 +141,7 @@ function mockWorkspace() {
 			return { runId: state.runId, sampleSeq: state.sampleSeq, ref, startedAt, id, index, rows: [] };
 		},
 	};
-	return { remote: new RemoteCoordinator(history, () => workspace), calls, state, board };
+	return { remote: new RemoteCoordinator(history, () => workspace), calls, state, board, view };
 }
 
 test('协议 v2 统一路由：五端共用同一 runId，actionId 幂等去重，旧 runId 拒绝', async () => {
@@ -447,4 +447,27 @@ test('status 返回配对同步字段 sync，respond 附带 ActionReceipt 回执
 	await respond({ id: 'q99', actionId: 'a99', method: 'pause', params: {} }, async () => ({ ok: true }), REPLY_TOPIC_V2, () => receipt);
 	assert.equal(published.length, 1);
 	assert.deepEqual(published[0].data.receipt, receipt);
+});
+
+test('重开配对仿真图可读取已核验的原图绑定，不要求重新转换', async (t) => {
+	const { view, remote } = mockWorkspace();
+	view.map = { ...view.map, direct: undefined, source: 'sch' };
+	view.raw = { ...view.raw, symbols: symbols(view.raw) };
+	const prev = globalThis.eda;
+	globalThis.eda = {
+		dmt_Project: { getCurrentProjectInfo: async () => ({ uuid: 'p' }) },
+		dmt_SelectControl: { getCurrentDocumentInfo: async () => ({ documentType: 9 }) },
+		sch_PrimitiveComponent: { getAll: async () => [{
+			getState_ComponentType: () => 'sheet', getState_PrimitiveId: () => 'frame',
+			getState_OtherProperty: () => ({ CosimPageV2: '1' }),
+		}] },
+	};
+	t.after(() => { globalThis.eda = prev; });
+	const read = method => remote.execute({ protocolVersion: 2, id: method, method, params: { frame: 'frame' } });
+	assert.equal((await read('status')).source, 'sch');
+	const { rows, models } = await read('bindings');
+	assert.equal(rows.length, view.raw.symbols.length);
+	assert.ok(rows.some(row => models.some(m => m.id === row.choice?.profile && m.category === 'led')));
+	view.active = async () => false;
+	await assert.rejects(read('bindings'), /图页已切换/);
 });
