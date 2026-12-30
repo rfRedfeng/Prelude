@@ -1414,6 +1414,7 @@ function guide(s){
  }
  else if(s.acceptance)$('tip').textContent='MCP 验收按指定时间推进。请先停止验收再开始本地运行。';
  else if(s.hostActive&&!s.coupled)$('tip').textContent='联算未启动，请点Prelude 菜单停止并检查绑定。';
+ else if(s.playback)$('tip').textContent=s.playback==='pending'?'等待 EDA 原生播放栏响应…':'已联动 EDA 原生播放栏，任一端均可控制启停。';
  else if(s.followHost)$('tip').textContent='已跟随 EDA 播放。用原生播放栏暂停或停止可同时控制两端。此处仅控制 Prelude。';
  else if(s.debugEnabled&&s.paused&&!s.hostActive)$('tip').textContent='当前图页已暂停调试。可执行一条指令，或按时间采样。';
  else if(s.debugEnabled&&s.paused)$('tip').textContent='在「调试」中逐条执行，或点「继续」。';

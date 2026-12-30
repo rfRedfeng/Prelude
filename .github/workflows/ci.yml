@@ -32,7 +32,7 @@ jobs:
           python3 -B src/tools/prelude/prepare_test.py
           python3 examples/prepare.py
           cd src/extension
-          node --test --test-isolation=none build/tests/{adjustments,example-placement,lab-catalogue,library-search,experiment-boundaries,pin-guide,display-window}.test.mjs ../tests/esp/{paired-resume,flash-store}.test.mjs ../tests/sensor-buses/{w25q32,sensor-power}.test.mjs
+          node --test --test-isolation=none build/tests/{native-playback,adjustments,example-placement,lab-catalogue,library-search,experiment-boundaries,pin-guide,display-window}.test.mjs ../tests/esp/{paired-resume,flash-store}.test.mjs ../tests/sensor-buses/{w25q32,sensor-power}.test.mjs
   acceptance:
     name: Firmware and sensors
     runs-on: ubuntu-24.04

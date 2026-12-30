@@ -32,6 +32,7 @@ interface Snapshot {
 	acceptance: boolean;
 	standalone: boolean;
 	hostActive: boolean;
+	playback?: 'pending' | 'linked';
 	stalled: boolean;
 	paused: boolean;
 	wiringEdited: boolean;
@@ -471,6 +472,7 @@ export class PanelChannel {
 			nativeMeters: !!native?.forwardMeters,
 			stepUs: sim?.engine?.stepUs ?? 10,
 			hostActive: state.hostActive,
+			playback: state.playback,
 			stalled: state.hostActive && !!sim && !state.paused && state.stalled,
 			integrated,
 			direct: !!native?.map.direct,

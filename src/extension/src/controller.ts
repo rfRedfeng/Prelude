@@ -20,6 +20,7 @@ import { Draft } from './draft.ts';
 import { EditorTicker } from './editor-ticker.ts';
 import { compatibility, integrated, topic } from './engine-profile.ts';
 import { syncPlaybackMenu } from './playback-menu.ts';
+import { NativePlayback, events, type RunAction } from './native-playback.ts';
 import { publishPlayback } from './engine-router.ts';
 import { FlashUnavailable } from './flash-store.ts';
 import { completeImages, FirmwareBank, localFlash, selectProcessor } from './firmware-bank.ts';
@@ -55,7 +56,6 @@ const info = (text: string, title = '嵌入式仿真') => eda.sys_Dialog.showInf
 const errorText = (e: unknown) => e instanceof Error ? e.message : String(e);
 const selected = () => eda.sch_SelectControl.getAllSelectedPrimitives_PrimitiveId();
 type Page = Awaited<ReturnType<typeof readPage>>;
-type RunAction = 'startPrelude' | 'pausePrelude' | 'resumePrelude' | 'stopPrelude';
 export type Command = RunAction | 'map' | 'stage' | 'transfer' | 'convert' | Extract<ImageCommand, string> | 'analyzer' | 'meter' | 'step' | 'trace' | 'stop' | 'unload' | 'clock';
 
 // Menu actions may run in separate extension contexts. Only the active page owns
@@ -140,6 +140,7 @@ export class Controller {
 		wiringEdited: this.wiringEdited,
 		standalone: this.standalone,
 		hostActive: this.hostActive,
+		playback: this.playback.state,
 		stalled: this.ticker.stalled,
 		paused: this.paused,
 		settings: this.settings,
@@ -150,6 +151,7 @@ export class Controller {
 
 	private electrical = defaults();
 	private hostActive = false;
+	private playback = new NativePlayback(tell);
 	private debugOwner?: string;
 	private hostRevision = 0;
 	private wiringEdited = false;
@@ -206,8 +208,14 @@ export class Controller {
 						if (kind === 'SESSION_START') {
 							if (this.hostActive) return;
 						}
-						else if (!this.hostActive || (kind === 'COMPONENT_UPDATE' && !view.followHost)) return;
+						else if (!this.hostActive) {
+							if (kind === 'SESSION_STOP') this.playback.observe(kind, 'stopped');
+							return;
+						}
+						else if (kind === 'COMPONENT_UPDATE' && !view.followHost) return;
 						await this.integratedEvent(view, kind, command.data, this.hostRevision);
+						this.playback.observe(kind, this.phase());
+						if (this.playback.state) this.sendReadings();
 						this.schedule();
 					});
 				}
@@ -611,15 +619,29 @@ export class Controller {
 
 	// Menu actions run on the page owner's existing serialized queue. Rebuild
 	// from live wiring before each boot, and retain Flash when stopping.
+	private phase() {
+		return !this.hostActive ? 'stopped' : this.paused ? 'paused' : 'running';
+	}
+
 	private async runPage(action: RunAction) {
 		const view = this.native!;
 		if (this.debugOwner) return tell('请先结束指令调试');
+		if (action === 'startPrelude' && this.playback.state) {
+			try {
+				this.remote.ensureFirmwareReady();
+				completeImages(view.board, this.firmware.images);
+			}
+			catch (error) { return tell(errorText(error)); }
+		}
+		if (this.playback.request(action)) {
+			this.sendReadings();
+			return;
+		}
 		if (action === 'startPrelude' && this.hostActive) return tell('当前仿真已启动');
 		if (action !== 'startPrelude' && !this.hostActive) return tell('当前没有运行中的仿真');
 		if ((action === 'pausePrelude' && this.paused) || (action === 'resumePrelude' && !this.paused)) return;
 		const linked = view.followHost;
-		const event = { startPrelude: 'SESSION_START', stopPrelude: 'SESSION_STOP',
-			pausePrelude: 'SESSION_PAUSE', resumePrelude: 'SESSION_RESUME' }[action];
+		const event = events[action];
 		try {
 			await this.integratedEvent(view, event, {}, ++this.hostRevision, true);
 			if ((action !== 'startPrelude' || this.hostActive) && await view.active()) {
@@ -960,6 +982,7 @@ export class Controller {
 			return;
 		}
 		if (action === 'debugStart') {
+			if (this.playback.state) return tell('请先退出 Windows 播放联动，再开始指令调试');
 			if (this.hostActive) return tell('请先在 Prelude 菜单停止仿真');
 			if (!this.image) return tell('请先导入主控固件');
 			if (this.debugOwner === uid) await this.stopLocal();
@@ -1091,6 +1114,23 @@ export class Controller {
 
 	async runCommand(q: Request) {
 		try {
+			if (q.method === 'playback') {
+				const { project, frame, client, link, id } = q.params;
+				const view = this.native;
+				if (!view || !client || !link || this.disposed || this.transferring || this.waitingForUpdate
+					|| this.debugOwner || this.remote.running || view.map.project !== project || view.map.frame !== frame
+					|| !await view.active()) throw Error('请检查当前图页、调试与验收状态');
+				if (link === 'attach') {
+					if (this.sim || view.connected) throw Error('请先停止联算');
+					this.remote.ensureFirmwareReady();
+					completeImages(view.board, this.firmware.images);
+				}
+				const result = this.playback.poll(client, link, this.phase(), id);
+				if (link === 'attach' || link === 'detach') this.sendReadings();
+				return result;
+			}
+			if (q.method === 'start' && this.playback.state)
+				throw Error('请先退出 Windows 播放联动，再开始独立验收');
 			if (q.method === 'stop' && q.params.frame === this.native?.map.frame)
 				await this.firmware.checkpoint(this.remote.current);
 			return await this.remote.execute(q);

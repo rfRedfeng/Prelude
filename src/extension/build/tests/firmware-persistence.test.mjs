@@ -931,3 +931,42 @@ test('04 双击 FL1 只读查看当前页、擦除前页编程快照，旧会话
 	await page.end();
 	assert.equal(await page.readStorage(cmd), undefined);
 });
+
+test('Windows 联动按图框和序号确认，只有原生回执才改变运行状态', async (t) => {
+	const { launch } = await integratedHost();
+	const page = launch(localDisk());
+	t.after(() => page.stop());
+	await page.write('U1', 'thermalDemo');
+	const link = (op, id, extra = {}) => page.request('playback', {
+		client: 'b'.repeat(32), project: 'project', link: op, id, ...extra,
+	});
+	await assert.rejects(link('attach', 0, { project: 'wrong' }));
+	await assert.rejects(link('attach', 0, { frame: 'wrong' }));
+	assert.equal((await link('attach')).phase, 'stopped');
+	await assert.rejects(page.request('start'), /联动/);
+	const panel = action => page.control({ type: 'transport', slot: 0, uid: 'lab-U1', action });
+	await panel('startPrelude');
+	assert.equal((await page.request('status')).hostActive, false);
+	assert.equal((await link('claim', 1)).action, 'SESSION_START');
+	assert.equal((await link('poll')).action, undefined);
+	await page.pull('SESSION_START', { netlist });
+	await page.tick();
+	const running = await page.request('result');
+	assert.ok(running.us > 0);
+	await page.menu('pausePrelude');
+	assert.equal((await link('claim', 2)).action, 'SESSION_PAUSE');
+	await page.pull('SESSION_PAUSE', {});
+	await page.tick();
+	assert.equal((await page.request('result')).us, running.us);
+	await page.pull('SESSION_RESUME', {});
+	assert.equal((await link('poll')).action, undefined);
+	await panel('stopPrelude');
+	page.frame = 'other';
+	await assert.rejects(link('claim', 3));
+	page.frame = 'lab';
+	assert.equal((await link('claim', 3)).action, 'SESSION_STOP');
+	await page.pull('SESSION_STOP', {});
+	assert.equal((await link('poll')).phase, 'stopped');
+	assert.equal((await link('detach')).detached, true);
+	assert.deepEqual(page.states, []);
+});

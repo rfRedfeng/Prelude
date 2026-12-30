@@ -21,6 +21,10 @@ node examples/verify.mjs out/marketplace/Prelude-v1.0.0.eext
 3. 扩展广场候选文件为 `out/marketplace/Prelude-v1.0.0.eext`。开发包、兼容性测试包和历史备份单独保存。只将相同提交产生的扩展、示例、源码归档、许可说明及校验文件放入交付目录。投稿素材、私有工程、缓存、凭据和原始日志不要加入 Git 或 Release。
 4. 在交付目录执行 `sha256sum -c SHA256SUMS`。Windows 可用 `Get-FileHash -Algorithm SHA256 .\Prelude-v1.0.0.eext` 比对安装包。按[验收清单](验证状态.md)复测真实宿主，另行核准[第三方来源、分发条件及对应源码](../licenses/README.md)。
 
+## Windows 工具与教程归档
+
+Windows 联动压缩包放入同一提交的 `tools/prelude-playback.ps1`、`tools/prelude-session.ps1`、[联动说明](../tools/联动说明.md)、`NOTICE` 和 `LICENSE`，保留 `tools` 目录，并放入同批次 `Prelude-v1.0.0.eext`。用户只需将其中的 EEXT 导入扩展管理器。脚本自愿运行，不导入原版扩展，不修改权限。静态教程按[站点构建步骤](manual/publishing.md)构建，压缩包内以 `Prelude/` 为根目录。用本机静态服务器访问 `/Prelude/`。全部归档加入校验清单。
+
 ## 标签、草稿与发布
 
 - **保留历史**　替换尚未发布的旧候选前，先在私有位置备份原标签对象与提交、草稿说明、附件和校验清单。复核可恢复后再更新待发布引用。已对外发布的版本保留原标签，修正内容使用新版本号。
