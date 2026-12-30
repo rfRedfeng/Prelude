@@ -8,7 +8,8 @@ import { adjustLoad } from './adjustments.ts';
 import { defaults } from './circuit.ts';
 import { targets } from './firmware.ts';
 import { runInterval } from './port-session.ts';
-import { observations } from './readings.ts';
+import type { SramRequest } from './readings.ts';
+import { observations, sramReading } from './readings.ts';
 import { attachRecorder, createTimedRuntime } from './timed-runtime.ts';
 
 interface Run {
@@ -40,10 +41,11 @@ export class Acceptance {
 			throw new Error('已离开配对的仿真页或顶部仿真已启动');
 	}
 
-	async start(view: NativePage, image: Image, asset: (name: string) => Promise<Uint8Array>, inputs: Map<string, Input[]>, images?: ReadonlyMap<string, Image>, setup?: Pick<RuntimeConfig, 'electrical' | 'variations'>) {
+	async start(view: NativePage, image: Image, asset: (name: string) => Promise<Uint8Array>, inputs: Map<string, Input[]>, images?: ReadonlyMap<string, Image>, setup?: Pick<RuntimeConfig, 'electrical' | 'variations' | 'generators'>) {
 		if (this.running)
 			throw new Error('验收已经启动');
-		if (!view?.raw || !view.map?.source || !view.map.project || !view.map.target || !view.map.frame || !view.map.mcu)
+		if (!view?.map.project || !view.map.frame || !view.map.mcu
+			|| (!view.map.direct && (!view.raw || !view.map.source || !view.map.target)))
 			throw new Error('请先转换原图并完成仿真页绑定');
 		const run: Run = { view, file: image?.name, advancing: false, advancedUs: 0 };
 		this.run = run;
@@ -61,11 +63,12 @@ export class Acceptance {
 			// may vary loads without writing through to the editor's settings.
 			const settings = setup?.electrical ?? defaults();
 			const electrical = { ...settings, resistance: new Map(settings.resistance) };
-			sim = await createTimedRuntime({ board, image, images, asset, inputs, electrical, variations: setup?.variations });
+			sim = await createTimedRuntime({ board, image, images, asset, inputs, electrical, variations: setup?.variations, generators: setup?.generators });
 			await this.verify(run);
 			if (this.history) {
-				attachRecorder(sim, this.history.recorder, view.clips);
-				attachRecorder(sim, this.history.scopeRecorder, view.scopeClips ?? []);
+				this.history.syncInstruments(view.instruments);
+				for (const device of view.instruments)
+					attachRecorder(sim, this.history.recorderFor(device), device.clips);
 			}
 			// Resolve initial pad voltages at cycle zero before exposing results.
 			runInterval(sim, 0, false);
@@ -77,8 +80,7 @@ export class Acceptance {
 			if (this.run === run)
 				this.run = undefined;
 			sim?.engine?.stop();
-			this.history?.recorder.stop();
-			this.history?.scopeRecorder.stop();
+			this.history?.stopRecorders();
 			sim?.cpu.free();
 			throw error;
 		}
@@ -155,7 +157,7 @@ export class Acceptance {
 		return this.result();
 	}
 
-	result() {
+	result(memory?: SramRequest) {
 		const { run, sim } = this.ready();
 		return {
 			mode: 'acceptance' as const,
@@ -164,11 +166,13 @@ export class Acceptance {
 			file: sim.board.controllers.length === 1 ? run.file : undefined,
 			advancedUs: run.advancedUs,
 			...observations(sim),
-			analyzer: this.history && run.view.analyzer && {
-				ref: run.view.analyzer.ref,
-				startedAt: this.history.run?.startedAt,
-				...this.history.recorder.status(false),
-			},
+			...(memory && { memory: sramReading(sim, memory) }),
+			instruments: (run.view.instruments ?? []).map(device => ({
+				ref: device.body.ref,
+				kind: device.kind,
+				startedAt: this.history?.run?.startedAt,
+				...this.history?.recorderFor(device).status(false),
+			})),
 		};
 	}
 

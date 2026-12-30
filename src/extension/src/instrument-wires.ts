@@ -5,7 +5,7 @@ function check<T>(value: T, message: string): asserts value is NonNullable<T> {
 		throw new Error(message);
 }
 
-export function routes(w: Wire) {
+export function routes(w: Pick<Wire, 'line'> & Partial<Pick<Wire, 'net'>>) {
 	const flat = w.line.flat();
 	check(flat.length && flat.length % 4 === 0 && flat.every(Number.isFinite), '导线端点不完整');
 	return Array.from({ length: flat.length / 4 }, (_, i) => flat.slice(4 * i, 4 * i + 4));
@@ -34,6 +34,21 @@ export function canonicalWire(w: Wire) {
 		result.push(axis + JSON.stringify(merged));
 	}
 	return JSON.stringify([w.net, result.sort()]);
+}
+
+// The same source drawing can enumerate its wires in a different order after
+// import. Restore the saved order only when every named route matches exactly.
+export function savedWireOrder<T extends Wire>(wires: T[], ids: string[], state: string) {
+	if (wires.length !== ids.length)
+		return wires;
+	const saved = new Map<string, string>(JSON.parse(state));
+	const byRoute = new Map(wires.map(wire => [canonicalWire(wire), wire]));
+	if (saved.size !== wires.length || byRoute.size !== wires.length)
+		return wires;
+	const ordered = ids.map((id) => byRoute.get(saved.get(id) ?? ''));
+	if (ordered.every(wire => wire !== undefined) && new Set(ordered).size === wires.length)
+		return ordered;
+	return wires;
 }
 
 // A user can move a high-impedance probe away from a pad. Accept only

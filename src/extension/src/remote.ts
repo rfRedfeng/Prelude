@@ -1,3 +1,4 @@
+import type { GeneratorConfig } from '../../core/devices/signal-generator.ts';
 import type { Request } from './automation.ts';
 import type { BindingPanel } from './binding-panel.ts';
 import type { Part } from './board.ts';
@@ -14,11 +15,12 @@ import { Draft } from './draft.ts';
 import { completeImages, selectProcessor } from './firmware-bank.ts';
 import { targets } from './firmware.ts';
 import { labBindings } from './lab-page.ts';
-import { observations } from './readings.ts';
+import { observations, sramReading } from './readings.ts';
 
 // The controller owns the editor. Tasks only see the verified current page,
 // registration choices and the same firmware and instruments as a menu action.
 export interface Workspace {
+	generators?: ReadonlyMap<string, GeneratorConfig>;
 	page?: Awaited<ReturnType<typeof readPage>>;
 	setInput: (uid: string, name: string, value: number) => void;
 	view?: Draft | NativePage;
@@ -92,7 +94,7 @@ export class RemoteCoordinator {
 				original: part.props['Manufacturer Part'] ?? null,
 				file: w.images.get(part.uid)?.name ?? null,
 			})),
-			analyzer: ready && w.view && !(w.view instanceof Draft) ? w.view.analyzer?.ref : undefined,
+			analyzer: ready && w.view && !(w.view instanceof Draft) ? w.view.uniqueRef('analyzer') : undefined,
 		};
 	}
 
@@ -122,20 +124,20 @@ export class RemoteCoordinator {
 		// SDK placements need not emit an edit event in the menu context.
 		if (method === 'open' && !this.running && !w.host && !view.board.parts.some(part => part.ref === p.ref))
 			await view.rebuild();
-		const analyzer = view.analyzer?.ref === p.ref;
-		const scope = view.scope?.ref === p.ref;
+		const device = view.instruments.find(item => item.body.ref === p.ref);
 		const parts = view.board.parts.filter(part => part.ref === p.ref);
-		if (parts.length + Number(analyzer) + Number(scope) !== 1)
+		if (parts.length + Number(!!device) !== 1)
 			throw new Error('图上未找到唯一的目标器件，请检查位号和接线');
 		if (method === 'open') {
-			const uid = scope ? '@scope' : analyzer ? '@analyzer' : parts[0].uid;
+			const uid = device?.uid ?? parts[0].uid;
 			if (!await w.open(uid))
 				throw new Error('未能打开器件面板');
 			return { opened: true, ref: p.ref, frame: p.frame };
 		}
-		if (!this.current || !analyzer || !this.current.recorder)
+		if (!this.current || !device || device.clips.length < 2 || !device.clips.some(c => c.channel === 'GND') || !this.current.recorder)
 			throw new Error('请先连接分析仪的参考地和信号线，再启动验收');
-		const { recorder, run } = this.history;
+		const { run } = this.history;
+		const recorder = this.history.recorderFor(device);
 		if (method === 'capture') {
 			recorder.request(p.ms!);
 			return { startedAt: run?.startedAt, ...recorder.status(false) };
@@ -194,6 +196,7 @@ export class RemoteCoordinator {
 				paused: w.paused,
 				startedAt: this.history.run?.startedAt,
 				...observations(w.playback),
+				...(q.method === 'result' && p.memory && { memory: sramReading(w.playback, p.memory) }),
 			};
 		}
 		if (w.host || (this.running && ['apply', 'preflight', 'firmware', 'start'].includes(q.method)))
@@ -218,7 +221,7 @@ export class RemoteCoordinator {
 			case 'input':
 				this.acceptance.set(p.ref!, p.name!, p.value!);
 				return this.acceptance.result();
-			case 'result': return this.acceptance.result();
+			case 'result': return this.acceptance.result(p.memory);
 			default: throw new Error('未知仿真指令');
 		}
 	}

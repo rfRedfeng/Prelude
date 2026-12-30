@@ -1,0 +1,303 @@
+{
+  "version": 1,
+  "supply": {
+    "power": "3V3",
+    "ground": "GND",
+    "volts": 3.3
+  },
+  "parts": [
+    {
+      "uid": "U1",
+      "ref": "U1",
+      "profile": "st.stm32f103c8.virtual.v1",
+      "version": 1,
+      "terminals": {
+        "VDD": "3V3",
+        "NRST": "3V3",
+        "GND": "GND",
+        "EP": null,
+        "PC13": null,
+        "PC14": null,
+        "PC15": null,
+        "PD0": null,
+        "PD1": null,
+        "PA0": "OK_I2C",
+        "PA1": "OK_DHT",
+        "PA2": "OK_GYRO",
+        "PA3": "OK_FLASH",
+        "PA4": null,
+        "PA5": null,
+        "PA6": null,
+        "PA7": null,
+        "PB0": null,
+        "PB1": null,
+        "PB2": null,
+        "PB10": null,
+        "PB11": null,
+        "PB12": "SCK",
+        "PB13": "MOSI",
+        "PB14": "MISO",
+        "PB15": "FL_CS",
+        "PA8": null,
+        "PA9": null,
+        "PA10": null,
+        "PA11": null,
+        "PA12": null,
+        "PA13": null,
+        "PA14": null,
+        "PA15": null,
+        "PB3": null,
+        "PB4": null,
+        "PB5": null,
+        "PB6": "SCL",
+        "PB7": "SDA",
+        "PB8": "DHT_DATA",
+        "PB9": "GY_CS"
+      }
+    },
+    {
+      "uid": "LX1",
+      "ref": "LX1",
+      "profile": "rohm.bh1750.i2c.v1",
+      "version": 1,
+      "terminals": {
+        "VDD": "3V3",
+        "GND": "GND",
+        "SCL": "SCL",
+        "SDA": "SDA",
+        "ADDR": "GND"
+      }
+    },
+    {
+      "uid": "LX2",
+      "ref": "LX2",
+      "profile": "rohm.bh1750.i2c.v1",
+      "version": 1,
+      "terminals": {
+        "VDD": "3V3",
+        "GND": "GND",
+        "SCL": "SCL",
+        "SDA": "SDA",
+        "ADDR": "3V3"
+      }
+    },
+    {
+      "uid": "BP1",
+      "ref": "BP1",
+      "profile": "bosch.bmp280.i2c.v1",
+      "version": 1,
+      "terminals": {
+        "VDD": "3V3",
+        "GND": "GND",
+        "SCL": "SCL",
+        "SDA": "SDA",
+        "SDO": "GND",
+        "CSB": "3V3"
+      }
+    },
+    {
+      "uid": "TH1",
+      "ref": "TH1",
+      "profile": "aosong.dht11.single-wire.v1",
+      "version": 1,
+      "terminals": {
+        "VDD": "3V3",
+        "GND": "GND",
+        "DATA": "DHT_DATA"
+      }
+    },
+    {
+      "uid": "GY1",
+      "ref": "GY1",
+      "profile": "st.l3gd20.spi.v1",
+      "version": 1,
+      "terminals": {
+        "VDD": "3V3",
+        "GND": "GND",
+        "SCK": "SCK",
+        "MOSI": "MOSI",
+        "MISO": "MISO",
+        "CS": "GY_CS"
+      }
+    },
+    {
+      "uid": "FL1",
+      "ref": "FL1",
+      "profile": "winbond.w25q32jv.spi.v1",
+      "version": 1,
+      "terminals": {
+        "VDD": "3V3",
+        "GND": "GND",
+        "SCK": "SCK",
+        "MOSI": "MOSI",
+        "MISO": "MISO",
+        "CS": "FL_CS",
+        "WP": "3V3",
+        "HOLD": "3V3"
+      }
+    },
+    {
+      "uid": "OLED1",
+      "ref": "OLED1",
+      "profile": "oled.ssd1306-i2c",
+      "version": 1,
+      "terminals": {
+        "VCC": "3V3",
+        "GND": "GND",
+        "SCL": "SCL",
+        "SDA": "SDA"
+      }
+    },
+    {
+      "uid": "R1",
+      "ref": "R1",
+      "profile": "generic.resistor",
+      "version": 1,
+      "terminals": {
+        "P": "3V3",
+        "N": "SCL"
+      },
+      "ohms": 4700
+    },
+    {
+      "uid": "R2",
+      "ref": "R2",
+      "profile": "generic.resistor",
+      "version": 1,
+      "terminals": {
+        "P": "3V3",
+        "N": "SDA"
+      },
+      "ohms": 4700
+    },
+    {
+      "uid": "R3",
+      "ref": "R3",
+      "profile": "generic.resistor",
+      "version": 1,
+      "terminals": {
+        "P": "3V3",
+        "N": "DHT_DATA"
+      },
+      "ohms": 4700
+    },
+    {
+      "uid": "R4",
+      "ref": "R4",
+      "profile": "generic.resistor",
+      "version": 1,
+      "terminals": {
+        "P": "3V3",
+        "N": "GY_CS"
+      },
+      "ohms": 4700
+    },
+    {
+      "uid": "R5",
+      "ref": "R5",
+      "profile": "generic.resistor",
+      "version": 1,
+      "terminals": {
+        "P": "3V3",
+        "N": "FL_CS"
+      },
+      "ohms": 4700
+    },
+    {
+      "uid": "R6",
+      "ref": "R6",
+      "profile": "generic.resistor",
+      "version": 1,
+      "terminals": {
+        "P": "OK_I2C",
+        "N": "LED_I2C"
+      },
+      "ohms": 330
+    },
+    {
+      "uid": "D1",
+      "ref": "D1",
+      "profile": "xinglight.green",
+      "version": 1,
+      "terminals": {
+        "K": "GND",
+        "A": "LED_I2C"
+      }
+    },
+    {
+      "uid": "R7",
+      "ref": "R7",
+      "profile": "generic.resistor",
+      "version": 1,
+      "terminals": {
+        "P": "OK_DHT",
+        "N": "LED_DHT"
+      },
+      "ohms": 330
+    },
+    {
+      "uid": "D2",
+      "ref": "D2",
+      "profile": "xinglight.green",
+      "version": 1,
+      "terminals": {
+        "K": "GND",
+        "A": "LED_DHT"
+      }
+    },
+    {
+      "uid": "R8",
+      "ref": "R8",
+      "profile": "generic.resistor",
+      "version": 1,
+      "terminals": {
+        "P": "OK_GYRO",
+        "N": "LED_GYRO"
+      },
+      "ohms": 330
+    },
+    {
+      "uid": "D3",
+      "ref": "D3",
+      "profile": "xinglight.green",
+      "version": 1,
+      "terminals": {
+        "K": "GND",
+        "A": "LED_GYRO"
+      }
+    },
+    {
+      "uid": "R9",
+      "ref": "R9",
+      "profile": "generic.resistor",
+      "version": 1,
+      "terminals": {
+        "P": "OK_FLASH",
+        "N": "LED_FLASH"
+      },
+      "ohms": 330
+    },
+    {
+      "uid": "D4",
+      "ref": "D4",
+      "profile": "xinglight.green",
+      "version": 1,
+      "terminals": {
+        "K": "GND",
+        "A": "LED_FLASH"
+      }
+    },
+    {
+      "uid": "R10",
+      "ref": "R10",
+      "profile": "generic.resistor",
+      "version": 1,
+      "terminals": {
+        "P": "3V3",
+        "N": "GND"
+      },
+      "ohms": 100000
+    }
+  ],
+  "omitted": []
+}

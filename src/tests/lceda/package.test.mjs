@@ -4,7 +4,8 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { isAbsolute } from 'node:path';
 import test from 'node:test';
-import { decode } from '../../core/measurement/decode.mjs';
+import { compileFunction } from 'node:vm';
+import { decode, protocols } from '../../core/measurement/decode.mjs';
 
 // Different experimental builds share a version. Never infer the candidate from its name.
 const candidate = process.env.COSIM_EEXT;
@@ -42,8 +43,12 @@ test('同一候选包使用集成扩展身份、菜单及启动入口', async (t
 	assert.equal(manifest.activationEvents.onStartupFinished, true);
 	assert.equal(manifest.entry, './dist/index');
 	await resource('dist/index.js');
-	const menu = Object.values(manifest.headerMenus).flat().flatMap(group => group.menuItems);
-	for (const id of ['convertSheet', 'placeTemperatureLab', 'placeMqttLab', 'placeAnalyzer', 'analyzer'])
+	const sim = manifest.headerMenus.simulationSchematicSimulIDE[0].menuItems;
+	assert.deepEqual(sim.map(item => item.title), ['示例', '仪器', '图页']);
+	assert.deepEqual(sim[0].menuItems.map(item => item.title), ['智能温控灯', 'MQTT 温控灯']);
+	assert.deepEqual(sim[1].menuItems.map(item => item.title), ['示波器', '逻辑分析仪', '电压电流表']);
+	const menu = Object.values(manifest.headerMenus).flat().flatMap(group => group.menuItems).flatMap(item => item.menuItems ?? item);
+	for (const id of ['convertSheet', 'placeTemperatureLab', 'placeMqttLab', 'placeScope', 'placeLogic', 'multimeter', 'mapDevices', 'stop'])
 		assert.ok(menu.some(item => item.registerFn === id), `缺少菜单 ${id}`);
 	for (const name of ['UPSTREAM-LICENSE', 'UPSTREAM-copyright.txt']) await resource(`dist/${name}`);
 });
@@ -73,11 +78,40 @@ test('串口和 MQTT 各 16 个独立窗口均内联脚本，含三种通信示�
 	}
 });
 
-test('分析仪只内联一份共享解码函数且采集页面调用它', async () => {
-	const html = await windowHtml('iframe/analyzer.html');
+test('分析仪内联共享协议组件及注册表，包内解码与共享模块一致', async () => {
+	for (const type of ['analyzer', 'scope']) {
+		for (const index of [0, 1, 15]) {
+			const panel = await windowHtml(`dist/${type}-${index}.html`);
+			assert.ok(panel.includes(`const slot=${index};`));
+			assert.ok(!panel.includes('connectClips'));
+		}
+	}
+	const html = await windowHtml('dist/analyzer-0.html');
 	const scripts = [...html.matchAll(/<script id="decoders">([\s\S]*?)<\/script>/g)];
 	assert.equal(scripts.length, 1);
-	assert.equal(sha256(scripts[0][1].trim()), sha256(decode.toString().trim()));
-	assert.doesNotMatch(html, /decode\.mjs/);
+	const bundled = compileFunction(scripts[0][1] + '\nreturn { decode, protocols };')();
+	assert.deepEqual(bundled.protocols.map(p => [p.id, p.label, p.channels]), protocols.map(p => [p.id, p.label, p.channels]));
+	const rows = [[0, 3.3]];
+	let us = 100;
+	function pulse(volts, duration) {
+		rows.push([us * 1e6, volts]);
+		us += duration;
+	}
+	pulse(0, 20000);
+	pulse(3.3, 30);
+	pulse(0, 80);
+	pulse(3.3, 80);
+	for (const byte of [0x37, 0, 0x19, 0, 0x50]) {
+		for (let bit = 7; bit >= 0; bit--) {
+			pulse(0, 50);
+			pulse(3.3, byte & (1 << bit) ? 70 : 27);
+		}
+	}
+	pulse(0, 50);
+	pulse(3.3, 50);
+	const opts = { protocol: 'dht11', x: 1, threshold: 1.65 };
+	assert.deepEqual(bundled.decode(rows, us * 1e6, opts), decode(rows, us * 1e6, opts));
+	assert.equal(bundled.decode(rows, us * 1e6, opts)[0].data, '37 00 19 00 50');
+	assert.doesNotMatch(html.replace(scripts[0][0], ''), /decode\.mjs/);
 	assert.match(html.replace(scripts[0][0], ''), /\bdecode\(wave\.rows,/);
 });

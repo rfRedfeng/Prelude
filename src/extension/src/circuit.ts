@@ -2,6 +2,8 @@ import type { Electrical } from '../../core/circuit/types.ts';
 import type { Branch } from '../../core/solver/solver.ts';
 import type { Board } from './board.ts';
 import { resolveTopology } from '../../core/circuit/topology.ts';
+import { w25q32 } from '../../core/devices/w25q32.ts';
+import { checkPinModule } from '../../core/devices/pin-module.ts';
 import { displayWiring } from '../../core/devices/displays.ts';
 import { checkSerialPins } from '../../core/devices/serial-device.ts';
 import { nodesOf } from '../../core/solver/network.ts';
@@ -36,9 +38,10 @@ export function solve(board: Board, closed: Set<string>, out: number, enabled: n
 	// Validate only hard electrical constraints. Neither the GPIO numbers
 	// nor the direction of a UART can be inferred from the diagram.
 	for (const part of board.parts) {
-		if (!isSerialProfile(part.profile))
-			continue;
-		issues.push(...checkSerialPins(board, part, serialPins(part), { root, high, low }));
+		if (part.profile === w25q32.definition.id)
+			issues.push(...checkPinModule(w25q32, board, part, root, high, low, definition));
+		else if (isSerialProfile(part.profile))
+			issues.push(...checkSerialPins(board, part, serialPins(part), { root, high, low }));
 	}
 	const wiring = board.sensors.length === 1 ? wirings.get(board.sensors[0].uid) : undefined;
 	const fixed = new Map([[high, VDD], [low, 0]]);

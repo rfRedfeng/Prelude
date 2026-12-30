@@ -1,3 +1,4 @@
+import { describeProcessor } from '../core/api/index.ts';
 import { createHost } from './assembly.mjs';
 import { experiment, fail, validateSteps } from './input.mjs';
 
@@ -9,8 +10,7 @@ export function capabilities({ models, solver, errorInterrupts } = createHost())
     const entry = { id, version: def.version, category: def.category };
     if (def.category === 'mcu') {
       const target = models.targets.get(id);
-      entry.target = target.id;
-      entry.engine = target.engine;
+      Object.assign(entry, describeProcessor(def, target));
       engines.set(target.engine, { ...models.describeEngine(target.engine),
         errorInterrupts: errorInterrupts.get(target.engine) ?? [] });
     }

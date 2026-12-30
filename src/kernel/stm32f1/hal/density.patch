@@ -1,0 +1,21 @@
+--- main.rs
++++ main.rs
+@@ -14,0 +15 @@
++const CAPACITY: usize = if cfg!(variants) { 512 * 1024 } else { 65536 };
+@@ -17 +18 @@
+-    static FLASH: RefCell<[u8;65536]> = const { RefCell::new([0;65536]) };
++    static FLASH: RefCell<[u8;CAPACITY]> = const { RefCell::new([0;CAPACITY]) };
+@@ -80,0 +82,10 @@
++    initialize(n, 65536, 20480)
++}
++#[cfg(variants)]
++#[no_mangle]
++pub fn boot_sized(n: usize, flash: usize, ram: usize) {
++    assert!(matches!((flash / 1024, ram / 1024), (64 | 128, 20) | (256, 48) | (384 | 512, 64)));
++    initialize(n, flash, ram)
++}
++fn initialize(n: usize, flash: usize, ram: usize) {
++    assert!(n >= 10 && n <= flash && flash <= CAPACITY);
+@@ -86 +97 @@
+-        let mut mem = FlatMemory::new(65536,20480);
++        let mut mem = FlatMemory::new(flash, ram);

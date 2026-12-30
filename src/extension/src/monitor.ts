@@ -31,7 +31,7 @@ export async function resizeMonitor(slot: number, wide: boolean, width: number, 
 	});
 }
 
-export async function openMonitor(slot: number, title: string, wide = false, serial?: 'mqtt' | 'com', instrument?: 'scope' | 'meter') {
+export async function openMonitor(slot: number, title: string, wide = false, serial?: 'mqtt' | 'com', instrument?: 'scope' | 'analyzer' | 'meter') {
 	const id = windowId(slot);
 	const frame = eda.sys_IFrame;
 	if (await frame.isIFrameAlreadyExist(id) && await frame.showIFrame(id))
@@ -40,13 +40,13 @@ export async function openMonitor(slot: number, title: string, wide = false, ser
 	const meter = instrument === 'meter';
 	const width = Math.max(220, Math.min(wide ? 900 : meter ? 360 : serial ? 460 : 350, viewport.width - 48));
 	const height = Math.max(235, Math.min(wide ? 552 : meter ? 430 : serial ? 630 : 495, viewport.height - 148));
-	return frame.openIFrame(instrument ? `/iframe/${instrument}.html` : wide ? '/iframe/analyzer.html' : serial ? `/dist/${serial}-${slot}.html` : slot ? `/dist/panel-${slot}.html` : '/iframe/firmware.html', width, height, id, {
+	return frame.openIFrame(meter ? '/iframe/meter.html' : wide ? `/dist/${instrument}-${slot}.html` : serial ? `/dist/${serial}-${slot}.html` : slot ? `/dist/panel-${slot}.html` : '/iframe/firmware.html', width, height, id, {
 		title,
 		grayscaleMask: false,
 		maximizeButton: true,
 		minimizeButton: true,
 		minimizeStyle: 'collapsed',
-		x: wide ? Math.round((viewport.width - width) / 2) : Math.max(0, viewport.width - (1 + slot % 3) * (width + 10) - 20),
+		x: wide ? Math.round((viewport.width - width) / 2) + (slot % 3 - 1) * Math.min(40, (viewport.width - width) / 2) : Math.max(0, viewport.width - (1 + slot % 3) * (width + 10) - 20),
 		y: Math.max(0, Math.min(99 + 24 * Math.floor(slot / 3), viewport.height - height - 45)),
 	});
 }

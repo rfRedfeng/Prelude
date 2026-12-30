@@ -20,8 +20,8 @@ export class F429IO implements PinPort {
 	private controller = new Interrupts();
 	private systick = new SysTick();
 
-	constructor(hseMHz = 25) {
-		this.clocks = new Clocks(hseMHz);
+	constructor(hseMHz = 25, maxMHz = 180) {
+		this.clocks = new Clocks(hseMHz, maxMHz);
 		this.resetPorts(0x7ff);
 	}
 

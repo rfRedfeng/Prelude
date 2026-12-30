@@ -150,7 +150,8 @@ const stamp=ps=>{
 };
 const hertz=hz=>hz>=1e6?+(hz/1e6).toFixed(3)+' MHz':hz>=1e3?+(hz/1e3).toFixed(3)+' kHz':+hz.toFixed(3)+' Hz';
 const bus=eda.sys_MessageBus,topic='esp-cosim-telemetry-v51';
-let s,slot=-1,session,job,shot,latest=0,live=true,manualTime=false,manualVolts=false;
+const slot=-1;
+let s,session,job,shot,latest=0,live=true,manualTime=false,manualVolts=false;
 let wave={rows:[],a:0,b:1},start=0,span=1,center=0,vDiv=1;
 let source=0,available=[],cursor=[.25,.75],moving,triggerAt=null,notice='',lastPoll=0;
 const enabled=[true,true,true,true];
@@ -401,6 +402,7 @@ function requestChunk(){
  latest=Date.now();send('segment',{id:job.id,index:job.index});
 }
 function receive(msg){
+ if(msg.slot!==slot)return;
  if(!job||msg.startedAt!==session||msg.id!==job.id||msg.index!==job.index)return;
  job.rows.push(...msg.rows);
  if(job.rows.length<job.count){job.index++;requestChunk();return;}
@@ -410,8 +412,7 @@ function receive(msg){
 function render(next){
  const a=next.scope;
  if(!Array.isArray(a?.clips))return;
- slot=next.panels.indexOf('@scope');
- if(slot<0)return;
+ if(next.slot!==slot||slot<0)return;
  const changed=session!==next.startedAt||!s;
  s=next;
  if(changed){session=s.startedAt;shot=job=null;live=true;}
@@ -466,18 +467,17 @@ plot.onpointermove=e=>{
 };
 plot.onpointerup=plot.onpointercancel=plot.onlostpointercapture=()=>{moving=null;};
 const subs=[
- bus.subscribe(topic,msg=>{if(msg.oscilloscope)render({...msg,scope:msg.oscilloscope});}),
  bus.subscribe(topic+'-scope',render),bus.subscribe(topic+'-scope-segment',receive),
 ];
 const timer=setInterval(()=>{
  if(document.hidden)return;
- if(slot<0){bus.publish('esp-cosim-control-v51','snapshot');return;}
- if((!s.connected||s.paused||!live)&&!job&&Date.now()-lastPoll<1000)return;
+ if(slot<0)return;
+ if((!s?.connected||s.paused||!live)&&!job&&Date.now()-lastPoll<1000)return;
  lastPoll=Date.now();send('poll',{live});
 },360);
 window.addEventListener('resize',draw);
 window.addEventListener('pagehide',()=>{clearInterval(timer);subs.forEach(sub=>sub.cancel());});
-bus.publish('esp-cosim-control-v51','snapshot');
+if(slot>=0)send('poll');
 </script>
 </body>
 </html>

@@ -1,6 +1,6 @@
 """Build only the pinned MIT Cortex-M3 interpreter, leaving upstream untouched."""
 from pathlib import Path
-import hashlib, os, shutil, subprocess, tarfile
+import sys, hashlib, os, shutil, subprocess, tarfile
 
 here = Path(__file__).resolve().parent
 lab = here.parents[2] / 'lab'
@@ -27,6 +27,10 @@ with tarfile.open(archive) as tar:
         (stage / name[4:]).write_text(code)
 shutil.copyfile(here / 'cpu.rs', stage / 'main.rs')
 rustc = os.getenv('RUSTC') or shutil.which('rustc') or next((lab / 'c3-core/rustup/toolchains').glob('stable-*/bin/rustc'))
-subprocess.run([rustc, '--edition=2021', '--target=wasm32-unknown-unknown', '--crate-type=cdylib',
+variant = '--variants' in sys.argv
+if variant:
+    subprocess.run(["patch", "--batch", "--fuzz=0", "main.rs", str(here / "density.patch")], cwd=stage, check=True)
+name = 'stm32f1-density.wasm' if variant else 'stm32f103.wasm'
+subprocess.run([rustc, *(['--cfg', 'variants'] if variant else []), '--edition=2021', '--target=wasm32-unknown-unknown', '--crate-type=cdylib',
                 '-Copt-level=3','-Cpanic=abort', '-Cstrip=symbols', '--remap-path-prefix', f'{stage}=src',
-                'main.rs', '-o', out / 'stm32f103.wasm'], cwd=stage, check=True)
+                'main.rs', '-o', out / name], cwd=stage, check=True)

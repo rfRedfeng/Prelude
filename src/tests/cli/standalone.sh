@@ -8,7 +8,7 @@ mkdir -p "$d"/{kernel/stm32f1/hal,sensor-sdk/examples,examples/headless,resource
 cp -R cli core "$d/"
 mkdir -p "$d/adapters"
 cp -R adapters/transport "$d/adapters/"
-cp kernel/{port,sdk}.ts "$d/kernel/"
+cp kernel/{port,sdk,stm32,stm32-install}.ts "$d/kernel/"
 cp kernel/stm32f1/*.ts "$d/kernel/stm32f1/"
 cp kernel/stm32f1/hal/*.ts "$d/kernel/stm32f1/hal/"
 cp -R kernel/stm32f4 "$d/kernel/"

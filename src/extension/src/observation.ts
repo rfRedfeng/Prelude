@@ -1,3 +1,4 @@
+import type { InstrumentBinding } from './analyzer-device.ts';
 import type { Board } from './board.ts';
 import type { Run } from './report.ts';
 import type { Simulation } from './session.ts';
@@ -14,8 +15,32 @@ export class Observation {
 	selection = 0;
 	connections?: ReturnType<typeof describeConnections>;
 	run?: Run;
-	readonly recorder = new Recorder();
-	readonly scopeRecorder = new Recorder();
+	private records = new Map<string, { wiring: string; recorder: Recorder }>();
+
+	recorderFor(device: InstrumentBinding) {
+		const wiring = JSON.stringify(device.clips);
+		const record = this.records.get(device.uid);
+		if (record?.wiring === wiring)
+			return record.recorder;
+		const recorder = new Recorder();
+		this.records.set(device.uid, { wiring, recorder });
+		return recorder;
+	}
+
+	syncInstruments(devices: InstrumentBinding[]) {
+		for (const uid of this.records.keys()) {
+			if (!devices.some(device => device.uid === uid))
+				this.records.delete(uid);
+		}
+		for (const device of devices)
+			this.recorderFor(device);
+	}
+
+	stopRecorders() {
+		for (const { recorder } of this.records.values())
+			recorder.stop();
+	}
+
 	private stopped?: ReturnType<typeof capture>;
 	private stoppedChips = new Map<string, { file: string; data: ReturnType<typeof capture> }>();
 	previous?: { file: string; uart: string; firmwareLog: ReturnType<Simulation['console']['snapshot']>; bus: string[]; reads: number };
@@ -31,15 +56,19 @@ export class Observation {
 
 	bind(source: Board, target: Board, direct = false) {
 		const identity = JSON.stringify(source.controllers.map(({ part }) => [part.uid, part.profile, part.physical]));
+		const samePage = direct && this.layout === identity;
 		if (this.layout !== identity) {
 			this.run = this.previous = this.stopped = undefined;
 			this.stoppedChips.clear();
 			this.watched.clear();
+			this.records.clear();
 			this.layout = identity;
 		}
 		this.selected = '';
-		this.recorder.reset();
-		this.scopeRecorder.reset();
+		// Opening another panel on the same page must not discard a capture.
+		// Recorder.begin starts a fresh segment at the next simulation start.
+		if (!samePage)
+			this.records.clear();
 		this.connections = describeConnections(source, target);
 		const buses = this.connections.buses;
 		const routes = new Map<string, string>();
@@ -64,10 +93,10 @@ export class Observation {
 					this.record(`${from} · ${direct ? '本页接线' : `原图网络 ${net} · 仿真页`} ${old && old !== to ? `${old} → ` : ''}${to}`);
 					routes.set(key, to);
 				}
-				route.push(`${adapter.protocol} · 0x${bus.address.toString(16)}`);
+				route.push(bus.address === undefined ? adapter.protocol : `${adapter.protocol} · 0x${bus.address.toString(16)}`);
 			}
 			this.record(`${part.ref} · ${reason} → ${def.id} · ${part.pins.length} 脚`);
-			return { uid: part.uid, ref: part.ref, model: def.category === 'display' ? def.match.mpn : part.model, category: def.category, reason, route };
+			return { uid: part.uid, ref: part.ref, model: ['display', 'storage'].includes(def.category) ? def.match.mpn : part.model, category: def.category, reason, route };
 		});
 		this.routes = routes;
 		for (const omitted of source.omitted ?? [])
@@ -104,8 +133,7 @@ export class Observation {
 	}
 
 	finish(sim: Simulation, file: string) {
-		this.recorder.stop();
-		this.scopeRecorder.stop();
+		this.stopRecorders();
 		const count = sim.sensor?.transactions;
 		sim.console.flush();
 		this.stopped = capture(sim);
@@ -151,7 +179,7 @@ export class Observation {
 		const frames = paired ? sim?.sensor?.frames ?? this.stopped?.frames ?? [] : [];
 		const sampled = [];
 		for (const pin of this.watched) {
-			if (bus?.lines.some(line => line.io === pin))
+			if (bus?.protocol === 'i2c' && bus.lines.some(line => line.io === pin))
 				continue;
 			for (const sample of sim?.samples ?? this.stopped?.samples ?? []) {
 				const v = sample.pins[pin]?.volts;

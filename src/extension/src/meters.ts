@@ -1,4 +1,4 @@
-import type { AnalyzerBody } from './analyzer-device.ts';
+import type { InstrumentBinding } from './analyzer-device.ts';
 import type { Board } from './board.ts';
 import { isAnalyzer, readAnalyzer } from './analyzer-device.ts';
 import { managed } from './probes.ts';
@@ -27,8 +27,7 @@ export async function instruments(parts: ISCH_PrimitiveComponent[], ids: Set<str
 	const grounds = new Set<string>();
 	const returns = new Set<string>();
 	const tips: string[] = [];
-	let analyzer: AnalyzerBody | undefined;
-	let scope: AnalyzerBody | undefined;
+	const devices: Pick<InstrumentBinding, 'kind' | 'body'>[] = [];
 	for (const p of extras) {
 		const props = p.getState_OtherProperty();
 		const ref = p.getState_Designator() || '';
@@ -36,15 +35,11 @@ export async function instruments(parts: ISCH_PrimitiveComponent[], ids: Set<str
 			throw new Error(`${ref} 仪器身份冲突`);
 		refs.add(ref);
 		if (isAnalyzer(p)) {
-			if (analyzer)
-				throw new Error('当前只支持一台独立逻辑分析仪');
-			analyzer = await readAnalyzer(p);
+			devices.push({ kind: 'analyzer', body: await readAnalyzer(p) });
 			continue;
 		}
 		if (isScope(p)) {
-			if (scope)
-				throw new Error('当前图页只支持一台 EDA-Cosim 示波器');
-			scope = await readScope(p);
+			devices.push({ kind: 'scope', body: await readScope(p) });
 			continue;
 		}
 		const kind = meterKind(String(props?.['Sim Model Title']), ref, String(props?.['Sim Model']));
@@ -69,8 +64,8 @@ export async function instruments(parts: ISCH_PrimitiveComponent[], ids: Set<str
 	// The two extension instruments add high-impedance branches without
 	// asking the host to deliver native probe frames.
 	const wireEnds = [...tips];
-	for (const meter of [analyzer, scope]) {
-		for (const { channel, x, y } of meter?.pins ?? []) {
+	for (const { body: meter } of devices) {
+		for (const { channel, x, y } of meter.pins) {
 			const point = `${x},${y}`;
 			wireEnds.push(point);
 			if (channel === 'GND')
@@ -79,7 +74,7 @@ export async function instruments(parts: ISCH_PrimitiveComponent[], ids: Set<str
 	}
 	if ([...grounds].some(g => !returns.has(g)))
 		throw new Error('额外地符号必须直接连接仪器 GND');
-	return { analyzer, scope, wireEnds, tips, grounds, mapped: parts.filter(p => ids.has(p.getState_PrimitiveId())) };
+	return { devices, wireEnds, tips, grounds, mapped: parts.filter(p => ids.has(p.getState_PrimitiveId())) };
 }
 
 export function measuredPins(board: Board, tips: string[], grounds: Set<string>) {

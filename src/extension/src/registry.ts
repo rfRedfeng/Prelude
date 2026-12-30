@@ -1,5 +1,5 @@
-import type { Wiring } from './sensor.ts';
 import type { Cpu } from './session.ts';
+import { installGenerator } from '../../core/devices/signal-generator.ts';
 import { installDisplays } from '../../core/devices/displays.ts';
 import { createSerialPins } from '../../core/devices/serial-device.ts';
 import { mqtt, com } from '../../adapters/transport/profiles.ts';
@@ -8,7 +8,15 @@ import type { Definition } from '../../kernel/sdk.ts';
 import { legacyEnvironment, installPassives } from '../../kernel/sdk.ts';
 import { createSensor } from './sensor.ts';
 import { c3Module as chip, pinEngines, s3Adapter } from './signals/esp-profiles.ts';
-import { Sht31, sht31Adapter } from './signals/sht31.ts';
+import { dht11 } from '../../core/devices/dht11.ts';
+import { l3gd20 } from '../../core/devices/l3gd20.ts';
+import { w25q32 } from '../../core/devices/w25q32.ts';
+import { installPinModules } from '../../core/devices/pin-module.ts';
+import { bh1750 } from '../../core/devices/bh1750.ts';
+import { bmp280 } from '../../core/devices/bmp280.ts';
+import { installI2cSensors } from '../../core/devices/i2c-sensors.ts';
+import { i2cSensorAdapter, pinSensorAdapter } from './signals/sensor-adapter.ts';
+import { sht31Adapter } from './signals/sht31.ts';
 
 export type { Definition };
 interface Body { uuid: string; deviceUuid?: string; value?: string; supply?: boolean }
@@ -25,7 +33,7 @@ interface Registry {
 	};
 	entries: (type: 'device') => [string, Definition][];
 	registerCategory: (id: string, item: { ports: string[]; view: string }) => void;
-	registerDriver: (id: string, factory: typeof createCpu | typeof createSensor | typeof createWire | typeof createSerialPins) => void;
+	registerDriver: (id: string, factory: typeof createCpu | typeof createSensor | typeof createSerialPins) => void;
 	registerView: (id: string, entry: Body & { plan: () => Body }) => void;
 }
 export const registry = legacyEnvironment.registry as unknown as Registry;
@@ -51,6 +59,12 @@ const createCpu = (Backend: new (chip: 'esp32c3') => Cpu) => new Backend('esp32c
 registry.registerDriver(chip.driver, createCpu);
 registry.registerDriver(sensor.driver, createSensor);
 const sensorAdapters = new Map([[sht31Adapter.profile, sht31Adapter]]);
+if (pinEngines) {
+	installI2cSensors(legacyEnvironment, [bh1750, bmp280]);
+	installPinModules(legacyEnvironment, [dht11, l3gd20, w25q32]);
+	for (const adapter of [i2cSensorAdapter(bh1750), i2cSensorAdapter(bmp280), pinSensorAdapter(dht11), pinSensorAdapter(l3gd20)])
+		sensorAdapters.set(adapter.profile, adapter);
+}
 export function sensorAdapter(profile: string) {
 	const adapter = sensorAdapters.get(profile);
 	if (!adapter)
@@ -62,6 +76,8 @@ export function sensorAdapter(profile: string) {
 const displayBus = { protocol: 'I²C', lines: ['SDA', 'SCL'] as const };
 export function busAdapter(profile: string) {
 	const spec = definition(profile);
+	if (spec.category === 'storage')
+		return w25q32;
 	if (spec.category === 'display' && spec.bus.kind === 'i2c')
 		return displayBus;
 	return sensorAdapter(profile);
@@ -72,14 +88,11 @@ export function cpuFactory(id: string) {
 export function sensorFactory(id: string) {
 	return registry.get('driver', definition(id).driver) as unknown as typeof createSensor;
 }
-const createWire = (def: Definition, wiring: Wiring, mhz: number) => new Sht31(def, wiring, mhz);
-registry.registerDriver(`${sensor.driver}.pins`, createWire);
-export function wireFactory(id: string) {
-	return registry.get('driver', `${definition(id).driver}.pins`) as unknown as typeof createWire;
-}
 register(chip);
-if (pinEngines)
+if (pinEngines) {
 	installDisplays(legacyEnvironment);
+	installGenerator(legacyEnvironment);
+}
 if (pinEngines)
 	register(s3Adapter);
 register({ ...sensor, category: 'sensor' });

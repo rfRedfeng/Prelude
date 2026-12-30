@@ -1,3 +1,4 @@
+import type { InstrumentBinding } from './analyzer-device.ts';
 import type { Board } from './board.ts';
 import type { Electrical } from './circuit.ts';
 import type { Input, Variation } from './environment.ts';
@@ -13,8 +14,11 @@ import { integrated } from './engine-router.ts';
 import { exampleOptions } from './firmware-examples.ts';
 import { targets } from './firmware.ts';
 import { openMonitor, readings, resizeMonitor, telemetry, windowId } from './monitor.ts';
+import type { GeneratorConfig } from '../../core/devices/signal-generator.ts';
+import { generatorDefaults, generatorFields, generatorProfile } from '../../core/devices/signal-generator.ts';
+import { WireEngine } from './signals/engine.ts';
 import { meterSnapshot } from './multimeter.ts';
-import { branchReadings, controllerReadings, displayReadings, resistorReadings } from './readings.ts';
+import { branchReadings, controllerReadings, displayReadings, resistorReadings, storageReadings } from './readings.ts';
 import { definition } from './registry.ts';
 import { logFormat } from './report.ts';
 
@@ -22,6 +26,7 @@ const tell = (text: string) => eda.sys_Message.showToastMessage(text, undefined,
 const errorText = (e: unknown) => e instanceof Error ? e.message : String(e);
 
 interface Snapshot {
+	generators?: ReadonlyMap<string, GeneratorConfig>;
 	native?: NativePage;
 	sim?: Simulation;
 	acceptance: boolean;
@@ -112,22 +117,40 @@ export class PanelChannel {
 		return targets;
 	}
 
+	async retireInstruments(view: NativePage) {
+		for (const slot of this.opened) {
+			const uid = this.slots[slot];
+			if (/^@(scope|analyzer):/.test(uid) && !view.instrument(uid)) {
+				await eda.sys_IFrame.closeIFrame(windowId(slot));
+				this.opened.delete(slot);
+				this.slots[slot] = '';
+			}
+		}
+	}
+
 	async show(uid: string) {
 		const state = this.snapshot();
-		const instrument = integrated && uid === '@scope' ? 'scope' : integrated && uid === '@meter' ? 'meter' : undefined;
-		const title = instrument === 'scope' ? `${state.native?.scope?.ref ?? 'SC'} · 示波器` : instrument === 'meter' ? '电压电流表' : uid === '@analyzer' ? (integrated ? `${state.native?.analyzer?.ref ?? 'LA1'} · 逻辑分析仪` : state.standalone ? '波形与逻辑分析仪' : '逻辑分析仪') : this.history.devices.find(p => p.uid === uid)?.ref;
+		const device = integrated ? state.native?.instrument(uid) : undefined;
+		const instrument = device?.kind ?? (integrated && uid === '@meter' ? 'meter' : undefined);
+		const title = device ? device.body.ref + (device.kind === 'scope' ? ' · 示波器' : ' · 逻辑分析仪')
+			: instrument === 'meter' ? '电压电流表'
+			: !integrated && uid === '@analyzer' ? (state.standalone ? '波形与逻辑分析仪' : '逻辑分析仪')
+			: this.history.devices.find(p => p.uid === uid)?.ref;
 		if (!title)
 			return;
 		if (!this.slots.includes(uid)) {
-			if (this.slots.length >= 16)
+			const free = this.slots.indexOf('');
+			if (free >= 0)
+				this.slots[free] = uid;
+			else if (this.slots.length >= 16)
 				throw new Error('最多打开 16 个实例，请解除图页绑定后重试');
-			this.slots.push(uid);
+			else this.slots.push(uid);
 		}
 		const slot = this.slots.indexOf(uid);
 		const model = integrated && state.native?.board.parts.find(p => p.uid === uid)?.model;
 		const serial = model === 'MQTT' ? 'mqtt' : model === 'COM' ? 'com' : undefined;
 		const heading = serial ? title + (serial === 'com' ? ' · PC 串口' : ' · 串口 MQTT') : title;
-		if (!await openMonitor(slot, heading, integrated && (uid === '@analyzer' || uid === '@scope'), serial, instrument))
+		if (!await openMonitor(slot, heading, !!device, serial, instrument))
 			throw new Error('窗口不可用');
 		this.opened.add(slot);
 		this.publish();
@@ -170,10 +193,10 @@ export class PanelChannel {
 			return;
 		}
 		if (command.type === 'resize' && Number.isInteger(command.slot) && this.slots[command.slot])
-			return resizeMonitor(command.slot, ['@analyzer', '@scope'].includes(this.slots[command.slot]) && integrated, command.width, command.height);
+			return resizeMonitor(command.slot, !!state.native?.instrument(this.slots[command.slot]) && integrated, command.width, command.height);
 		const owner = this.slots[command.slot ?? -1];
-		const scope = integrated && owner === '@scope';
-		const recorder = scope ? this.history.scopeRecorder : this.history.recorder;
+		const device = integrated ? state.native?.instrument(owner) : undefined;
+		const recorder = device && this.history.recorderFor(device);
 		if (command.type === 'poll') {
 			if (state.busy)
 				return;
@@ -189,24 +212,8 @@ export class PanelChannel {
 					...meterSnapshot(board, state.wiringEdited ? [] : state.native.terminals, state.wiringEdited ? undefined : state.sim, command.meter ?? {}),
 				});
 			}
-			if (scope) {
-				return eda.sys_MessageBus.publish(`${telemetry}-scope`, {
-					panels: this.slots.slice(),
-					connected: !!state.native?.connected,
-					paused: state.paused,
-					startedAt: this.history.run?.startedAt,
-					scope: this.scopeStatus(command.live !== false),
-				});
-			}
-			if (integrated && owner === '@analyzer') {
-				return eda.sys_MessageBus.publish(`${telemetry}-analyzer`, {
-					panels: this.slots.slice(),
-					connected: !!state.native?.connected,
-					paused: state.paused,
-					startedAt: this.history.run?.startedAt,
-					analyzer: this.instrumentStatus(command.live !== false),
-				});
-			}
+			if (device)
+				return this.publishInstrument(device, command.slot, command.live !== false);
 			const now = Date.now();
 			if (command.logs && this.slots[command.slot])
 				this.logsUntil = now + 1500;
@@ -216,15 +223,15 @@ export class PanelChannel {
 			}
 			return;
 		}
-		if (command.type === 'segment' && (scope || owner === '@analyzer') && !!command.startedAt && command.startedAt === this.history.run?.startedAt) {
+		if (command.type === 'segment' && device && recorder && !state.wiringEdited && !!command.startedAt && command.startedAt === this.history.run?.startedAt) {
 			const chunk = recorder.chunk(command.id, command.index);
 			if (chunk)
-				return eda.sys_MessageBus.publish(scope ? `${telemetry}-scope-segment` : `${telemetry}-segment`, { ...chunk, id: command.id, startedAt: command.startedAt });
+				return eda.sys_MessageBus.publish(device.kind === 'scope' ? `${telemetry}-scope-segment` : `${telemetry}-segment`, { ...chunk, slot: command.slot, id: command.id, startedAt: command.startedAt });
 			return;
 		}
-		if ((command.type === 'csv' || command.type === 'vcd') && (scope || owner === '@analyzer') && !!command.startedAt && command.startedAt === this.history.run?.startedAt) {
+		if ((command.type === 'csv' || command.type === 'vcd') && device && recorder && !state.wiringEdited && !!command.startedAt && command.startedAt === this.history.run?.startedAt) {
 			try {
-				const ref = scope ? state.native?.scope?.ref ?? 'SC1' : state.native?.analyzer?.ref ?? 'LA1';
+				const ref = device.body.ref;
 				const blob = recorder.export(command.id, command.type, command.threshold);
 				return eda.sys_FileSystem.saveFile(blob, `${ref}-${command.startedAt.replace(/\D/g, '')}-${command.id}.${command.type}`)
 					.catch(e => tell(`波形未保存 ${errorText(e)}`));
@@ -244,25 +251,21 @@ export class PanelChannel {
 		}
 	}
 
-	private scopeStatus(preview = true) {
+	private publishInstrument(device: InstrumentBinding, slot: number, preview = true) {
 		const state = this.snapshot();
-		return {
-			instrument: state.native?.scope,
-			edited: state.wiringEdited,
-			clips: state.native?.scopeClips ?? [],
-			...this.history.scopeRecorder.status(preview),
-		};
-	}
-
-	private instrumentStatus(preview = true) {
-		const state = this.snapshot();
-		return {
-			instrument: state.native?.analyzer,
-			edited: state.wiringEdited,
-			terminals: state.native?.analyzer ? [] : state.native?.terminals,
-			clips: state.native?.clips,
-			...this.history.recorder.status(preview),
-		};
+		return eda.sys_MessageBus.publish(`${telemetry}-${device.kind}`, {
+			slot,
+			panels: this.slots.slice(),
+			connected: !!state.native?.connected,
+			paused: state.paused,
+			startedAt: this.history.run?.startedAt,
+			[device.kind]: {
+				instrument: device.body,
+				edited: state.wiringEdited,
+				clips: state.wiringEdited ? [] : device.clips,
+				...this.history.recorderFor(device).status(preview),
+			},
+		});
 	}
 
 	publish(poll = false) {
@@ -272,6 +275,13 @@ export class PanelChannel {
 		if (state.busy || !board)
 			return;
 		const native = state.native;
+		if (integrated && !poll && native) {
+			for (const slot of this.opened) {
+				const device = native.instrument(this.slots[slot]);
+				if (device)
+					this.publishInstrument(device, slot);
+			}
+		}
 		const available = this.watchTargets(state, board);
 		const selected = new Set(this.slots.filter(uid => available.has(uid)));
 		for (const list of this.watches.values()) {
@@ -289,6 +299,15 @@ export class PanelChannel {
 		const dc = sim?.state ?? solve(board, new Set(), 0, 0, state.electrical);
 		eda.sys_MessageBus.publish(telemetry, {
 			...readings(board, sim, state.settings, compact),
+			generatorFields,
+			generators: board.parts.filter(part => part.profile === generatorProfile).map(part => {
+				const active = sim?.engine instanceof WireEngine ? sim.engine.peripherals.generators.get(part.uid) : undefined;
+				return {
+					uid: part.uid,
+					config: state.generators?.get(part.uid) ?? generatorDefaults,
+					reading: active?.snapshot(),
+				};
+			}),
 			...this.history.snapshot(sim, integrated && poll, compact),
 			controllers: board.controllers.length > 1
 				? controllerReadings(board, sim, compact).map(c => ({
@@ -327,12 +346,11 @@ export class PanelChannel {
 			measured: native?.measured ?? [],
 			panels: this.slots.slice(),
 			taps: native?.taps ?? [],
-			oscilloscope: !poll && integrated && this.slots.includes('@scope') ? this.scopeStatus() : undefined,
-			analyzer: !poll && integrated && this.slots.includes('@analyzer') ? this.instrumentStatus() : undefined,
 			vdd: state.electrical.vdd,
 			watches: Object.fromEntries(this.watches),
 			loads: resistorReadings(board, dc.loads, !!sim && !state.wiringEdited),
 			displays: state.wiringEdited ? [] : displayReadings(sim, selected),
+			storage: state.wiringEdited ? [] : storageReadings(sim),
 			branches: state.wiringEdited ? [] : branchReadings(sim, selected),
 			coupled: !!sim?.engine,
 			phase,

@@ -1,3 +1,4 @@
+import type { Density } from '../../stm32.ts';
 import type { ProcessorEngine, TimedChip } from '../../port.ts';
 import { event } from '../../port.ts';
 import { FLASH, hasInstruction, target } from '../target.ts';
@@ -7,6 +8,7 @@ import { I2cMaster } from './i2c.ts';
 interface Core {
 	memory: WebAssembly.Memory;
 	buffer: () => number;
+	boot_sized?: (n: number, flash: number, ram: number) => void;
 	boot: (n: number) => void;
 	run: (n: number) => number;
 	exception: () => number;
@@ -51,9 +53,9 @@ export class F103 implements TimedChip {
 		this.changed = true;
 	}
 
-	static async create(wasm: Uint8Array, image: Uint8Array) {
+	static async create(wasm: Uint8Array, image: Uint8Array, density?: Density) {
 		const flash = Uint8Array.from(image);
-		target.inspect(flash);
+		(density?.target ?? target).inspect(flash);
 		const chip = new F103(flash);
 		const module = await WebAssembly.compile(wasm as Uint8Array<ArrayBuffer>);
 		// MMIO stops the interpreter after the current instruction. Let its
@@ -71,8 +73,10 @@ export class F103 implements TimedChip {
 			write: (a: number, n: number, v: number) => access(a, n, v >>> 0),
 		} });
 		const core = chip.core = instance.exports as unknown as Core;
+		if (density && !core.boot_sized) throw Error('F103 缺少分容量引擎');
 		new Uint8Array(core.memory.buffer, core.buffer(), flash.length).set(flash);
-		core.boot(flash.length);
+		if (density) core.boot_sized!(flash.length, density.target.limit, density.sram);
+		else core.boot(flash.length);
 		return chip;
 	}
 
@@ -89,7 +93,7 @@ export class F103 implements TimedChip {
 		const read = value === undefined;
 		const result = (word: number) => (word >>> shift) & mask;
 		const merge = (word: number) => ((word & ~(mask << shift)) | (((value ?? 0) & mask) << shift)) >>> 0;
-		if (a >= GPIOA && a < GPIOA + 0x1000) {
+		if (a >= GPIOA && a < GPIOA + 7 * 0x400) {
 			const port = (a - GPIOA) >> 10, off = a & 1023;
 			if (read) return result(this.pins.read(port, off));
 			this.pins.write(port, off, merge(off < 16 ? this.pins.read(port, off) : 0));
@@ -109,6 +113,11 @@ export class F103 implements TimedChip {
 			if (a < ICER) this.interrupt[bank] |= merge(0);
 			else this.interrupt[bank] &= ~merge(0);
 			return 0;
+		}
+		if (read && a === SYSTICK + 8) {
+			if (this.tick === Infinity) return 0;
+			const divider = this.value(SYSTICK) & 4 ? 1 : 8;
+			return result(Math.max(0, Math.ceil((this.tick - this.now) / divider) - 1));
 		}
 		if (!this.valid(a)) throw Error('STM32 尚未支持寄存器 0x' + address.toString(16));
 		if (read) return result(this.value(a));

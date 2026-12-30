@@ -57,7 +57,7 @@ export const runtime: Plugin = {
 		// With the course package disabled, don't resolve its dependency graph
 		// or let top-level initializers leak into the original bundles.
 		if (!f429) {
-			build.onResolve({ filter: /\/kernel\/stm32f4\/index\.ts$/ }, () => ({ path: 'disabled', namespace: 'f429' }));
+			build.onResolve({ filter: /\/stm32f4\/index\.ts$/ }, () => ({ path: 'disabled', namespace: 'f429' }));
 			build.onLoad({ filter: /.*/, namespace: 'f429' }, () => ({ contents: 'export const installF429 = undefined' }));
 		}
 		if (original && !kernel)
@@ -105,12 +105,13 @@ export const runtime: Plugin = {
 				writeFileSync(resolve(dir, 's3.wasm'), verified(resolve(base, '../c3-core/s3.wasm'), '4f6f543d13be46de49640ebe38f9596381b5ef4a1e0af705944e4c718446c2e3'));
 				const stm = resolve(base, '../stm32-f1/hal');
 				writeFileSync(resolve(dir, 'stm32f103.wasm'), verified(resolve(stm, 'stm32f103.wasm'), '4128809519f1222b50fac80973dcbd79707e6080808d7ea0573168bc0dc93e69'));
+				writeFileSync(resolve(dir, 'stm32f1-density.wasm'), verified(resolve(stm, 'stm32f1-density.wasm'), '212dad94c5d504cf80c2f4f7a9243681f921acfaddfbd44b0ad906af5cc508b2'));
 				writeFileSync(resolve(dir, 'thermal-stm32f103.bin'), verified(resolve(stm, 'hal.bin'), '32fb95b9d182cc5e8fe8e3039c07c4bd01b10b77295a706a2bf4caa425556171'));
 				writeFileSync(resolve(dir, 'STM32-LICENSE'), verified(resolve(stm, 'STM32-LICENSE'), 'c8083e4da584b3b47dcccee6f07af76bdcac9b355cf356190abb7c9654519397'));
 				writeFileSync(resolve(dir, 'STM32-HAL-LICENSE'), verified(resolve(stm, 'driver/LICENSE.md'), 'dff179cfe1405dc3381dc6865bf4a5173b35605b65694d73356b01aaec1f09f1'));
 				writeFileSync(resolve(dir, 'STM32-DEVICE-LICENSE'), verified(resolve(stm, 'device/License.md'), 'b645e89bbfb6accf914cf7adca011712bf90055391fdd55f2af6439d98aa36d4'));
 				writeFileSync(resolve(dir, 'ARM-CMSIS-LICENSE'), verified(resolve(stm, 'cmsis/LICENSE.txt'), 'b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1'));
-				writeFileSync(resolve(dir, 'STM32-NOTICE.txt'), 'STM32F1-emulator 1ac029b74482a3dd74ccddd6b42fd2a18dc96741 (MIT) modified CPU, instruction fusion disabled, per-instance EDA-Cosim MMIO. Firmware built with STM32F1 HAL v1.1.10, CMSIS Device F1 v4.3.5 and Arm CMSIS 5.9.0. HSI 8 MHz functional time only.');
+				writeFileSync(resolve(dir, 'STM32-NOTICE.txt'), 'STM32F1-emulator 1ac029b74482a3dd74ccddd6b42fd2a18dc96741 (MIT) modified CPU, instruction fusion disabled, per-instance EDA-Cosim MMIO and STM32F103 memory sizes. Firmware built with STM32F1 HAL v1.1.10, CMSIS Device F1 v4.3.5 and Arm CMSIS 5.9.0. HSI 8 MHz functional time only.');
 				if (f429) {
 					const course = resolve(base, '../stm32-f4');
 					const demos = {
@@ -142,8 +143,9 @@ export const runtime: Plugin = {
 						writeFileSync(resolve(dir, 'f429-points.json'), JSON.stringify(points));
 					}
 					writeFileSync(resolve(dir, 'stm32f429.wasm'), verified(resolve(course, 'stm32f429.wasm'), '78181fcdf81c416ed6433bb80533be3faaf75b619bad4d45c884f422a4256d6d'));
+					writeFileSync(resolve(dir, 'stm32f4-density.wasm'), verified(resolve(course, 'stm32f4-density.wasm'), 'aaa08c1793a36359a799c36cec0f59bf18202493f18ba77ae4c0084e2a857c64'));
 					writeFileSync(resolve(dir, 'STM32F429-LICENSE'), verified(resolve(course, 'STM32-LICENSE'), 'c8083e4da584b3b47dcccee6f07af76bdcac9b355cf356190abb7c9654519397'));
-					writeFileSync(resolve(dir, 'STM32F429-NOTICE.txt'), 'STM32F1-emulator 1ac029b74482a3dd74ccddd6b42fd2a18dc96741 (MIT). Modified integer Thumb interpreter for STM32F429IG teaching. MMIO, privilege and exception adaptations. No FPU or CCM.');
+					writeFileSync(resolve(dir, 'STM32F429-NOTICE.txt'), 'STM32F1-emulator 1ac029b74482a3dd74ccddd6b42fd2a18dc96741 (MIT). Modified integer Thumb interpreter for STM32F407 and STM32F429 teaching. MMIO, privilege and exception adaptations. No FPU or CCM.');
 				}
 				writeFileSync(resolve(dir, 'thermal-s3.bin'), verified(resolve(base, '../thermal-s3/temperature-led-s3.bin'), 'c5647373ca9de03b1f2b38400cbfbd5bea78d6ce36610f70267dd440cabd05e9'));
 				writeFileSync(resolve(dir, 'C3-LICENSE'), verified(resolve(c3, 'build/LICENSE'), '9de2fd8155bb09da4f50be6e5eb0688bfbcc4808e9a94f7713145a321d52a396'));

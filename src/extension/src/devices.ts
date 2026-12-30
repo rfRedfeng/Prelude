@@ -101,6 +101,36 @@ export function plan(board: Board) {
 	return { devices, wires };
 }
 
+interface PlacedSupply {
+	uid: string;
+	ref: string;
+	model: string;
+	x: number;
+	y: number;
+}
+
+// A generated rail's number is positional in the host's wire enumeration,
+// while its actual role is fixed by its physical anchor and supply model.
+export function savedSupplies(devices: Device[], placed: PlacedSupply[]) {
+	const supplies = devices.filter(device => device.model === 'V' || device.model === 'G');
+	if (supplies.length !== placed.length)
+		return devices;
+	const matched = new Map<Device, PlacedSupply>();
+	for (const device of supplies) {
+		const candidates = placed.filter(p => p.x === device.x && p.y === device.y
+			&& p.model === (device.model === 'V' ? 'Rail' : 'Ground'));
+		if (candidates.length !== 1)
+			return devices;
+		matched.set(device, candidates[0]);
+	}
+	if (new Set(matched.values()).size !== supplies.length)
+		return devices;
+	return devices.map((device) => {
+		const match = matched.get(device);
+		return match ? { ...device, ref: match.ref, uid: match.uid } : device;
+	});
+}
+
 // Use the attached display driver for both native rendering and measurements.
 // Older callers without a bound part use the SDK's standard LED response.
 const displays = new WeakMap<Part, ReturnType<typeof deviceModel>>();

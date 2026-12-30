@@ -1,4 +1,5 @@
-import type { AnalyzerBody } from './analyzer-device.ts';
+import { catalogueBinding } from './catalogue.ts';
+import type { InstrumentBinding } from './analyzer-device.ts';
 import type { Choices } from './bindings.ts';
 import type { Board, Part } from './board.ts';
 import type { Device } from './devices.ts';
@@ -6,24 +7,24 @@ import type { Source } from './draft.ts';
 import type { Tap } from './instrument.ts';
 import type { DeviceRef } from './placement.ts';
 import type { Frame } from './port-engine.ts';
-import type { Connection, Terminal } from './probes.ts';
+import type { Terminal } from './probes.ts';
 import type { Simulation } from './session.ts';
-import { analyzerInputs, insertAnalyzer, restoreAnalyzerValue } from './analyzer-device.ts';
+import { bindInstruments, restoreAnalyzerValue } from './analyzer-device.ts';
 import { bindingState, compileBindings } from './bindings.ts';
 import { convert, extraParts, originalParts } from './board.ts';
 import { solve } from './circuit.ts';
 import { coordinate } from './coordinator.ts';
-import { channels, intensity, plan } from './devices.ts';
+import { channels, intensity, plan, savedSupplies } from './devices.ts';
 import { displayLayout } from './display-layout.ts';
 import { Draft } from './draft.ts';
-import { canonicalWire, instrumentWires, matchesMeterLeads, routes } from './instrument-wires.ts';
+import { canonicalWire, instrumentWires, matchesMeterLeads, routes, savedWireOrder } from './instrument-wires.ts';
 import { connect, locate } from './instrument.ts';
 import { readLabPage } from './lab-page.ts';
 import { hasLabController, monitorProperties } from './lab-parts.ts';
 import { instruments, measuredNetworks, measuredPins } from './meters.ts';
 import { connectNamedSignals } from './named-signals.ts';
 import { placementAngle, placementResolver } from './placement.ts';
-import { placeClips, readClips, terminals } from './probes.ts';
+import { terminals } from './probes.ts';
 import { DisplayWindow } from './display-window.ts';
 import { displayReadings } from './readings.ts';
 import { SheetDisplays } from './sheet-displays.ts';
@@ -91,7 +92,7 @@ async function extras() {
 	return groups.some(g => g.length);
 }
 
-async function captureSource(page: Doc) {
+export async function captureSource(page: Doc) {
 	const raw = await readRawPage(page.uuid);
 	const all = await eda.sch_PrimitiveComponent.getAll();
 	const unsupported = all.filter(p => !['sheet', 'part', 'netflag'].includes(p.getState_ComponentType()));
@@ -117,7 +118,7 @@ type PageSimulation = boolean | 'standalone';
 async function prepare(raw: Source, board: Board, simulation: PageSimulation, placing: boolean) {
 	board.pinSimulation = simulation === true;
 	board.portSimulation = simulation === 'standalone';
-	check(board.pinSimulation || !extraParts(board).length, '电容、三极管、显示屏和串口连接器需要逐位电气内核');
+	check(board.pinSimulation || !extraParts(board).length, '电容、三极管、显示屏、串口连接器、信号发生器和 SPI Flash 需要逐位电气内核');
 	solve(board, new Set(), 0, 0);
 	const design = plan(board);
 	const library = await eda.lib_LibrariesList.getSystemLibraryUuid();
@@ -191,7 +192,7 @@ export async function directContext() {
 	// The frame, not the title, uniquely identifies the page in that case.
 	check(available.length, '未找到当前工程的 SimulIDE 页');
 	const all = await eda.sch_PrimitiveComponent.getAll();
-	check(all.every(p => ['sheet', 'part'].includes(p.getState_ComponentType())), '仿真图有不支持的特殊器件');
+	check(all.every(p => ['sheet', 'part', 'netflag'].includes(p.getState_ComponentType())), '仿真图有不支持的特殊器件');
 	return { project, frame: frameId(all), target: available.length === 1 ? available[0].tabId : '', items: await parts() };
 }
 
@@ -222,10 +223,17 @@ export class NativePage {
 	board: Board;
 	design: ReturnType<typeof plan>;
 	taps: Tap[] = [];
-	clips: Connection[] = [];
-	analyzer?: AnalyzerBody;
-	scopeClips: Connection[] = [];
-	scope?: AnalyzerBody;
+	instruments: InstrumentBinding[] = [];
+
+	instrument(uid: string) {
+		return this.instruments.find(item => item.uid === uid);
+	}
+
+	uniqueRef(kind: InstrumentBinding['kind']) {
+		const matches = this.instruments.filter(device => device.kind === kind);
+		return matches.length === 1 ? matches[0].body.ref : undefined;
+	}
+
 	terminals: Terminal[] = [];
 	measured: number[] = [];
 	measuredNets = new Set<string>();
@@ -267,8 +275,11 @@ export class NativePage {
 			return await this.matchesFrame(reviewValues);
 		}
 		catch (error) {
-			// 4.1.128 throws instead of returning [] when closing the last
-			// SimulIDE tab. An SDK fault on an open sheet still needs reporting.
+			// 4.1.128 can report no document both on Start and on a working
+			// SimulIDE sheet. Only treat the SDK's missing-page error as tab exit.
+			if (String(error).includes('dmt_EditorControl.openDocument')
+				&& !await eda.dmt_SelectControl?.getCurrentDocumentInfo())
+				return false;
 			if (!await this.tabOpen())
 				return false;
 			throw error;
@@ -343,6 +354,11 @@ export class NativePage {
 		}
 	}
 
+	partFor(primitive: string) {
+		const uid = this.map.mcu === primitive ? this.board.mcu.uid : this.map.bodies.find(b => b.body === primitive)?.uid;
+		return this.board.parts.find(part => part.uid === uid);
+	}
+
 	sensorFor(primitive: string) {
 		const found = this.map.bodies.find(b => b.body === primitive);
 		return this.board.sensors.find(s => s.uid === found?.uid);
@@ -363,25 +379,6 @@ export class NativePage {
 			throw new Error('请在停止时操作仪器');
 		await this.rebuild();
 		this.taps = connect(this.board, this.taps, channel, io);
-	}
-
-	async placeAnalyzer() {
-		if (this.connected || !this.board.pinSimulation)
-			throw new Error('请先停止仿真');
-		await this.rebuild();
-		if (!this.analyzer)
-			this.analyzer = await insertAnalyzer(this.board, () => this.ensure());
-		await this.rebuild();
-	}
-
-	async patchAnalyzer(assignment: Record<string, string>) {
-		if (this.connected || !this.board.pinSimulation)
-			throw new Error('请先停止联算');
-		await this.rebuild();
-		if (this.analyzer)
-			throw new Error('请在图上用导线连接 LA1');
-		await placeClips(() => this.ensure(), this.clips, this.terminals, assignment);
-		await this.rebuild();
 	}
 
 	contact(data: Record<string, unknown>) {
@@ -409,8 +406,8 @@ export class NativePage {
 				issues: [],
 				parts: copy.board.parts.length,
 				wires: copy.board.wires.length,
-				analyzer: copy.analyzer?.ref,
-				scope: copy.scope?.ref,
+				analyzer: copy.uniqueRef('analyzer'),
+				scope: copy.uniqueRef('scope'),
 			};
 		}
 		catch (e) {
@@ -440,7 +437,7 @@ export class NativePage {
 		const { map, source } = this;
 		const items = await parts();
 		checkValues(items);
-		const { mapped: actual, analyzer, scope, wireEnds, tips, grounds } = await instruments(items, new Set([map.mcu, ...map.bodies.map(b => b.body)]));
+		const { mapped: actual, devices, wireEnds, tips, grounds } = await instruments(items, new Set([map.mcu, ...map.bodies.map(b => b.body)]));
 		const wires = await instrumentWires(map.wires, this.design.wires, wireEnds, grounds);
 		if (wireState(wires) !== map.wireState) {
 			check(wireEnds.length && wires.every((w, i) => matchesMeterLeads(this.design.wires[i], { line: w.getState_Line(), net: w.getState_Net() }, wireEnds)), '目标图接线已变，请重新转换');
@@ -474,10 +471,7 @@ export class NativePage {
 		this.measuredNets = measuredNetworks(board, tips, grounds);
 		if (board.pinSimulation) {
 			this.terminals = terminals(board, source);
-			this.analyzer = analyzer;
-			this.clips = analyzer ? analyzerInputs(analyzer, board, this.terminals, grounds) : await readClips(items, this.terminals);
-			this.scope = scope;
-			this.scopeClips = scope ? analyzerInputs(scope, board, this.terminals, grounds) : [];
+			this.instruments = bindInstruments(devices, board, this.terminals, grounds);
 		}
 		this.resistorOrder = observed.filter(p => p.model === 'Resistor').map(p => p.uid);
 		this.board = board;
@@ -897,27 +891,45 @@ async function findTarget(page: Doc, candidates: IDMT_EditorTabItem[]) {
 	}
 }
 
-export async function transferPage(page: Doc, simulation: PageSimulation = false, manual = false) {
+export async function transferPage(page: Doc, simulation: PageSimulation = false, manual = false, reviewed?: { source: Source; choices: Choices }) {
 	check(page.parentProjectUuid, '请打开已保存的工程');
 	const editor = eda.dmt_EditorControl;
 	const candidates = tabs(await editor.getSplitScreenTree()).filter(t => t.documentType === 9 && t.tabId.endsWith(`@${page.parentProjectUuid}`));
 	const { target, expected } = await findTarget(page, candidates);
 	check((await readPage()).tabId === page.tabId, '请回原图重新转换');
 	const raw = await captureSource(page);
+	if (reviewed) {
+		const signature = (input: Source) => JSON.stringify([input.components, input.symbols, input.wires, [...input.devices]]);
+		check(signature(raw) === signature(reviewed.source), '原理图已修改，请重新执行转换并核对引脚');
+	}
 	const token = await sheet();
 	const inspected = await inspectTarget(page, target);
 	const { frame, map: prior, blank, draft } = inspected;
 	check(frame !== token, '未切换到仿真页');
 	check(!expected || (expected.frame === frame && expected.paired === (!!prior || draft)), changedTarget);
 	check(prior ? prior.source === page.uuid : blank || draft, occupied);
-	const needsChoice = bindingState(raw).rows.some(r => r.origin === 'unbound');
+	const rows = bindingState(raw).rows;
+	const needsChoice = rows.some(r => r.origin === 'unbound');
+	if (reviewed && !draft) {
+		const board = compileBindings(raw, reviewed.choices);
+		// This is a transfer from the source. Unlike editing bindings on
+		// the target, it must synchronise changed wires as well.
+		const view = await materialize(page, target, raw, await prepare(raw, board, simulation, !prior), inspected, reviewed.choices);
+		if (prior && JSON.stringify(prior.bindings) !== JSON.stringify(reviewed.choices))
+			await writeMap(view);
+		return view;
+	}
 	if (!prior && (draft || manual || needsChoice)) {
 		const pending = new Draft(raw, page.parentProjectUuid, page.uuid, target, frame);
 		await pending.show();
+		if (reviewed)
+			return applyBindings(page, pending, compileBindings(raw, reviewed.choices), reviewed.choices, simulation);
 		return pending;
 	}
-	const board = prior?.bindings ? compileBindings(raw, prior.bindings) : convert(raw.symbols, raw.components, raw.wires);
-	return materialize(page, target, raw, await prepare(raw, board, simulation, !prior), inspected, prior?.bindings);
+	const catalogue = rows.some(row => row.origin === 'auto' && catalogueBinding(raw.components[row.uid]));
+	const bindings = prior?.bindings ?? (catalogue ? Object.fromEntries(rows.map(r => [r.uid, r.choice!])) : undefined);
+	const board = bindings ? compileBindings(raw, bindings) : convert(raw.symbols, raw.components, raw.wires);
+	return materialize(page, target, raw, await prepare(raw, board, simulation, !prior), inspected, bindings);
 }
 
 // Apply to the exact sheet shown in the mapping window, never a fresh
@@ -1002,6 +1014,18 @@ async function materialize(page: Doc, target: string, raw: Source, prepared: Awa
 			const { mapped, wireEnds: ends, grounds: references } = await instruments(existing, new Set([map.mcu, ...map.bodies.map(b => b.body)]));
 			tips = ends;
 			grounds = references;
+			const supplies = mapped.flatMap((item) => {
+				const props = item.getState_OtherProperty();
+				const model = props?.['Sim Model Title'];
+				const ref = item.getState_Designator() ?? '';
+				const uid = props?.CosimUID;
+				return (model === 'Ground' || model === 'Rail') && uid === `@${ref}`
+					&& map.bodies.some(b => b.uid === uid && b.body === id(item))
+					? [{ uid, model, ref, x: item.getState_X(), y: item.getState_Y() }]
+					: [];
+			});
+			design.devices = savedSupplies(design.devices, supplies);
+			design.wires = savedWireOrder(design.wires, map.wires, map.wireState);
 			check(mapped.length === design.devices.length + originalParts(board).length && map.bodies.length === design.devices.length + originalParts(board).length - 1, '目标页器件已改变');
 			for (const { part } of board.controllers) {
 				const pid = part === board.mcu ? map.mcu : map.bodies.find(b => b.uid === part.uid)?.body;

@@ -8,6 +8,17 @@ export { createAssetReader } from './resources.ts';
 export { ProcessorEngines, Targets };
 export { installPassives } from './passives.ts';
 
+// Both the EDA binding panel and headless discovery use these identity fields.
+// No executable code, user firmware, or instance data crosses this boundary.
+export function describeProcessor(device: Definition, target: Target) {
+	const { mpn, lcsc, footprint } = device.match;
+	return {
+		mpn, footprint, ...(lcsc && { lcsc }), target: target.id, engine: target.engine,
+		architecture: target.architecture, imageLimit: target.limit,
+		...(target.sramBytes && { sramBytes: target.sramBytes }),
+	};
+}
+
 // The sensor SDK constructs registration methods dynamically. Describe only the
 // operations used by model packages, keeping driver-specific types at the consumer.
 interface ModelRegistry {

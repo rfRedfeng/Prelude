@@ -1,8 +1,8 @@
 // Synthetic symbol using the source library handle, without a fabricated LCSC number.
-import { device, target } from '../../../kernel/stm32f4/target.ts';
+import { device as original, target as course } from '../../../kernel/stm32f4/target.ts';
 import { fixture } from './fixture.mjs';
 
-export function f429Lamp() {
+export function f429Lamp(device = original, target = course, a = 'PB0', b = 'PB1') {
 	const page = fixture();
 	page.parts = page.parts.filter(p => ['U9', 'R1', 'D7', 'R2', 'D3'].includes(p.pos[0]));
 	page.components = Object.fromEntries(page.parts.map(p => [p.uid, page.components[p.uid]]));
@@ -26,7 +26,7 @@ export function f429Lamp() {
 	}
 	chip.pos = ['U9', 100, 160, device.pins.map(({ number, label: name, role }) => {
 		const n = Number(number);
-		const net = target.power.includes(n) ? '3V3' : target.ground.includes(n) ? 'GND' : role === 'PB0' ? 'A' : role === 'PB1' ? 'B' : '';
+		const net = target.power.includes(n) ? '3V3' : target.ground.includes(n) ? 'GND' : role === a ? 'A' : role === b ? 'B' : '';
 		mcu.pinInfoMap[number] = { number, name, net };
 		const x = net === 'A' || net === 'B' ? 150 : 20 * n;
 		const y = net === 'A' ? 220 : net === 'B' ? 320 : 50;

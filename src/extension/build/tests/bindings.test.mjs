@@ -200,3 +200,77 @@ test('自绘 IC8 仅按实际端子绑定 S3，支持字母脚号，允许未引
 	simple.pinSimulation = true;
 	assert.doesNotThrow(() => solve(simple, new Set(), 0, 0));
 });
+
+
+test('原图商城料号按封装脚号自动转换，冒用料号或错脚必须留给人确认', async () => {
+	const { installF103 } = await import('../../../kernel/stm32f1/hal/index.ts');
+	const { installF429 } = await import('../../../kernel/stm32f4/index.ts');
+	const { registry } = await import('../../src/registry.ts');
+	for (const [name, install] of [['STM32F103C8T6', installF103], ['STM32F429IGT6', installF429]]) {
+		if (!registry.entries('device').some(([, spec]) => spec.match.mpn === name)) install();
+	}
+	function row(code, mpn, names, net = '') {
+		const raw = customSource(code, mpn, names, net);
+		return bindingState(raw).rows[0];
+	}
+	function customSource(code, mpn, names, net) {
+		const pins = names.map((name, i) => ({ name, number: String(i + 1), net: i === 2 ? net : '', x: 10 * i, y: 0 }));
+		return {
+			wires: [], symbols: [{ id: 'component', ref: 'U7', uid: 'test', pins }],
+			components: { test: { props: { Designator: 'U7', 'Supplier Part': code, 'Manufacturer Part': mpn },
+				pinInfoMap: Object.fromEntries(pins.map(pin => [pin.number, pin])) } },
+		};
+	}
+	for (const [code, mpn, count] of [['C8734', 'STM32F103C8T6', 48], ['C54328', 'STM32F429IGT6', 176]]) {
+		const [profile, def] = registry.entries('device').find(([, spec]) => spec.match.mpn === mpn);
+		const names = def.pins.map(p => p.label);
+		const matched = row(code, mpn, names);
+		assert.equal(matched.origin, 'auto', matched.reason);
+		assert.equal(matched.choice.profile, profile);
+		assert.equal(Object.keys(matched.choice.pins).length, count);
+		assert.equal(row(code, mpn, names.slice(1)).origin, 'unbound');
+		const legends = count === 48
+			? { 2: 'PC13-TAMPER-RTC', 24: 'VDD_1' }
+			: { 9: 'PC14-OSC32_IN(PC14)', 124: 'PA13(JTMS-SWDIO)' };
+		for (const [pad, label] of Object.entries(legends)) names[Number(pad) - 1] = label;
+		assert.equal(row(code, mpn, names).origin, 'auto');
+		names[1] = 'PC13-OTHER';
+		assert.equal(row(code, mpn, names).origin, 'unbound');
+	}
+	const { stm32Parts } = await import('../../../kernel/stm32.ts');
+	for (const { lcsc, mpn, count } of stm32Parts) {
+		const [profile, def] = registry.entries('device').find(([, spec]) => spec.match.mpn === mpn);
+		const names = def.pins.map(p => p.label);
+		const raw = customSource(lcsc, mpn, names, '');
+		const { props, pinInfoMap } = raw.components.test;
+		const check = () => bindingState(raw).rows[0];
+		props.Manufacturer = 'ST(意法半导体)';
+		props.FootprintName = 'LQFP-' + count + '_TEST';
+		assert.equal(check().choice?.profile, profile);
+		props.FootprintName = 'LQFP-' + (count + 1);
+		assert.equal(check().origin, 'unbound');
+		delete props.FootprintName;
+		const nc = Object.values(pinInfoMap).find(p => p.name === 'NC');
+		if (nc) {
+			nc.net = 'VCC';
+			assert.equal(check().origin, 'unbound');
+			nc.net = '';
+		}
+		assert.equal(row(lcsc, 'STM32-OTHER', names).origin, 'unbound');
+		assert.equal(row(lcsc, mpn, names.slice(1)).origin, 'unbound');
+		names[names.indexOf('PA1')] = 'PA10';
+		assert.equal(row(lcsc, mpn, names).origin, 'unbound');
+	}
+	const dht = ['VDD', 'DATA', 'NC', 'GND'];
+	assert.deepEqual(row('C117051', 'DHT11', dht).choice?.pins, { 1: '1', 2: '2', 3: '4' });
+	assert.equal(row('C117051', 'DHT11', dht, 'BAD').origin, 'unbound');
+	assert.equal(row('C117051', 'DHT22', dht).origin, 'unbound');
+	assert.equal(row('C117051', 'DHT11', dht.reverse()).origin, 'unbound');
+	const flash = ['CS#', 'DO', 'WP#', 'GND', 'DI', 'CLK', 'HOLD#', 'VCC'];
+	for (const code of ['C82344', 'C179173'])
+		assert.deepEqual(row(code, 'W25Q32JVSSIQ', flash).choice?.pins, { 1: '8', 2: '4', 3: '6', 4: '5', 5: '2', 6: '1', 7: '3', 8: '7' });
+	assert.equal(row('C82344', 'W25Q32JVSSIQ', ['CS#', 'DO（IO1）', 'IO2', 'GND', 'DI（IO0）', 'CLK', 'IO3', 'VCC']).origin, 'auto');
+	assert.equal(row('C179173', 'W25Q32JVSSIQ', ['CS#', 'DO(IO1)', 'WP#(IO2)', 'GND', 'DI(IO0)', 'CLK', 'HOLD# or RESET#(IO3)', 'VCC']).origin, 'auto');
+	assert.equal(row('', 'SSD1306', ['GND', 'VCC', 'SCL', 'SDA']).suggestion, 'oled.ssd1306-i2c');
+	assert.equal(row('', 'U-unknown', ['GND', 'DATA']).origin, 'unbound');
+});

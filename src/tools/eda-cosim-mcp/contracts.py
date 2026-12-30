@@ -55,7 +55,9 @@ TOOLS = {
     "cosim_advance": ("推进指定的仿真微秒数。", obj({**FRAME, "us": {"type": "integer", "minimum": 1, "maximum": 250000}})),
     "cosim_input": ("按位号调整传感器温湿度，顶部会话等固件下一次采样后再读。独立验收还支持开关 closed 为 0 或 1、非零电阻 ohms 为 1 至 1e8，需推进后再读。",
                     obj({**FRAME, "ref": TEXT, "name": TEXT, "value": {"type": "number"}})),
-    "cosim_result": ("只读当前图框的实测结果。clock=native 由顶部控制，clock=independent 为独立验收，后者未运行客户端 ERC。", obj(FRAME)),
+    "cosim_result": ("只读当前图框的实测结果。clock=native 由顶部控制，clock=independent 为独立验收，后者未运行客户端 ERC。支持 SRAM 读回的主控可用 memory 按 ref 指定，最多 128 字节。",
+                     obj({**FRAME, "memory": obj({"ref": TEXT, "address": {"type": "integer", "minimum": 0x20000000, "maximum": 0x2002FFFF},
+                                                  "bytes": {"type": "integer", "minimum": 1, "maximum": 128}})}, list(FRAME))),
     "cosim_stop": ("停止指定仿真图的验收会话并取消未完成的固件传输。顶部会话仍由顶部停止。", obj(FRAME)),
 }
 

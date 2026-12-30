@@ -116,9 +116,6 @@ export class LabSession {
 			if (ids.length !== 1)
 				return;
 			const id = ids[0];
-			const item = await eda.sch_PrimitiveComponent.get(id);
-			if (!item || (!item.getState_OtherProperty()?.[labKey] && !isScope(item) && !isAnalyzer(item)))
-				return;
 			const last = previous;
 			previous = { id, time };
 			// A single selection belongs to the editor (rotate, move, copy).
@@ -126,17 +123,29 @@ export class LabSession {
 			if (last?.id !== id || time - last.time > 600)
 				return;
 			previous = undefined;
-			if ((await status()).page !== 'lab')
-				return;
 			try {
+				let primitive = id;
+				let item = await eda.sch_PrimitiveComponent.get(primitive);
+				if (!item) {
+					const attr = await eda.sch_PrimitiveAttribute.get(id);
+					if (!attr || !['Designator', 'Value', 'Name'].includes(attr.getState_Key()))
+						return;
+					primitive = attr.getState_ParentPrimitiveId();
+					item = await eda.sch_PrimitiveComponent.get(primitive);
+				}
+				if (!item || (!item.getState_OtherProperty()?.[labKey] && !isScope(item) && !isAnalyzer(item)))
+					return;
+				if ((await status()).page !== 'lab')
+					return;
 				const controller = await this.current();
-				const part = controller.native?.board.parts.find(p => p.id === id);
+				const part = controller.native?.partFor(primitive);
 				if (part)
 					await controller.monitor(part.uid);
-				else if (controller.native?.scope?.id === id)
-					await controller.monitor('@scope');
-				else if (controller.native?.analyzer?.id === id)
-					await controller.monitor('@analyzer');
+				else {
+					const device = controller.native?.instruments.find(item => item.body.id === primitive);
+					if (device)
+						await controller.monitor(device.uid);
+				}
 			}
 			catch (e) { tell(e); }
 		});

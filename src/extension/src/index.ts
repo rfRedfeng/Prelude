@@ -5,7 +5,7 @@ import extensionConfig from '../extension.json' with { type: 'json' };
 import { authorizedSource, status as currentPage, installRemote, respond } from './automation.ts';
 import { Controller, tag } from './controller.ts';
 import { activateEngine, integrated, topic } from './engine-router.ts';
-import { activateInstrumentLibrary } from './instrument-library.ts';
+import { activateInstrumentLibrary, lab as instruments, logic, scope } from './instrument-library.ts';
 import { LabSession, labTopic } from './lab-session.ts';
 import { directContext } from './native.ts';
 import { readPage } from './sheet.ts';
@@ -83,17 +83,29 @@ async function placeLab(mqtt: boolean) {
 		const { project, frame, items } = await directContext();
 		if (items.length)
 			return tell('请新建一张空白 SimulIDE 页，不覆盖已有内容');
-		return eda.sys_Dialog.showConfirmationMessage(
-			mqtt
-				? '放置温控灯和 UART-MQTT 并接好 IO4 和 IO3。在线工程会同步图纸。双击 MQ1 配置已有服务器，给主控选择「MQTT · AT」，再按顶部开始。'
-				: '放置 ESP32-C3、SHT31、LED、电阻、电源与导线。在线工程会同步图纸。完成后请导入固件并按顶部开始。',
-			mqtt ? '在空白仿真页搭建串口 MQTT 温控灯' : '在空白仿真页搭建温控灯',
-			'放置',
-			'取消',
-			ok => ok && eda.sys_MessageBus.publish(labTopic, { project, frame, mqtt }),
-		);
+		return await eda.sys_MessageBus.publish(labTopic, { project, frame, mqtt });
 	}
 	catch (e) { info(errorText(e), '无法放置温控灯'); }
+}
+
+async function placeInstrument(spec: typeof scope) {
+	try {
+		const libraryUuid = await instruments.install();
+		await directContext();
+		// Pro resolves on cursor attachment. Only the editor may commit the
+		// component, assign its designator and handle repeat placement / Esc.
+		if (libraryUuid && await eda.sch_PrimitiveComponent.placeComponentWithMouse({ libraryUuid, uuid: spec.deviceId }))
+			return;
+		throw new Error('未找到仪器');
+	}
+	catch (e) { tell(`${errorText(e)}，可从下方「库 → EDA-Cosim → 仪器仪表」选择${spec.title}`); }
+}
+
+export function placeScope() {
+	return placeInstrument(scope);
+}
+export function placeLogic() {
+	return placeInstrument(logic);
 }
 
 export function mapDevices() {
@@ -101,7 +113,7 @@ export function mapDevices() {
 }
 export function stageSheet() {
 	return eda.sys_Dialog.showConfirmationMessage(
-		'在独立仿真页保留原图器件和接线，逐个选择模型、映射引脚。请先在本工程准备一张空白 SimulIDE 页。在线工程会同步副本。',
+		'在当前原理图核对器件模型和引脚，应用后再转换到独立仿真页。请先在本工程准备一张空白 SimulIDE 页。在线工程会同步副本。',
 		'转换并绑定器件',
 		'转换',
 		'取消',
@@ -110,7 +122,7 @@ export function stageSheet() {
 }
 export function convertSheet() {
 	return eda.sys_Dialog.showConfirmationMessage(
-		'优先更新已配对仿真页。首次转换请在本工程新建一张空白 SimulIDE 页，再回到原图转换。遇到未知器件会先保留图形和接线，等待选择模型。在线工程会同步仿真副本，原图只读。',
+		'优先更新已配对仿真页。首次转换请在本工程新建一张空白 SimulIDE 页，再回到原图转换。已匹配的器件自动绑定。未知器件先在原理图核对模型和引脚，应用后再生成仿真图。在线工程会同步仿真副本，原图只读。',
 		'转换到独立仿真图页',
 		'转换',
 		'取消',
@@ -121,22 +133,19 @@ export function convertSheet() {
 	);
 }
 export function runLocal() {
-	return dispatch('local');
+	if (!integrated)
+		return dispatch('local');
 }
 export function runDemo() {
-	return dispatch('demo');
-}
-export function placeAnalyzer() {
-	return dispatch('placeAnalyzer');
-}
-export function oscilloscope() {
-	return dispatch('scope');
+	if (!integrated)
+		return dispatch('demo');
 }
 export function multimeter() {
 	return dispatch('meter');
 }
 export function analyzer() {
-	return dispatch('analyzer');
+	if (!integrated)
+		return dispatch('analyzer');
 }
 export function clock() {
 	return dispatch('clock');

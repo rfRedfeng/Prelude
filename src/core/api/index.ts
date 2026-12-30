@@ -80,7 +80,7 @@ export function createAssembler({ models, drivers = new Map<string, DeviceDriver
 				driver.validate?.(context);
 				devices.push({ context, driver });
 			}
-			else if (board.sensors.includes(part) || part.model === 'connector' || part.model === 'display') {
+			else if (board.sensors.includes(part) || part.model === 'connector' || part.model === 'display' || part.model === 'source' || part.model === 'storage') {
 				throw new CircuitError('missing_model', part.uid, '缺少器件驱动 ' + part.profile);
 			}
 		}

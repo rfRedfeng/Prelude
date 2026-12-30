@@ -94,3 +94,71 @@ test('读回快照与原始行隔离，悬空、零伏和停止时刻分别保�
 	assert.deepEqual(recorder.chunk(segment.id, 0).rows, [[42, 0, null, null, null]]);
 	assert.equal(recorder.status().segment.channels[0].net, 'a');
 });
+
+const dht11 = { protocol: 'dht11', x: 3, threshold: 1.65 };
+const ps = us => us * 1e6;
+
+function singleWire(bytes, start = 0) {
+	let now = start;
+	const rows = [];
+	function pulse(value, duration) {
+		rows.push([ps(now), null, 0, value * 3.3, null]);
+		// Edges or voltage adjustments on other probes are not DATA edges.
+		rows.push([ps(now + duration / 2), null, 3.3, value ? 3.2 : 0.07, null]);
+		now += duration;
+	}
+	pulse(1, 100);
+	pulse(0, 20000);
+	pulse(1, 30);
+	pulse(0, 80);
+	pulse(1, 80);
+	for (const byte of bytes) {
+		for (let bit = 7; bit >= 0; bit--) {
+			pulse(0, 50);
+			pulse(1, (byte >> bit) & 1 ? 70 : 27);
+		}
+	}
+	pulse(0, 50);
+	pulse(1, 100);
+	return rows;
+}
+
+test('DHT11 单通道解码五个原始字节并保留每个字节的波形区间', () => {
+	const rows = singleWire([0x37, 0x01, 0x19, 0x02, 0x53]);
+	const [frame] = decode(rows, rows.at(-1)[0], dht11);
+	assert.equal(frame.label, 'DHT11 · 40 位');
+	assert.equal(frame.data, '37 01 19 02 53');
+	assert.equal(frame.check, '校验通过');
+	assert.equal(frame.a, ps(100));
+	assert.equal(frame.b, rows.at(-4)[0]);
+	assert.deepEqual(frame.words.map(word => word.value), frame.data.split(' '));
+	for (const [i, word] of frame.words.entries()) {
+		assert.ok(frame.a < word.a && word.a < word.b && word.b <= frame.b);
+		assert.ok(i === 0 || frame.words[i - 1].b === word.a);
+	}
+});
+
+test('DHT11 保留出错的帧并校验低八位，之后仍可读下一帧', () => {
+	const bad = singleWire([0xa5, 0xa5, 0x01, 0x02, 0xff]);
+	const good = singleWire([0xa5, 0xa5, 0x01, 0x02, 0x4d], 50000);
+	const frames = decode([...bad, ...good], good.at(-1)[0], dht11);
+	assert.deepEqual(frames.map(f => [f.data, f.check, f.words.at(-1).ack]), [
+		['A5 A5 01 02 FF', '校验错误 · 应为 4D', false],
+		['A5 A5 01 02 4D', '校验通过', true],
+	]);
+});
+
+test('DHT11 忽略采集截断、悬空和位宽超出判定范围的片段', () => {
+	const rows = singleWire([0, 0, 0, 0, 0]);
+	const end = rows.at(-1)[0];
+	assert.equal(decode(rows.slice(2), end, dht11).length, 0);
+	assert.equal(decode(rows, rows.at(-5)[0], dht11).length, 0);
+	assert.equal(decode(rows, end, { ...dht11, x: 1 }).length, 0);
+	const floating = rows.map((row, i) => i === 23 ? [row[0], null, 0, null] : row);
+	assert.equal(decode(floating, end, dht11).length, 0);
+	const missingEndEdge = rows.map((row, i) => i >= rows.length - 4 ? [row[0], null, 0, null] : row);
+	assert.equal(decode(missingEndEdge, end, dht11).length, 0);
+	const malformed = structuredClone(rows);
+	for (let i = 14; i < malformed.length; i++) malformed[i][0] += ps(20);
+	assert.equal(decode(malformed, end + ps(20), dht11).length, 0);
+});

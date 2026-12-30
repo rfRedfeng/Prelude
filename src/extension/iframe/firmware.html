@@ -118,6 +118,10 @@ body:not(.controller) :is(nav,#file,#steps,#exampleInfo,header .controls,footer 
 .card[data-lit=true]{border-color:var(--green)}.card[data-lit=false] b{color:var(--muted)}
 .passive .card b{font-size:clamp(14px,5vw,19px)}
 #cards:empty{display:none}
+#generatorFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0;border:0;padding:0}
+#generatorFields label{display:grid;gap:3px}
+#generatorMode{margin-bottom:3px;width:100%}
+#generatorState{display:block;margin:8px 0;color:var(--muted)}
 #screen .glass{display:grid;place-items:center;padding:9px;border:1px solid #495362;border-radius:7px;background:#12171d;box-shadow:inset 0 0 0 3px #1b222b}
 #screen canvas{display:block;width:100%;height:auto;image-rendering:pixelated;box-shadow:0 0 0 1px #03090f}
 #screen canvas[data-kind=lcd]{image-rendering:auto;padding:8px}
@@ -232,6 +236,7 @@ nav{overflow-x:auto;scrollbar-width:thin}
  <div class="row controls" id="choose" hidden></div>
  <div id="exampleInfo" hidden></div>
  <div id="transport" class="controls" hidden><button id="openClock">联算控制条</button><button id="wave">波形</button></div>
+ <div id="busAddress" hidden style="color:var(--green);margin-top:5px;font-variant-numeric:tabular-nums"></div>
  <div id="tip"></div>
 </header>
 <nav role="tablist" aria-label="查看仿真数据"><button role="tab" aria-controls="pins" aria-selected="true">引脚</button><button id="debugTab" role="tab" aria-controls="debug" aria-selected="false" hidden>调试</button><button role="tab" aria-controls="firmware" aria-selected="false">固件日志</button><button role="tab" aria-controls="serial" aria-selected="false">串口</button><button role="tab" aria-controls="history" aria-selected="false">操作</button></nav>
@@ -249,6 +254,24 @@ nav{overflow-x:auto;scrollbar-width:thin}
   <div id="screenNote"></div>
  </div>
  <div id="cards" class="cards"></div><div id="device"></div>
+ <form id="generator" hidden>
+  <label for="generatorMode">输出模式</label>
+  <select id="generatorMode" name="mode">
+   <option value="off">关闭输出</option><option value="dc">直流</option>
+   <option value="pwm">方波 / PWM</option><option value="pulse">单次脉冲</option>
+  </select>
+  <fieldset id="generatorFields">
+   <label>低电平 (V)<input name="lowV" type="number" step="any" required></label>
+   <label>高电平 (V)<input name="highV" type="number" step="any" required></label>
+   <label>频率 (Hz)<input name="frequencyHz" type="number" step="any" required></label>
+   <label>占空比 (%)<input name="dutyPercent" type="number" step="any" required></label>
+   <label>脉宽 (µs)<input name="pulseUs" type="number" step="any" required></label>
+   <label>输出阻抗 (Ω)<input name="outputOhms" type="number" step="any" required></label>
+  </fieldset>
+  <div class="row between"><button id="generatorApply" type="submit">应用输出设置</button>
+   <button id="generatorTrigger" type="button">触发单次脉冲</button></div>
+  <output id="generatorState"></output>
+ </form>
  <section id="branchMeter" hidden>
   <div class="row between"><strong>当前采样</strong><small>压降 · 电流</small></div>
   <div id="branchRows"></div>
@@ -441,6 +464,7 @@ for(const id of controls) $(id).onclick=()=>{
 $('openClock').onclick=()=>command('clock');
 $('wave').onclick=()=>command('analyzer');
 let lastDevices='',lastLog='',lastChannels='';
+let draftRandomUid;
 let frozen=false,scopeData,lastScope='',scopeRun;
 $('freeze').onclick=()=>{
  frozen=!frozen;
@@ -570,7 +594,7 @@ function plotSignals(s){
  $('scopeFrames').textContent=frames.slice(-16).reverse().map(f=>stamp(Number(f.simNs))+'  0x'+f.address.toString(16)+' '+(f.ack?'ACK':'NACK')+'  '+(f.direction==='write'||f.writeHex?'写 '+f.writeHex:'读 '+f.responseHex)+(f.acks?.length>1?'  '+f.acks.slice(1).map(a=>a?'✓':'N').join(' '):'')).join('\n')||'暂无配对总线事务';
  $('flow').replaceChildren(...frames.slice(-3).reverse().map(f=>el('div',!f.ack?'0x'+f.address.toString(16)+' · 地址未应答':(f.direction==='write'||f.writeHex)?s.ref+'  →  写 '+(f.writeHex||'地址')+'  →  0x'+f.address.toString(16):'0x'+f.address.toString(16)+'  →  '+f.readLen+' 字节  →  '+s.ref,'card')));
 }
-const fieldName=f=>f.label||({temperature:'温度',humidity:'湿度'})[f.name]||f.name;
+const fieldName=f=>f.label||({temperature:'温度',humidity:'湿度',illuminance:'照度',pressure:'气压',rateX:'X 轴角速度',rateY:'Y 轴角速度',rateZ:'Z 轴角速度'})[f.name]||f.name;
 function cards(sensor) {
  $('cards').replaceChildren(...sensor.inputs.map((f,index)=>{
   const card=el('div','','card'),chart=el('canvas','');
@@ -639,6 +663,46 @@ function drawScreen(s,owner,active){
  $('screenState').textContent=displayStatus(frame);
  $('screenTraffic').textContent=transactions+' 笔写入 · '+writes+' B';
 }
+let lastGeneratorConfig;
+function renderGenerator(s, state) {
+ const form=$('generator'), fields=s.generatorFields.map(field=>field.name);
+ const configKey=JSON.stringify([state.uid,state.config]);
+ if(lastGeneratorConfig!==configKey){
+  lastGeneratorConfig=configKey;
+  form.elements.mode.value=state.config.mode;
+  for(const {name,min,max} of s.generatorFields){
+   const field=form.elements[name];
+   field.min=min;
+   field.max=max;
+   field.value=state.config[name];
+  }
+ }
+ const locked=s.acceptance||s.wiringEdited||Boolean(s.hostActive&&!s.coupled);
+ for(const name of ['mode',...fields])form.elements[name].disabled=locked;
+ $('generatorApply').disabled=locked;
+ $('generatorTrigger').disabled=locked||!s.coupled||state.config.mode!=='pulse';
+ $('generatorTrigger').textContent=s.paused?'下次推进时触发':'触发单次脉冲';
+ const reading=state.reading;
+ $('tip').textContent=s.paused&&s.coupled?'可调整输出。继续或单步后更新电路波形。':'OUT 接信号，GND 接电路地。所设电平经输出阻抗接到电路。';
+ $('generatorState').textContent=!reading?'待启动':!reading.connected?'检查 OUT 与 GND':
+  reading.driveV===null?'输出已释放':'源电平 '+unit(reading.driveV,'V');
+ metrics([['OUT 对地电压',unit(reading?.volts,'V')],['流出电流',unit(reading?.ma,'mA')]]);
+ form.onsubmit=event=>{
+  event.preventDefault();
+  if(locked||!form.reportValidity())return;
+  const config={mode:form.elements.mode.value};
+  for(const name of fields)config[name]=form.elements[name].valueAsNumber;
+  command({type:'generator',uid:state.uid,config});
+ };
+ $('generatorTrigger').onclick=()=>command({type:'generator',uid:state.uid,trigger:true});
+}
+function adjustmentHint(s, locked) {
+ if(s.acceptance)return '当前由独立验收控制，请结束验收后在此修改。';
+ if(s.wiringEdited)return '接线已变更，请先重新核对接线。';
+ if(locked)return '等待仿真内核就绪。';
+ if(s.paused)return '暂停时可修改输入。时钟保持暂停，继续或单步后固件读取新值。';
+ return '输入数值后按回车或点设置。随机变化按仿真时间推进。';
+}
 function renderDevices(s) {
  const selected=s.devices.find(d=>d.uid===s.selected);
  const sensor=s.sensor?.uid===s.selected?s.sensor:null;
@@ -646,22 +710,41 @@ function renderDevices(s) {
  const category=owner?.category||'mcu';
  const controller=category==='mcu';
  const display=category==='display';
+ const generator=s.generators?.find(item=>item.uid===s.selected);
+ $('generator').hidden=!generator;
  $('screen').hidden=!display;
  document.body.className=controller?'controller':sensor?'sensor':display?'display':'passive';
+ const endpoint=s.connections?.buses?.find(b=>b.uid===owner?.uid&&b.protocol==='i2c');
+ $('busAddress').hidden=!endpoint;
+ $('busAddress').textContent=!endpoint?'':s.wiringEdited||endpoint.address==null?'I²C · 地址待核验':
+  'I²C · 7 位地址 0x'+endpoint.address.toString(16).toUpperCase().padStart(2,'0');
  $('chip').textContent=owner?owner.ref+' · '+owner.model:s.ref;
  if(controller)return;
+ if(generator){
+  $('branchMeter').hidden=true;
+  $('device').replaceChildren();
+  renderGenerator(s,generator);
+  return;
+ }
  branchMeter(s);
  const active=!s.wiringEdited&&(s.phase==='paused'||s.phase==='running');
  $('status').textContent=active?phaseLabel(s):'已绑定模型';
+ const adjustmentLocked=!!(s.acceptance||s.wiringEdited||s.hostActive&&!s.coupled);
  const variation=sensor?s.variation:null;
+ if(sensor?.uid!==draftRandomUid)draftRandomUid=undefined;
+ const draftRandom=!!sensor&&draftRandomUid===sensor.uid&&!variation;
  const load=s.loads.find(p=>p.uid===s.selected);
  const lamp=category==='led'&&s.leds.find(p=>p.uid===s.selected);
+ const flash=category==='storage'&&s.storage?.find(p=>p.uid===s.selected);
  if(display){
   $('cards').replaceChildren();
   drawScreen(s,owner,active);
  }else if(sensor){
-  $('tip').textContent='环境设置 · 最近 48 次变化　/　完整读回 '+(sensor.reads??0)+' 次';
+  $('tip').textContent='环境设置 · 最近 48 次变化　/　完整数据帧 '+(sensor.reads??0)+' 次';
   cards(sensor);
+ }else if(category==='storage'){
+  $('tip').textContent='由固件通过 SPI 读写。每次启动从空白 Flash 开始。';
+  metrics([['容量',flash?.capacity?flash.capacity/1048576+' MiB':'—'],['状态',active&&flash?(flash.busy?'忙':'就绪'):'待启动'],['编程次数',flash?.programs??'—'],['擦除次数',flash?.erases??'—']]);
  }else if(load){
   $('tip').textContent='沿箭头方向流过电阻的电流为正，反向为负。';
   metrics([[load.path+' 压降',active?unit(load.drop,'V'):'—'],['支路电流',active?unit(load.ma,'mA'):'—'],['瞬时功率',active?unit(load.mw,'mW'):'—']]);
@@ -675,7 +758,11 @@ function renderDevices(s) {
   $('tip').textContent='器件信息来自已核验的原理图。';
   $('cards').replaceChildren();
  }
- const signature=JSON.stringify([s.coupled,load?.r,s.devices,s.selected,variation,variation?null:sensor?.inputs]);
+ const signature=JSON.stringify([s.coupled,load?.r,s.devices,s.selected,variation,draftRandom,variation?null:sensor?.inputs]);
+ const hint=$('inputTiming');
+ if(hint)hint.textContent=adjustmentHint(s,adjustmentLocked);
+ for(const control of $('device').querySelectorAll('[data-adjust]'))
+  control.disabled=adjustmentLocked||control.dataset.atLimit==='true';
  if(variation&&lastDevices===signature){
   for(const [i,field] of sensor.inputs.entries()){
    const live=$('live'+i);
@@ -693,6 +780,7 @@ function renderDevices(s) {
   Object.assign(input,{type:'number',min:s.standalone?1:0.001,max:1e8,step:'any',required:true,value:load.r});
   input.style.width='110px';
   input.setAttribute('aria-label','电阻值');
+  for(const control of [input,apply]) { control.dataset.adjust='';control.disabled=adjustmentLocked; }
   apply.onclick=()=>{if(input.reportValidity())command({type:'electrical',uid:selected.uid,value:input.valueAsNumber})};
   row.append(el('span','阻值'),input,el('span','Ω'),apply);
   detail.append(row,el('small',s.standalone?'调整联算电阻，下一步生效。重新转换恢复图纸值。':'仅调整本次配对的直流模型，重新转换后恢复图纸阻值。'));
@@ -706,40 +794,61 @@ function renderDevices(s) {
   detail.replaceChildren(routes);
   return;
  }
+ const model=s.connections?.buses?.find(item=>item.uid===selected.uid);
+ if(model){
+  const address=el('details','');
+  address.append(el('summary',model.protocol.toUpperCase()+(model.address==null?'':' 0x'+model.address.toString(16))+' · 查看接线'));
+  for(const path of selected.route)address.append(el('small',path,'path'));
+  detail.append(address);
+ }
  if(!sensor){
   if(lamp||load)detail.append(el('small','瞬时功率为同次采样的压降与支路电流之积。'));
   return;
  }
- const model=s.connections?.buses?.find(item=>item.uid===selected.uid);
- if(model){
-  const address=el('details','');
-  address.append(el('summary',model.protocol.toUpperCase()+' 0x'+model.address.toString(16)+' · 查看接线'));
-  for(const path of selected.route)address.append(el('small',path,'path'));
-  detail.append(address);
- }
  detail.append(el('h3','环境输入','title'));
+ const timingHint=el('small',adjustmentHint(s,adjustmentLocked),'note');
+ timingHint.id='inputTiming';
+ detail.append(timingHint);
+ const adjustable=(control, atLimit=false)=>{
+  control.dataset.adjust='';
+  control.dataset.atLimit=String(atLimit);
+  control.disabled=adjustmentLocked||atLimit;
+  return control;
+ };
  const modes=el('div','','modes');
- const manual=el('button','手动'),random=el('button','定时随机');
- manual.setAttribute('aria-pressed',String(!variation));
- random.setAttribute('aria-pressed',String(!!variation));
+ const manual=adjustable(el('button','手动')),random=adjustable(el('button','定时随机'));
+ const randomShown=!!variation||draftRandom;
+ manual.setAttribute('aria-pressed',String(!randomShown));
+ random.setAttribute('aria-pressed',String(randomShown));
  modes.append(manual,random);
  detail.append(modes);
  const setVariation=config=>command({type:'variation',uid:sensor.uid,config});
- manual.onclick=()=>{if(variation)setVariation(null);};
- const fieldLabel=f=>fieldName(f)+' '+f.unit;
- random.onclick=()=>{
-  if(variation)return;
-  setVariation({periodMs:1000,seed:Math.floor(Math.random()*2147483647)+1,ranges:sensor.inputs.map(f=>{
-   const span=Math.max(0.1,(f.max-f.min)/20);
-   return {name:f.name,min:Math.max(f.min,Number((f.value-span).toFixed(1))),max:Math.min(f.max,Number((f.value+span).toFixed(1)))};
-  })});
+ const showDraft=uid=>{draftRandomUid=uid;renderDevices(s);};
+ manual.onclick=()=>{
+  draftRandomUid=undefined;
+  if(variation)setVariation(null);
+  else renderDevices(s);
  };
- if(variation){
+ random.onclick=()=>{if(!randomShown)showDraft(sensor.uid);};
+ const fieldLabel=f=>fieldName(f)+' '+f.unit;
+ const limits=el('details','');
+ limits.open=randomShown;
+ limits.append(el('summary','模型允许的输入范围'));
+ for(const field of sensor.inputs)
+  limits.append(el('small',fieldName(field)+' '+field.min+'～'+field.max+' '+field.unit,'path'));
+ detail.append(limits);
+ if(randomShown){
+  const settings=variation||{periodMs:1000,seed:Math.floor(Math.random()*2147483647)+1,
+   ranges:sensor.inputs.map(f=>{
+    const span=Math.max(0.1,Math.min((f.max-f.min)/20,Math.max(1,Math.abs(f.value)/10)));
+    return {name:f.name,min:Math.max(f.min,Number((f.value-span).toFixed(1))),
+     max:Math.min(f.max,Number((f.value+span).toFixed(1)))};
+   })};
   const number=(label,value,min,max,step=0.1)=>{
    const input=el('input','');
    Object.assign(input,{type:'number',value,min,max,step,required:true});
    input.setAttribute('aria-label',label);
-   return input;
+   return adjustable(input);
   };
   const titles=el('div','','field range');
   for(const text of ['参数','下限','','上限','当前'])titles.append(el('small',text));
@@ -749,18 +858,18 @@ function renderDevices(s) {
   const ranges=sensor.inputs.map((field,i)=>{
    const row=el('div','','field range');
    const label=fieldLabel(field);
-   const lo=number(label+'下限',variation.ranges[i].min,field.min,field.max);
-   const hi=number(label+'上限',variation.ranges[i].max,field.min,field.max);
+   const lo=number(label+'下限',settings.ranges[i].min,field.min,field.max);
+   const hi=number(label+'上限',settings.ranges[i].max,field.min,field.max);
    const live=el('output',field.value.toFixed(1));live.id='live'+i;
    row.append(el('span',label),lo,el('small','–'),hi,live);detail.append(row);
    return {name:field.name,lo,hi};
   });
-  const period=number('周期（秒）',variation.periodMs/1000,0.1,3600,0.1);
-  const seed=number('随机种子',variation.seed,1,2147483647,1);
+  const period=number('周期（秒）',settings.periodMs/1000,0.1,3600,0.1);
+  const seed=number('随机种子',settings.seed,1,2147483647,1);
   const timing=el('div','','field timing');
   timing.append(el('span','周期 (s)'),period,el('span','种子'),seed);
-  const apply=el('button','应用随机参数','commit');
-  const note=el('small','按仿真时间逐步变化。相同初值和种子可复测。','note');
+  const apply=adjustable(el('button',variation?'应用随机参数':'启用随机','commit'));
+  const note=el('small','随机值限制在所填上下限。确认后按仿真时间逐步变化，相同初值和种子可复测。','note');
   detail.append(timing,apply,note);
   apply.onclick=()=>{
    if(![...detail.querySelectorAll('input')].every(input=>input.reportValidity()))return;
@@ -774,23 +883,23 @@ function renderDevices(s) {
   const line=el('div','','field');
   const name=fieldName(field);
   const input=el('input','');
-  input.type='number';input.min=field.min;input.max=field.max;input.step='0.1';input.value=field.value;
+  input.type='number';input.min=field.min;input.max=field.max;input.step='any';input.value=field.value;
   input.setAttribute('aria-label',name);
-  const apply=el('button','设置');
-  apply.disabled=input.disabled=false;
+  const apply=adjustable(el('button','设置'));
+  adjustable(input);
   apply.onclick=()=>{if(input.value!==''&&input.reportValidity())command({type:'input',uid:sensor.uid,name:field.name,value:input.valueAsNumber})};
   input.onkeydown=e=>{if(e.key==='Enter')apply.click();};
   function adjust(delta){
    const button=el('button',delta>0?'+':'−');
    button.setAttribute('aria-label',name+(delta>0?'增加':'减少')+' 1 '+field.unit);
-   button.disabled=field.value+delta<field.min||field.value+delta>field.max;
-   button.onclick=()=>command({type:'input',uid:sensor.uid,name:field.name,value:Number((field.value+delta).toFixed(1))});
+   const next=Math.min(field.max,Math.max(field.min,Number((field.value+delta).toFixed(6))));
+   adjustable(button,next===field.value);
+   button.onclick=()=>command({type:'input',uid:sensor.uid,name:field.name,value:next});
    return button;
   }
   line.append(el('span',name+' '+field.unit),adjust(-1),input,adjust(1),apply);
   detail.append(line);
  }
- detail.append(el('small','加减即时生效。输入数值后按回车或点设置。','note'));
 }
 function renderHistory(s){
  const entries=s.log.join('\n');

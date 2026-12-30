@@ -12,6 +12,37 @@ import { dividerPage, powerOnlyPage, sharedOutputPage } from './standalone-pages
 
 const config = JSON.parse(readFileSync('extension.json'));
 const fork = !!process.env.COSIM_TEST_INTEGRATED;
+async function bindImage(h, action = 'local') {
+	const mcu = { uid: h.readings.mcuUid };
+	const slot = h.readings.panels.indexOf(mcu.uid);
+	assert.ok(slot >= 0, '需要先打开目标芯片面板');
+	await h.control({ type: 'firmware', action, slot, uid: mcu.uid });
+}
+
+async function placeMeter(context, ref = 'LA1', nets = [], x = 1800, y = 1450) {
+	const { h, parts, wires } = context;
+	const { instrumentProperties, logic, scope } = await import('../../src/instrument-library.ts');
+	const spec = ref.startsWith('SC') ? scope : logic;
+	const id = 'placed-' + ref;
+	parts.set(id, { PrimitiveId: id, ComponentType: 'part', Designator: ref,
+		X: x, Y: y, AddIntoBom: true, AddIntoPcb: true, OtherProperty: instrumentProperties(spec, 'system') });
+	nets.forEach((net, i) => {
+		const wire = [...wires.values()].find(w => w.getState_Net() === net);
+		assert.ok(wire, net);
+		const line = wire.getState_Line();
+		const [u, v] = line.flat().slice(0, 2);
+		const lane = x - 35 - i * 15;
+		line.push([u, v, u, y - i * 10], [u, y - i * 10, lane, y - i * 10], [lane, y - i * 10, x, y - i * 10]);
+	});
+	h.edit('create');
+	return parts.get(id);
+}
+
+async function pickMeter(h, id) {
+	h.selected = [id];
+	await h.mouse('selected');
+	await h.mouse('selected');
+}
 const f429 = process.env.COSIM_F429 === '1';
 const courseImages = ['corrupt', 'normal', 'one-output', 'sensor'];
 const zip = await JSZip.loadAsync(readFileSync(`build/dist/${fork ? 'local-simulide-cosim' : config.name}_v${config.version}.eext`), { checkCRC32: true });
@@ -115,8 +146,11 @@ function host(page) {
 			publish: (name, cmd) => {
 				if (name === 'esp-cosim-telemetry-v51-segment')
 					h.segment = cmd;
-				else if (name === 'esp-cosim-telemetry-v51-analyzer')
-					h.analyzerOnly = cmd;
+				else if (name === 'esp-cosim-telemetry-v51-analyzer' || name === 'esp-cosim-telemetry-v51-scope') {
+					if (cmd.analyzer) h.analyzerOnly = cmd;
+					(h.instruments ??= new Map()).set(cmd.slot, cmd);
+				}
+				else if (name === 'esp-cosim-telemetry-v51-scope-segment') h.segment = cmd;
 				else if (name === 'esp-cosim-telemetry-v51')
 					h.readings = cmd;
 				else if (name === 'cosim-map-state-v1')
@@ -166,9 +200,11 @@ function host(page) {
 test('包内全部菜单具备入口、许可完整、无工程快照或额外固件', async () => {
 	const api = host(fixture()).api();
 	const manifest = JSON.parse(await zip.file('extension.json').async('string'));
-	for (const item of Object.values(manifest.headerMenus).flat().flatMap(menu => menu.menuItems)) assert.equal(typeof api[item.registerFn], 'function');
+	const leaves = menu => menu.menuItems ? menu.menuItems.flatMap(leaves) : [menu];
+	for (const item of Object.values(manifest.headerMenus).flat().flatMap(leaves))
+		assert.equal(typeof api[item.registerFn], 'function', item.title);
 	assert.match(await zip.file('dist/ESP-EMU-LICENSE').async('string'), /Apache License/);
-	const coupled = manifest.headerMenus.simulationSchematicSimulIDE[0].menuItems.some(m => m.title === '主控与联合仿真');
+	const coupled = Boolean(zip.file('dist/sim.wasm'));
 	assert.equal(typeof api.couple, 'undefined');
 	if (coupled) {
 		assert.match(await zip.file('dist/SIM-LICENSE').async('string'), /GNU AFFERO GENERAL PUBLIC LICENSE/);
@@ -179,9 +215,9 @@ test('包内全部菜单具备入口、许可完整、无工程快照或额外�
 	if (coupled) allowed.push('dist/sim.wasm');
 	if (fork)
 		allowed.push('dist/c3.wasm', 'dist/mqtt-at.bin', 'dist/mqtt-map.bin', 'dist/mqtt-text.bin', 'dist/s3.wasm',
-			'dist/stm32f103.wasm', 'dist/thermal-s3.bin', 'dist/thermal-stm32f103.bin', 'dist/thermal.bin');
+			'dist/stm32f103.wasm', 'dist/stm32f1-density.wasm', 'dist/thermal-s3.bin', 'dist/thermal-stm32f103.bin', 'dist/thermal.bin');
 	if (fork && f429)
-		allowed.push('dist/stm32f429.wasm', ...courseImages.map(name => `dist/f429-${name}.bin`));
+		allowed.push('dist/stm32f429.wasm', 'dist/stm32f4-density.wasm', ...courseImages.map(name => `dist/f429-${name}.bin`));
 	assert.equal(!!zip.file('dist/f429-points.json'), fork && f429);
 	assert.deepEqual(Object.keys(zip.files).filter(n => /\.(?:bin|wasm|eprj3)$|p1\.json|^build\//.test(n)).sort(), allowed.sort());
 });
@@ -223,6 +259,10 @@ test('安装包的转换入口在多候选时拒绝写入，用户取消不启�
 	await api.convertSheet();
 	assert.ok(!h.tick && !h.edit && !h.control && !h.messages.length);
 	allowed = true;
+	for (const type of ['Arc', 'Rectangle', 'Object', 'Bus', 'Polygon', 'Circle', 'Text'])
+		h.sdk['sch_Primitive' + type] = { getAll: () => [] };
+	const get = h.sdk.sch_PrimitiveComponent.getAll;
+	h.sdk.sch_PrimitiveComponent.getAll = () => get().map(p => ({ ...p, getState_ComponentType: () => 'part' }));
 	h.sdk.dmt_EditorControl.activateDocument = () => false;
 	await api.convertSheet();
 	assert.match(h.messages.at(-1), /无法返回原理图/);
@@ -329,7 +369,7 @@ async function paired(page, prepareDraft, preserveLibrary = false) {
 		getAllPinsByPrimitiveId: (id) => {
 			if (parts.get(id)?.OtherProperty['Cosim Instrument']) {
 				const { X, Y } = parts.get(id);
-				return ['GND', 'D0', 'D1', 'D2', 'D3'].map((PinName, i) => wrap({ X, Y: Y - i * 10, PinName, PinNumber: String(i + 1) }));
+				return (parts.get(id).Designator?.startsWith('SC') ? ['GND', 'CH1', 'CH2', 'CH3', 'CH4'] : ['GND', 'D0', 'D1', 'D2', 'D3']).map((PinName, i) => wrap({ X, Y: Y - i * 10, PinName, PinNumber: String(i + 1) }));
 			}
 			if (parts.get(id)?.OtherProperty['Sim Model Title'] === 'PRX') {
 				const { X, Y } = parts.get(id);
@@ -403,7 +443,7 @@ async function paired(page, prepareDraft, preserveLibrary = false) {
 	assert.ok(h.tick, h.messages.join(' / '));
 	h.tick();
 	await action;
-	assert.equal(wires.size, page.wires.length, h.messages.join(' / '));
+	assert.equal(wires.size, fork && prepareDraft ? 0 : page.wires.length, h.messages.join(' / '));
 	const context = { h, sdk, devices, board, parts, wires, frames, listeners, writes: () => writes };
 	if (prepareDraft)
 		return { ...context, bindings };
@@ -503,11 +543,11 @@ test('固件浮窗使用私有总线，导入、卸载、日志分栏和窗口�
 	assert.doesNotMatch(html, /innerHTML|https?:/);
 	const { h } = await paired(temperaturePage());
 	h.local = null;
-	await h.api().runLocal();
+	await bindImage(h);
 	await h.control('snapshot');
 	assert.equal(h.readings.phase, 'empty');
 	h.local = demo;
-	await h.control('local');
+	await bindImage(h);
 	await h.control('snapshot');
 	assert.equal(h.readings.file, 'test.bin');
 	assert.ok(!('bytes' in h.readings));
@@ -526,7 +566,7 @@ test('固件浮窗使用私有总线，导入、卸载、日志分栏和窗口�
 	await h.sdk.sys_IFrame.closeIFrame('espCosimFirmware');
 	await h.api().trace();
 	assert.equal(h.window.id, 'espCosimFirmware');
-	await h.control('unload');
+	await bindImage(h, 'unload');
 	assert.equal(h.readings.phase, 'empty');
 	await h.api().stop();
 });
@@ -674,7 +714,7 @@ test('仿真页断线、错网与替换器件都不能启动', async () => {
 	]) {
 		const context = await paired(temperaturePage());
 		const { h } = context;
-		await h.api().runDemo();
+		await bindImage(h, 'demo');
 		mutate(context);
 		if (!fork && h.readings.standalone)
 			await drive(h, 'play');
@@ -717,11 +757,11 @@ test('固件校验失败后保留当前图页并允许重新绑定', async () =>
 	const { h } = await paired(temperaturePage());
 	h.local = Uint8Array.from(demo);
 	h.local[12] = 9;
-	await h.api().runLocal();
+	await bindImage(h);
 	assert.match(h.messages.at(-1), /不匹配/);
 	await h.control('snapshot');
 	assert.equal(h.readings.phase, 'empty');
-	await h.api().runDemo();
+	await bindImage(h, 'demo');
 	await h.control('snapshot');
 	assert.equal(h.readings.phase, 'armed');
 	await h.api().stop();
@@ -974,7 +1014,7 @@ if (process.env.COSIM_IDF_BIN) {
 
 test('不读取传感器的固件不会生成 I²C 读数或默认设置', async () => {
 	const { h } = await paired(temperaturePage());
-	await h.api().runLocal();
+	await bindImage(h);
 	if (h.readings.standalone) {
 		await drive(h, 'play');
 		await drive(h, 'pause');
@@ -1426,7 +1466,7 @@ if (fork) {
 		await h.tick();
 		assert.equal(h.readings.phase, 'empty');
 		await h.pull('SESSION_STOP', {});
-		await h.api().runLocal();
+		await bindImage(h);
 		await h.api().clock();
 		await drive(h, 'play');
 		assert.equal(h.windows.size, 1);
@@ -1495,25 +1535,60 @@ if (fork) {
 		await h.api().stop();
 	});
 
+	test('两台 LA 和两台 SC 只采集各自接线，段号相同也按窗口回传', async () => {
+		const ctx = await paired(temperaturePage());
+		const { h } = ctx;
+		await bindImage(h, 'sensorDemo');
+		const refs = ['LA1', 'LA2', 'SC1', 'SC2'];
+		for (const [i, ref] of refs.entries()) {
+			const part = await placeMeter(ctx, ref, ['GND', i % 2 ? 'SCL' : 'SDA'], 1800 + 150 * i, 1400 - i * 100);
+			await pickMeter(h, part.PrimitiveId);
+			assert.equal(h.window.props.title.split(' ')[0], ref, h.messages.join(" / "));
+		}
+		for (let slot = 1; slot <= 4; slot++)
+			await h.control({ type: 'acquisition', slot, duration: slot * 10 });
+		await h.pull('SESSION_START', { netlist: '<circuit/>' });
+		for (let i = 0; i < 150 && !h.instruments.get(4).scope.segment?.done; i++) {
+			await h.tick();
+			await h.control({ type: 'poll', slot: 4 });
+		}
+		for (let slot = 1; slot <= 4; slot++) {
+			await h.control({ type: 'poll', slot });
+			const msg = h.instruments.get(slot);
+			const { segment, instrument, clips } = msg.analyzer ?? msg.scope;
+			assert.equal(instrument.ref, refs[slot - 1]);
+			assert.equal(segment.end - segment.start, slot * 10e9);
+			assert.equal(clips.length, 2);
+			assert.ok(clips[1].label.includes(slot % 2 ? 'SDA' : 'SCL'));
+			await h.control({ type: 'segment', id: segment.id, startedAt: msg.startedAt, slot, index: 0 });
+			assert.equal(h.segment.slot, slot);
+			assert.equal(h.segment.rows.length, segment.count);
+		}
+		await h.pull('SESSION_STOP', {});
+		await h.api().stop();
+	});
+
 	test('没有传感器时，逻辑分析仪也能同时测到限流电阻两端的不同电压', async () => {
-		const { h, board } = await paired(snapshot());
-		await h.api().runLocal();
+		const context = await paired(snapshot());
+		const { h, board } = context;
+		await h.control('local');
+		assert.equal(h.readings.phase, 'empty');
+		await bindImage(h);
 		await h.api().analyzer();
-		const pins = h.readings.analyzer.terminals;
-		const assignment = {
-			GND: pins.find(p => p.net === 'GND').id,
-			D0: pins.find(p => p.label.startsWith('R1.1 ')).id,
-			D1: pins.find(p => p.label.startsWith('R1.2 ')).id,
-		};
-		await h.control({ type: 'connectClips', slot: 1, assignment });
-		assert.equal(h.readings.analyzer.clips.length, 3, h.messages.join(' / '));
+		await h.control({ type: 'connectClips', slot: 1, assignment: {} });
+		assert.equal(h.analyzerOnly, undefined);
+		const r = board.parts.find(p => p.ref === 'R1');
+		const la = await placeMeter(context, 'LA1', ['GND', r.nets[1], r.nets[2]]);
+		await pickMeter(h, la.PrimitiveId);
+		assert.ok(h.analyzerOnly, h.messages.join(" / "));
+		assert.equal(h.analyzerOnly.analyzer.clips.length, 3, h.messages.join(' / '));
 		const netlist = switches(board) + board.leds.map((_, i) => `<item itemtype="Led" CircId="Led-${20 + i}"/>`).join('');
 		await h.pull('SESSION_START', { netlist });
 		await bootLamps(h);
 		await contact(h, true);
 		await h.tick();
 		await h.control('snapshot');
-		const recent = h.readings.analyzer.recent;
+		const recent = h.analyzerOnly.analyzer.recent;
 		const current = h.readings.leds[0].ma;
 		assert.ok(Math.abs(current - expectedLedMa) < 0.001, String(current));
 		const matched = recent.some(([, a, b]) => a > 1.7 && b > 3.1 && Math.abs((b - a) / 330 * 1000 - current) < 0.01);
@@ -1534,19 +1609,16 @@ if (fork) {
 		assert.equal(lists[0].attributes.Value, 'EDA-Cosim-LA4-v1');
 		assert.equal(lists[0].attributes['Sim Model Title'], 'PRV');
 		assert.equal(lists[0].attributes['Sim Model Path'], 'system');
-		const insert = sdk.sch_PrimitiveComponent.create;
-		sdk.sch_PrimitiveComponent.create = async (item, x, y, ...flags) => {
-			assert.equal(item.libraryUuid, 'addon');
-			const device = await lib.device.getDetail(item.uuid);
-			assert.ok((await device.symbol.data.text()).includes('LOGIC'));
-			const created = insert(item, x, y, ...flags);
-			parts.get(created.getState_PrimitiveId()).OtherProperty = device.attributes;
-			return created;
-		};
-		await h.api().placeAnalyzer();
-		await h.api().placeAnalyzer();
-		await h.api().analyzer();
-		assert.equal(h.readings.analyzer.instrument?.header, false, h.messages.join(' / '));
+		const device = await lib.device.getDetail(lists[0].uuid);
+		assert.ok((await device.symbol.data.text()).includes('LOGIC'));
+		let placed;
+		sdk.sch_PrimitiveComponent.placeComponentWithMouse = item => { placed = item; return true; };
+		h.doc = { documentType: 9, tabId: 'sim@project', parentProjectUuid: 'project' };
+		await h.api().placeLogic();
+		assert.equal(placed.uuid, lists[0].uuid);
+		assert.equal(placed.libraryUuid, 'addon');
+		assert.ok(![...parts.values()].some(p => p.Designator === 'LA1'));
+		await placeMeter({ h, parts });
 		assert.equal(h.libraryRegistrations.length, 1);
 		assert.ok([...parts.values()].every(p => p.AddIntoBom && p.AddIntoPcb), '只有仿真副本应解除两个网纹标志');
 		assert.equal([...parts.values()].filter(p => p.Designator === 'LA1').length, 1);
@@ -1556,30 +1628,29 @@ if (fork) {
 
 	test('LA1 为同一元件的五个端子，图上布线后双击回读，接线改变须重新核对', async () => {
 		const { h, sdk, wires, parts, writes } = await paired(temperaturePage());
-		await h.control('sensorDemo');
-		await h.api().placeAnalyzer();
+		await bindImage(h, 'sensorDemo');
+		await placeMeter({ h, parts });
 		const la = [...parts.values()].find(p => p.Designator === 'LA1');
 		assert.ok(la, h.messages.join(' / '));
 		const before = writes();
-		await h.api().placeAnalyzer();
-		assert.equal(before, writes());
+		assert.equal(h.api().placeAnalyzer, undefined);
 		const pick = async () => {
 			h.selected = [la.PrimitiveId];
 			await h.mouse('selected');
 		};
 		await pick();
 		await pick();
-		assert.equal(h.window.path, '/iframe/analyzer.html');
+		assert.equal(h.window.path, '/dist/analyzer-1.html');
 		assert.equal(h.window.props.maximizeButton, true);
 		await h.control({ type: 'resize', slot: 1, width: 756, height: 476 });
 		assert.deepEqual([h.window.width, h.window.height], [756, 476]);
 		assert.ok((await zip.file('dist/panel-1.html').async('string')).includes('function installGrip'));
-		const body = h.readings.analyzer.instrument;
+		const body = h.analyzerOnly.analyzer.instrument;
 		assert.equal(body.pins.length, 5);
-		assert.equal(h.readings.analyzer.clips.length, 0);
-		assert.equal(h.readings.analyzer.terminals.length, 0);
+		assert.equal(h.analyzerOnly.analyzer.clips.length, 0);
+		assert.equal(h.analyzerOnly.analyzer.terminals, undefined);
 		await h.control({ type: 'acquisition', slot: 1, duration: 5 });
-		assert.equal(h.readings.analyzer.armed, 0);
+		assert.equal(h.analyzerOnly.analyzer.armed, 0);
 		const route = (net, i) => {
 			const w = [...wires.values()].find(p => p.getState_Net() === net);
 			const line = w.getState_Line();
@@ -1603,7 +1674,7 @@ if (fork) {
 		sdk.sch_PrimitiveWire.getAll = () => [];
 		sdk.sch_PrimitiveAttribute.getAll = () => [...wires.keys()].map(ParentPrimitiveId => wrap({ Key: 'Relevance', ParentPrimitiveId }));
 		await h.control({ type: 'refreshWiring', slot: 1 });
-		const clips = h.readings.analyzer.clips;
+		const clips = h.analyzerOnly.analyzer.clips;
 		assert.equal(clips.map(c => c.channel).join(','), 'GND,D0,D2', h.messages.join(' / '));
 		assert.ok(clips[1].label.includes('SCL') && clips[2].label.includes('SDA'));
 		const rpc = rpcFor(h, sdk);
@@ -1616,7 +1687,7 @@ if (fork) {
 		await rpc('samples', query, false);
 		await rpc('advance', { us: 100000 });
 		const measured = await rpc('result');
-		assert.ok(measured.analyzer.segment.done && measured.analyzer.segment.count > 1);
+		assert.ok(measured.instruments[0].segment.done && measured.instruments[0].segment.count > 1);
 		assert.ok(h.readings.acceptance);
 		const first = await rpc('samples', query);
 		assert.ok(first.rows.some(r => r[1] < 0.1 && r[2] === null && r[3] > 3));
@@ -1639,8 +1710,8 @@ if (fork) {
 		line.splice(-2);
 		h.edit('delete');
 		await h.control({ type: 'refreshWiring', slot: 1 });
-		assert.equal(h.readings.analyzer.clips.length, 2);
-		assert.equal(h.readings.analyzer.segment, undefined);
+		assert.equal(h.analyzerOnly.analyzer.clips.length, 2);
+		assert.equal(h.analyzerOnly.analyzer.segment, undefined);
 		assert.equal(writes(), before);
 		await h.api().stop();
 	});
@@ -1703,10 +1774,10 @@ if (fork) {
 			const uid = board.sensors[0].uid;
 			if (local) {
 				h.local = await zip.file('dist/thermal.bin').async('uint8array');
-				await h.api().runLocal();
+				await bindImage(h);
 			}
 			else {
-				await h.control('thermalDemo');
+				await bindImage(h, 'thermalDemo');
 			}
 			await h.tick();
 			await h.control('snapshot');
@@ -1831,6 +1902,15 @@ if (fork) {
 		const request = rpcFor(h, sdk, 'lab');
 		await request('place_thermal', { project: 'other' }, false);
 		assert.equal(parts.size, 0);
+		await t.test('仪器菜单与库使用同一器件，取消鼠标放置不留图元', async () => {
+			const { scope, logic } = await import('../../src/instrument-library.ts');
+			const cursor = [];
+			sdk.sch_PrimitiveComponent.placeComponentWithMouse = (device) => { cursor.push(device); return true; };
+			await api.placeScope();
+			await api.placeLogic();
+			assert.deepEqual(cursor, [scope, logic].map(item => ({ libraryUuid: 'addon', uuid: item.deviceId })));
+			assert.equal(parts.size + wires.size, 0);
+		});
 		const state = await request('place_thermal', { project: 'project' });
 		assert.equal(state.page, 'lab');
 		assert.equal(state.ready, true);
@@ -1847,7 +1927,8 @@ if (fork) {
 		await request('place_thermal', { project: 'project' }, false);
 		const before = JSON.stringify([...parts, ...wires]);
 		h.local = await zip.file('dist/thermal.bin').async('uint8array');
-		await h.api().runLocal();
+		await request('open', { ref: 'U1' });
+		await bindImage(h);
 		assert.equal((await request('status')).file, 'test.bin', h.messages.join(' / '));
 		assert.equal(frames.length, 0);
 		await h.pull('SESSION_START', { netlist: '<circuit><item itemtype="Led" CircId="Led-20"/></circuit>' });
@@ -1873,6 +1954,15 @@ if (fork) {
 			instrument('LA3', instrumentProperties(logic, 'system'), [
 				['GND', 820, 245], ['D0', 820, 310], ['D1', 820, 295], ['D2', 820, 280], ['D3', 820, 265],
 			]);
+			// Native repeat placement selects the new instrument while the cursor
+			// preview still carries its designator. A single click must stay quiet.
+			parts.set('cursor', { ...parts.get('LA3'), PrimitiveId: 'cursor' });
+			h.selected = ['LA3'];
+			const messageCount = h.messages.length;
+			await listeners.get('esp-cosim-page-v51-mouse')('selected');
+			assert.equal(h.messages.length, messageCount);
+			parts.delete('cursor');
+			h.selected = [];
 			for (const [net, x, y, joint] of [['SDA', 520, 490, 310], ['SCL', 500, 450, 295], ['LED_OUT', 480, 350, 280]]) {
 				const wire = [...wires.values()].find(w => w.getState_Net() === net);
 				wire.getState_Line().push([x, y, x, joint], [x, joint, x, 260], [x, joint, 820, joint]);
@@ -1886,10 +1976,19 @@ if (fork) {
 			const netlist = '<circuit><item itemtype="Led" CircId="Led-20"/>'
 				+ [10000, 10000, 330].map((ohms, i) => `<item itemtype="Resistor" CircId="Resistor-${8 + i}" Resistance="${ohms} Ω"/>`).join('')
 				+ targets.map((pin, i) => `<item itemtype="Probe" CircId="Probe-${i + 1}" voltMes="${pin}"/>`).join('') + '</circuit>';
+			h.selected = ['LA3'];
+			for (let i = 0; i < 2; i++)
+				await listeners.get('esp-cosim-page-v51-mouse')('selected');
+			const slot = h.readings.panels.indexOf('@analyzer:LA3');
+			assert.ok(slot >= 0);
+			await h.control({ type: 'refreshWiring', slot });
+			await h.control({ type: 'acquisition', slot, duration: 50 });
+			assert.equal(h.analyzerOnly.analyzer.armed, 50, h.messages.join(' / '));
 			frames.length = 0;
 			await h.pull('SESSION_START', { netlist });
 			await h.control({ type: 'select', uid: 'lab-part1' });
 			assert.equal(h.readings.phase, 'running', h.messages.join(' / '));
+			assert.equal(h.analyzerOnly.analyzer.segment.end - h.analyzerOnly.analyzer.segment.start, 50e9);
 			await checkThermalLamp(h, frames, 'lab-part1', 30, true);
 			const [sda, scl, output, groundKey] = targets.map((pin, i) => `Probe-${i + 1}-${pin}`);
 			for (const key of [sda, scl]) {
@@ -1966,8 +2065,13 @@ if (fork) {
 			parts.clear();
 			wires.clear();
 			frames.length = 0;
-			sdk.sys_Dialog.showConfirmationMessage = (_, title, yes, no, confirm) => confirm(true);
+			// Same display name, two open tabs and no current document metadata on 4.1.128.
+			sdk.dmt_EditorControl.getSplitScreenTree = () => ({ tabs: ['existing', 'new'].map(key =>
+				({ title: 'Simulide1', tabId: key + '@project', documentType: 9 })) });
+			sdk.sys_Dialog.showConfirmationMessage = () => assert.fail('示例直接生成');
 			await api.placeMqttLab();
+			await api.placeTemperatureLab();
+			assert.match(h.messages.at(-1), /不覆盖/);
 			assert.equal(parts.size, 19, h.messages.join(' / '));
 			assert.equal(wires.size, 18);
 			const before = JSON.stringify([...parts, ...wires]);
@@ -2035,19 +2139,64 @@ if (fork) {
 		});
 	});
 
-	test('集成包 · 绑定面板只在 F429 联测构建列出 176 脚模型', async () => {
+	test('集成包 · 绑定面板按 F429 构建项列出 176 脚模型与课堂转接模型', async () => {
 		const { h, sdk } = await paired(thermalPage());
 		h.doc = { documentType: 9, tabId: 'sim@project' };
 		const { models } = await rpcFor(h, sdk)('bindings');
 		assert.equal(models.find(m => m.target === 'stm32f103c8' && !m.virtual)?.pins.length, 48);
+		const { capabilities } = await import('../../../cli/index.mjs');
+		const physicalParts = capabilities().devices.filter(d => d.mpn?.startsWith('STM32') && d.lcsc);
+		assert.equal(physicalParts.length, 30);
+		for (const d of physicalParts) {
+			const part = models.find(m => m.id === d.id);
+			if (!f429 && d.mpn.startsWith('STM32F4')) {
+				assert.equal(part, undefined);
+				continue;
+			}
+			for (const field of ['lcsc', 'footprint', 'target', 'engine', 'imageLimit', 'sramBytes'])
+				assert.equal(part[field], d[field], d.mpn + ' ' + field);
+			assert.equal('LQFP' + part.pins.length, d.footprint);
+		}
 		const found = models.filter(m => m.target === 'stm32f429ig');
-		assert.equal(found.length, Number(f429));
+		assert.equal(found.length, f429 ? 2 : 0);
 		if (f429) {
-			assert.equal(found[0].id, 'st.stm32f429igt6.lqfp176.v1');
-			assert.equal(found[0].pins.length, 176);
-			assert.equal(found[0].pins.find(p => p.number === '40').role, 'PA0');
+			const physical = found.find(model => model.id === 'st.stm32f429igt6.lqfp176.v1');
+			const virtual = found.find(model => model.id === 'st.stm32f429ig.virtual.v1');
+			assert.equal(physical.pins.length, 176);
+			assert.equal(physical.pins.find(p => p.number === '40').role, 'PA0');
+			assert.ok(virtual.pins.some(p => p.role === 'PB15'));
 		}
 	});
+
+	if (f429 && process.env.COSIM_STM32_VARIANTS) {
+		test('集成包 · 普通原图转换 F103RE、F407VG、F429ZI，装载各自固件并按原图读回 LED', async () => {
+			const { legacyEnvironment: env } = await import('../../../kernel/sdk.ts');
+			const { installF103 } = await import('../../../kernel/stm32f1/hal/index.ts');
+			const { installF429 } = await import('../../../kernel/stm32f4/index.ts');
+			const { f429Lamp } = await import('./f429.mjs');
+			const device = mpn => env.registry.entries('device').find(([, d]) => d.match.mpn === mpn)?.[1];
+			if (!device('STM32F103RET6')) installF103();
+			if (!device('STM32F429ZIT6')) installF429();
+			for (const [mpn, bin] of [['STM32F103RET6', 'f1'], ['STM32F407VGT6', 'f4'], ['STM32F429ZIT6', 'f4']]) {
+				const d = device(mpn);
+				const t = env.targets.get(d.id);
+				const page = f429Lamp(d, t, 'PA4', 'PA5');
+				page.components['instance-U9'].props['Supplier Part'] = d.match.lcsc;
+				const { h, sdk } = await paired(page, undefined, true);
+				h.doc = { documentType: 9, tabId: 'sim@project' };
+				assert.equal((await rpcFor(h, sdk)('status')).controllers[0].target, t.id);
+				h.local = readFileSync(process.env.COSIM_STM32_VARIANTS + '/' + bin + '.bin');
+				h.local.writeUInt32LE(0x20000000 + t.sramBytes);
+				await bindImage(h);
+				await h.pull('SESSION_START', { netlist: '<circuit><item itemtype="Led" CircId="Led-20"/><item itemtype="Led" CircId="Led-21"/></circuit>' });
+				await h.pull('SESSION_PAUSE', {});
+				await h.api().step();
+				await h.control('snapshot');
+				assert.deepEqual(h.readings.leds.map(l => l.lit), [true, false], mpn + h.messages.join(' / '));
+				await h.pull('SESSION_STOP', {});
+			}
+		});
+	}
 
 	if (f429 && process.env.COSIM_F429_DIR) {
 		const course = process.env.COSIM_F429_DIR;
@@ -2058,7 +2207,8 @@ if (fork) {
 			// Device matching, the firmware menu and the CPU run in the bundle.
 			if (!f429Lamp) {
 				const { installF429 } = await import('../../../kernel/stm32f4/index.ts');
-				installF429();
+				const { legacyEnvironment } = await import('../../../kernel/sdk.ts');
+				if (!legacyEnvironment.registry.list('device').includes('st.stm32f429igt6.lqfp176.v1')) installF429();
 				({ f429Lamp } = await import('./f429.mjs'));
 			}
 			const session = await paired(f429Lamp(), undefined, true);
@@ -2067,7 +2217,7 @@ if (fork) {
 			const request = rpcFor(h, sdk);
 			assert.equal((await request('status')).controllers[0].target, 'stm32f429ig');
 			h.local = readFileSync(`${course}/${name}.bin`);
-			await h.api().runLocal();
+			await bindImage(h);
 			await h.control('snapshot');
 			assert.equal(h.readings.phase, 'armed', h.messages.join(' / '));
 			assert.equal(h.readings.terminalNames[16], 'PB0');
@@ -2330,7 +2480,10 @@ if (fork) {
 			assert.equal(model.category, 'display');
 			bindings[ref] = { profile, pins: Object.fromEntries(model.pins.map(p => [p.number, order[p.role]])) };
 		}
-		await send({ type: 'apply', token, bindings, remember: [] });
+		const apply = send({ type: 'apply', token, bindings, remember: [] });
+		for (let i = 0; i < 50 && h.doc; i++) await new Promise(resolve => setImmediate(resolve));
+		if (!h.doc) h.tick();
+		await apply;
 		assert.ok(!h.mapping.error, h.mapping.error);
 		assert.equal(h.readings.phase, 'empty');
 		const before = writes();
@@ -2347,7 +2500,7 @@ if (fork) {
 		const image = process.env.COSIM_DISPLAY_BIN || '../lab/display/screens.bin';
 		await t.test('未打开窗口时在同一仿真图显示两屏，暂停后双击查看原始帧，停机清屏', { skip: !existsSync(image) }, async () => {
 			h.local = readFileSync(image);
-			await h.api().runLocal();
+			await bindImage(h);
 			assert.equal(h.readings.phase, 'armed', h.messages.join(' / '));
 			await h.pull('SESSION_START', { netlist: '<circuit/>' });
 			for (let i = 0; i < 400 && h.readings.us < 350000; i++) {
@@ -2411,10 +2564,10 @@ if (fork) {
 		const changed = await request('apply', { bindings: { ...original, [uid]: { profile: target.id, pins } }, remember: [] });
 		assert.equal(changed.controllers[0].target, 'stm32f103c8');
 		h.local = await zip.file('dist/thermal.bin').async('uint8array');
-		await h.api().runLocal();
+		await bindImage(h);
 		assert.equal((await request('status')).controllers[0].file, null);
 		h.local = await zip.file('dist/thermal-stm32f103.bin').async('uint8array');
-		await h.api().runLocal();
+		await bindImage(h);
 		await h.control('snapshot');
 		assert.equal(h.readings.file, 'test.bin');
 		assert.equal(h.readings.us, 0);
@@ -2472,10 +2625,10 @@ if (fork) {
 		assert.equal(writes(), before + 1);
 		await request('start', {}, false);
 		h.local = await zip.file('dist/thermal.bin').async('uint8array');
-		await h.api().runLocal();
+		await bindImage(h);
 		assert.equal((await request('status')).controllers[0].file, null);
 		h.local = await zip.file('dist/thermal-s3.bin').async('uint8array');
-		await h.api().runLocal();
+		await bindImage(h);
 		await h.control('snapshot');
 		assert.equal(h.readings.file, 'test.bin', h.messages.join(' / '));
 		assert.equal(h.readings.phase, 'armed');
@@ -2548,7 +2701,7 @@ if (fork) {
 		assert.equal(h.windows.size, 3);
 		assert.deepEqual(h.readings.busConnections.map(b => b.address).sort(), [68, 69]);
 		h.local = readFileSync(process.env.COSIM_DOUBLE_BIN);
-		await h.control('local');
+		await bindImage(h, 'local');
 		await request('start');
 		await request('input', { ref: 'U2', name: 'temperature', value: 21.5 });
 		await request('input', { ref: 'TH6', name: 'temperature', value: 37.5 });
@@ -2578,7 +2731,7 @@ if (fork) {
 	test('MCP 启动前拒绝图上显式为空的值，包括旧版逻辑分析仪，不在运行时修图', async () => {
 		const { h, sdk, parts, writes } = await paired(thermalPage());
 		h.doc = { documentType: 9, tabId: 'sim@project' };
-		await h.api().placeAnalyzer();
+		await placeMeter({ h, parts });
 		const a = [...parts.values()].find(p => p.Designator === 'LA1');
 		assert.ok(a.OtherProperty.Value);
 		const request = rpcFor(h, sdk);
@@ -2605,7 +2758,7 @@ if (fork) {
 	test('宿主 ERC 拦下开始前，主控面板定位当前页空值，改正后保留固件且不写图', async () => {
 		const { h, board, sdk, parts, writes } = await paired(thermalPage());
 		h.doc = { documentType: 9, tabId: 'sim@project' };
-		await h.api().placeAnalyzer();
+		await placeMeter({ h, parts });
 		const a = [...parts.values()].find(p => p.Designator === 'LA1');
 		const expected = a.OtherProperty.Value;
 		const request = rpcFor(h, sdk);
@@ -2627,7 +2780,7 @@ if (fork) {
 		assert.ok(h.readings.file);
 		const file = h.readings.file;
 		h.edit('modify');
-		await h.control('thermalDemo');
+		await bindImage(h, 'thermalDemo');
 		await h.control('snapshot');
 		assert.deepEqual(h.readings.emptyValues, ['LA1']);
 		assert.equal(h.readings.file, file);
@@ -2944,7 +3097,7 @@ if (fork) {
 		await h.api().stop();
 	});
 
-	test('自绘主控与传感器先生成不可启动的草稿，映射实际脚号后导入温控固件并回读绑定', async () => {
+	test('原理图先确认未知主控和传感器，确认前零写入，映射实际脚号后导入温控固件并回读绑定', async () => {
 		const page = thermalPage();
 		const { h, sdk, board, parts, wires, frames, writes, bindings } = await paired(page, (source, original) => {
 			const manual = {};
@@ -2980,13 +3133,10 @@ if (fork) {
 		const byUid = uid => [...parts.values()].find(p => p.OtherProperty.CosimUID === uid);
 		const netlist = '<circuit><item itemtype="Led" CircId="Led-20"/></circuit>';
 		assert.equal(h.window?.path, '/iframe/bindings.html', h.messages.join(' / '));
-		assert.equal(parts.size, page.parts.length);
-		assert.equal(wires.size, page.wires.length);
-		assert.ok([...parts.values()].every(p => p.OtherProperty.CosimDraft === 'page' && !p.OtherProperty.CosimPageV2));
-		assert.equal(byUid(mcu).Component.libraryUuid, 'source-library');
-		assert.equal(byUid(sensor).SubPartName, 'A');
-		assert.equal(byUid(sensor).Rotation, 90);
-		assert.equal(byUid(sensor).Mirror, true);
+		assert.equal(parts.size, 0);
+		assert.equal(wires.size, 0);
+		assert.equal(h.doc.documentType, 1);
+		assert.equal(h.mapping.selected, mcu);
 		const send = command => sdk.sys_MessageBus.publish('cosim-map-control-v1', command);
 		await send({ type: 'snapshot' });
 		const { token, rows, models } = h.mapping;
@@ -3001,19 +3151,19 @@ if (fork) {
 		assert.equal(mapped[mcu].pins[6], 'P29');
 		assert.equal(mapped[sensor].pins[1], 'S14');
 		const before = writes();
-		await h.pull('SESSION_START', { netlist });
-		assert.match(h.messages.at(-1), /绑定器件.*映射/);
 		assert.equal(h.readings, undefined);
 		assert.equal(frames.length, 0);
-		await h.pull('SESSION_STOP', {});
 		const missing = structuredClone(mapped);
 		delete missing[mcu].pins[6];
 		await send({ type: 'apply', token, bindings: missing, remember: [] });
 		assert.match(h.mapping.error, /已接线引脚未映射.*P29/);
 		assert.equal(writes(), before);
-		assert.equal(byUid(mcu).OtherProperty.CosimDraft, 'page');
+		assert.equal(parts.size, 0);
 		await send({ type: 'snapshot' });
-		await send({ type: 'apply', token, bindings: mapped, remember: [sensor] });
+		const apply = send({ type: 'apply', token, bindings: mapped, remember: [sensor] });
+		for (let i = 0; i < 50 && h.doc; i++) await new Promise(resolve => setImmediate(resolve));
+		if (!h.doc) h.tick();
+		await apply;
 		assert.ok(!h.mapping.error, h.mapping.error);
 		assert.ok(!h.windows.has('cosimBindings'));
 		assert.equal(h.readings.phase, 'empty');
@@ -3026,7 +3176,7 @@ if (fork) {
 		const applied = writes();
 		await h.api().trace();
 		h.local = await zip.file('dist/thermal.bin').async('uint8array');
-		await h.api().runLocal();
+		await bindImage(h);
 		assert.equal(h.readings.file, 'test.bin');
 		assert.equal(h.readings.thermalActive, false);
 		assert.equal(h.readings.phase, 'armed');
@@ -3050,23 +3200,21 @@ if (fork) {
 	});
 
 	test('本地集成顶部启动 SHT31 固件，读回设置的温度并采集总线', async () => {
-		const { h, writes } = await paired(temperaturePage());
+		const context = await paired(temperaturePage());
+		const { h, writes } = context;
 		const initial = writes();
-		await h.control('sensorDemo');
+		await bindImage(h, 'sensorDemo');
 		await h.control({ type: 'select', uid: 'instance-U2' });
 		await h.control({ type: 'input', uid: 'instance-U2', name: 'temperature', value: 30.5 });
-		await h.api().analyzer();
-		assert.equal(h.readings.analyzer.clips.length, 0);
-		const terminal = name => h.readings.analyzer.terminals.find(p => p.label.startsWith(name)).id;
-		const assignment = { GND: terminal('U9.9 '), D1: terminal('R2.2 '), D0: terminal('U2.1 ') };
-		await h.control({ type: 'connectClips', slot: 1, assignment });
-		assert.equal(h.readings.analyzer.clips.length, 3, h.messages.join(' / '));
-		assert.equal(writes(), initial + 6);
+		const la = await placeMeter(context, 'LA1', ['GND', 'SDA', 'SCL']);
+		await pickMeter(h, la.PrimitiveId);
+		assert.equal(h.analyzerOnly.analyzer.clips.length, 3, h.messages.join(' / '));
+		assert.equal(writes(), initial);
 		const begin = writes();
-		assert.ok(zip.file('iframe/analyzer.html'));
-		assert.equal(h.window.path, '/iframe/analyzer.html');
+		assert.ok(zip.file('dist/analyzer-1.html'));
+		assert.equal(h.window.path, '/dist/analyzer-1.html');
 		await h.control({ type: 'acquisition', slot: 1, duration: 50 });
-		assert.equal(h.readings.analyzer.armed, 50);
+		assert.equal(h.analyzerOnly.analyzer.armed, 50);
 		await h.pull('SESSION_START', { netlist: '<circuit/>' });
 		for (let i = 0; i < 100 && !h.readings.uart.includes('t=30.50'); i++) {
 			await h.tick();
@@ -3080,13 +3228,13 @@ if (fork) {
 		await h.tick();
 		await h.control('snapshot');
 		assert.equal(h.readings.us, us);
-		assert.ok(!h.readings.analyzer.segment.done);
+		assert.ok(!h.analyzerOnly.analyzer.segment.done);
 		await h.pull('SESSION_RESUME', {});
-		for (let i = 0; i < 20 && !h.readings.analyzer.segment.done; i++) {
+		for (let i = 0; i < 20 && !h.analyzerOnly.analyzer.segment.done; i++) {
 			await h.tick();
 			await h.control('snapshot');
 		}
-		const { id, count, start, end, done } = h.readings.analyzer.segment;
+		const { id, count, start, end, done } = h.analyzerOnly.analyzer.segment;
 		assert.ok(done && count > 200);
 		assert.equal(end - start, 50e9);
 		const startedAt = h.readings.startedAt;
@@ -3094,7 +3242,7 @@ if (fork) {
 		assert.equal(h.segment.rows.length, count);
 		assert.ok(h.segment.rows.some(row => row[1] > 3.29 && row[2] < 0.011));
 		assert.ok(h.segment.rows.some(row => row[1] < 0.011 && row[2] > 3.29));
-		const fn = (await zip.file('iframe/analyzer.html').async('string')).split('<script id="decoders">')[1].split('</script>')[0];
+		const fn = (await zip.file('dist/analyzer-1.html').async('string')).split('<script id="decoders">')[1].split('</script>')[0];
 		const decode = compileFunction(`${fn}\nreturn decode;`)();
 		const opts = { threshold: 1.65, x: 1, y: 2 };
 		assert.equal(decode(h.segment.rows, end, opts).length, 0);
@@ -3151,7 +3299,7 @@ if (fork && process.env.COSIM_GPIO_XML && process.env.COSIM_GPIO_BIN) {
 		const before = writes();
 		const netlist = readFileSync(process.env.COSIM_GPIO_XML, 'utf8');
 		h.local = readFileSync(process.env.COSIM_GPIO_BIN);
-		await h.api().runLocal();
+		await bindImage(h);
 		assert.equal(frames.length, 0);
 		await h.pull('SESSION_START', { netlist });
 		assert.equal(h.readings.phase, 'running', h.messages.join(' / '));
@@ -3175,7 +3323,7 @@ if (fork && process.env.COSIM_GPIO_XML && process.env.COSIM_GPIO_BIN) {
 		assert.equal(frames.at(-1)[osc].at(-1)[0] - voltage.at(-1)[0], 10000000);
 		await h.pull('SESSION_STOP', {});
 		const start = frames.length;
-		await h.control('sensorDemo');
+		await bindImage(h, 'sensorDemo');
 		await h.pull('SESSION_START', { netlist });
 		for (let i = 0; i < 100; i++) {
 			await h.tick();
@@ -3194,7 +3342,7 @@ if (fork && process.env.COSIM_GPIO_XML && process.env.COSIM_GPIO_BIN) {
 		await h.pull('SESSION_STOP', {});
 		if (process.env.COSIM_SENSOR_SCOPE_BIN) {
 			h.local = readFileSync(process.env.COSIM_SENSOR_SCOPE_BIN);
-			await h.api().runLocal();
+			await bindImage(h);
 			const base = frames.length;
 			await h.pull('SESSION_START', { netlist });
 			for (let i = 0; i < 100 && !h.readings.uart.includes('GPIO6 TEST=010101010101'); i++) {

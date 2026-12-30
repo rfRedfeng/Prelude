@@ -8,8 +8,11 @@ import type { Plan } from './port-engine.ts';
 import type { Simulation } from './session.ts';
 import loadKernel from 'simulide-kernel';
 import { adjust } from './adjustments.ts';
+import type { GeneratorConfig } from '../../core/devices/signal-generator.ts';
+import { generatorConfig, generatorProfile } from '../../core/devices/signal-generator.ts';
 import { isAnalyzer } from './analyzer-device.ts';
 import { respond } from './automation.ts';
+import { bindingState } from './bindings.ts';
 import { BindingPanel } from './binding-panel.ts';
 import { defaults, solve } from './circuit.ts';
 import { ComPanel } from './com-panel.ts';
@@ -25,7 +28,7 @@ import { createLegacyRuntime } from './legacy-runtime.ts';
 import { clockId, openClock } from './monitor.ts';
 import { MqttPanel } from './mqtt-panel.ts';
 import { edaMqttTransport, edaTcpMqttTransport } from './mqtt/transport.ts';
-import { applyBindings, transferPage } from './native.ts';
+import { applyBindings, captureSource, transferPage } from './native.ts';
 import { Observation } from './observation.ts';
 import { PanelChannel } from './panel-channel.ts';
 import { runInterval } from './port-session.ts';
@@ -47,7 +50,7 @@ const info = (text: string, title = '嵌入式仿真') => eda.sys_Dialog.showInf
 const errorText = (e: unknown) => e instanceof Error ? e.message : String(e);
 const selected = () => eda.sch_SelectControl.getAllSelectedPrimitives_PrimitiveId();
 type Page = Awaited<ReturnType<typeof readPage>>;
-export type Command = 'map' | 'stage' | 'transfer' | 'convert' | ImageCommand | 'analyzer' | 'scope' | 'meter' | 'placeAnalyzer' | 'step' | 'trace' | 'stop' | 'unload' | 'clock';
+export type Command = 'map' | 'stage' | 'transfer' | 'convert' | ImageCommand | 'analyzer' | 'meter' | 'step' | 'trace' | 'stop' | 'unload' | 'clock';
 
 // Menu actions may run in separate extension contexts. Only the active page owns
 // the clock and image. Serialize rendering, refresh and disposal in that context.
@@ -76,6 +79,7 @@ export class Controller {
 	holdUntil = 0;
 	private lastPick?: { id: string; time: number };
 	private settings = new Map<string, Input[]>();
+	private generators = new Map<string, GeneratorConfig>();
 	private variations = new Map<string, Variation>();
 	history = new Observation();
 	private remote: RemoteCoordinator = new RemoteCoordinator(this.history, () => ({
@@ -100,6 +104,7 @@ export class Controller {
 		paused: this.paused,
 		busy: this.disposed || this.transferring || this.waitingForUpdate,
 		inputs: this.settings,
+		generators: this.generators,
 		electrical: this.electrical,
 		variations: this.variations,
 		images: this.firmware.images,
@@ -130,6 +135,7 @@ export class Controller {
 		stalled: this.ticker.stalled,
 		paused: this.paused,
 		settings: this.settings,
+		generators: this.generators,
 		variations: this.variations,
 		electrical: this.electrical,
 	}));
@@ -201,8 +207,28 @@ export class Controller {
 						this.history.select(command.uid);
 					const sim = this.sim;
 					const owns = command.slot == null ? this.history.selected === command.uid : this.panels.slots[command.slot] === command.uid;
+					if (command.type === 'generator') {
+						if (!integrated || !owns || this.inputsBlocked() || !this.native.board.parts.some(
+							p => p.uid === command.uid && p.profile === generatorProfile))
+							return tell('请确认信号发生器及当前仿真页');
+						const running = sim?.engine instanceof WireEngine ? sim.engine.peripherals.generators.get(command.uid) : undefined;
+						try {
+							if (command.trigger === true) {
+								if (!running) throw new Error('请先启动仿真，再触发单次脉冲');
+								running.trigger();
+							}
+							else {
+								const config = generatorConfig(command.config);
+								running?.configure(config);
+								this.generators.set(command.uid, config);
+							}
+							this.sendReadings();
+						}
+						catch (error) { tell(errorText(error)); }
+						return;
+					}
 					if (command.type === 'firmware') {
-						if (!owns || !this.native.board.controllers.some(c => c.part.uid === command.uid)
+						if (!owns || (integrated && !Number.isInteger(command.slot)) || !this.native.board.controllers.some(c => c.part.uid === command.uid)
 							|| (!isImageCommand(command.action) && command.action !== 'unload' && command.action !== 'map')) {
 							return tell('目标主控已变化，请重新打开器件');
 						}
@@ -220,31 +246,18 @@ export class Controller {
 							await this.transport(command.action);
 						return;
 					}
-					if (integrated && command.type === 'connectClips' && this.panels.slots[command.slot] === '@analyzer') {
-						if (this.native.connected || this.hostActive)
-							return tell('请先停止仿真');
-						this.transferring = true;
-						try {
-							await this.native.patchAnalyzer(command.assignment);
-							this.history.recorder.reset();
-							this.prepared = this.native.board;
-							this.history.record('更新逻辑分析仪接线');
-						}
-						catch (e) { tell(errorText(e)); }
-						finally { this.transferring = false; }
-					}
-					if (integrated && command.type === 'meter' && this.panels.slots[command.slot] === '@scope')
+					const owner = this.panels.slots[command.slot];
+					const instrument = this.native.instrument(owner);
+					if (integrated && command.type === 'meter' && instrument?.kind === 'scope')
 						return void await this.monitor('@meter');
-					const scope = this.panels.slots[command.slot] === '@scope';
-					const instrument = scope || this.panels.slots[command.slot] === '@analyzer';
 					if (integrated && command.type === 'acquisition' && instrument) {
 						try {
-							if ((scope || this.native.analyzer) && !this.native.connected && !this.remote.running)
+							if (!this.native.connected && !this.remote.running)
 								await this.refreshAnalyzer();
-							const clips = scope ? this.native.scopeClips : this.native.clips;
-							if (!clips?.some(c => c.channel === 'GND') || clips.length < 2)
-								return tell('请在仿真图接好地夹和信号夹');
-							const recorder = scope ? this.history.scopeRecorder : this.history.recorder;
+							const device = this.native.instrument(owner);
+							if (!device || !device.clips.some(c => c.channel === 'GND') || device.clips.length < 2)
+								return tell('请在仿真图接好参考地和至少一路信号');
+							const recorder = this.history.recorderFor(device);
 							recorder.request(command.duration);
 						}
 						catch (e) { tell(errorText(e)); }
@@ -265,6 +278,8 @@ export class Controller {
 						catch (e) { tell(errorText(e)); }
 					}
 					if (owns && ['electrical', 'input', 'variation'].includes(command.type)) {
+						if (this.inputsBlocked())
+							return tell('请等待内核就绪并确认当前接线');
 						const result = adjust(command, {
 							session: sim,
 							board: this.native.board,
@@ -318,7 +333,7 @@ export class Controller {
 					}
 					return;
 				}
-				if ((this.native.analyzer || this.native.scope) && !this.native.connected && !this.hostActive) {
+				if (this.native.instruments.length && !this.native.connected && !this.hostActive) {
 					// Moving the instrument and routing its leads are ordinary
 					// editor operations. Revalidate the whole graph before use.
 					this.wiringEdited = true;
@@ -328,7 +343,7 @@ export class Controller {
 					if (this.native && !this.native.connected && !this.hostActive) {
 						try {
 							await this.refreshAnalyzer();
-							if (this.native.analyzer || this.native.scope)
+							if (this.native.instruments.length)
 								return this.sendReadings();
 						}
 						catch (e) {
@@ -384,16 +399,12 @@ export class Controller {
 
 	private async refreshAnalyzer() {
 		const view = this.native!;
-		const before = JSON.stringify(view.clips);
-		const previousScope = JSON.stringify(view.scopeClips);
 		this.wiringEdited = true;
 		await view.rebuild();
 		if (view.map.direct)
 			this.syncDirect(view);
-		if (previousScope !== JSON.stringify(view.scopeClips))
-			this.history.scopeRecorder.reset();
-		if (before !== JSON.stringify(view.clips))
-			this.history.recorder.reset();
+		this.history.syncInstruments(view.instruments);
+		await this.panels.retireInstruments(view);
 		this.prepared = view.board;
 		this.wiringEdited = false;
 	}
@@ -408,13 +419,18 @@ export class Controller {
 				&& this.native.board.controllers.some(c => c.part.uid === uid) && !await this.native.active(true)) {
 				return;
 			}
-			if (this.native && (uid === '@scope' || (uid === '@analyzer' && this.native.analyzer)) && !this.native.connected && !this.remote.running)
+			if (this.native && this.native.instrument(uid) && !this.native.connected && !this.remote.running)
 				await this.refreshAnalyzer();
 			return await this.panels.show(uid);
 		}
 		catch (error) {
 			tell(`窗口未打开 · ${errorText(error)}`);
 		}
+	}
+
+	private inputsBlocked() {
+		return this.disposed || this.transferring || this.waitingForUpdate || this.wiringEdited
+			|| (this.hostActive && !this.sim);
 	}
 
 	private async clock() {
@@ -447,20 +463,41 @@ export class Controller {
 				const ids = await selection;
 				if (view !== this.native || sim !== this.sim || ids.length !== 1)
 					return;
+				const doubleClick = () => {
+					const last = this.lastPick;
+					if (last?.id === ids[0] && time - last.time <= 600) {
+						this.lastPick = undefined;
+						return true;
+					}
+					this.lastPick = { id: ids[0], time };
+					return false;
+				};
+				// During repeat placement Pro can expose the next cursor preview
+				// with the same designator. Inspect only on an intentional second
+				// click. Start and preflight still validate the entire drawing.
+				const editing = integrated && !view.connected && !this.remote.running;
+				if (editing && !doubleClick())
+					return;
 				if (view.map.direct && !view.connected && !this.remote.running && this.wiringEdited) {
 					try {
 						await this.refreshAnalyzer();
 					}
 					catch (e) { return tell(errorText(e)); }
 				}
-				const part = view.board.parts.find(p => p.id === ids[0]) ?? view.serialFor(ids[0]);
+				let primitive = ids[0];
+				if (editing && !view.partFor(primitive) && !view.instruments.some(item => item.body.id === primitive)) {
+					const attr = await eda.sch_PrimitiveAttribute.get?.(primitive);
+					if (attr && ['Designator', 'Value', 'Name'].includes(attr.getState_Key()))
+						primitive = attr.getState_ParentPrimitiveId();
+				}
+				const part = view.partFor(primitive);
 				let sw = view.switchFor(ids[0]);
 				if (!part && sim?.engine && view.connected && !this.hostActive)
 					sw = await view.switchForDesignator(ids[0]);
-				if (!part && !sw && integrated && !view.connected && !this.remote.running && (!view.analyzer || !view.scope)) {
+				if (!part && !sw && integrated && !view.connected && !this.remote.running && !view.instruments.some(item => item.body.id === primitive)) {
 					// Host library placement may not generate a primitive event.
 					const items = await eda.sch_PrimitiveComponent.getAll('part' as ESCH_PrimitiveComponentType, false);
-					const item = items.find(p => p.getState_PrimitiveId() === ids[0]);
+					const item = items.find(p => p.getState_PrimitiveId() === primitive);
 					if (item && (isAnalyzer(item) || isScope(item)) && await view.active()) {
 						try {
 							await this.refreshAnalyzer();
@@ -468,8 +505,7 @@ export class Controller {
 						catch (e) { return tell(errorText(e)); }
 					}
 				}
-				const clip = view.clips.find(c => c.primitive === ids[0]);
-				const uid = view.scope?.id === ids[0] ? '@scope' : clip || view.analyzer?.id === ids[0] ? '@analyzer' : part?.uid ?? sw?.uid;
+				const uid = view.instruments.find(item => item.body.id === primitive)?.uid ?? part?.uid ?? sw?.uid;
 				if (!uid || !await view.active())
 					return;
 				if (sw && view.connected) {
@@ -487,11 +523,8 @@ export class Controller {
 				// release the selection so the host can deliver the next gesture.
 				if (view.connected)
 					eda.sch_SelectControl.clearSelected();
-				const last = this.lastPick;
-				this.lastPick = { id: ids[0], time };
-				if (last?.id !== ids[0] || time - last.time > 600)
+				if (!editing && !doubleClick())
 					return;
-				this.lastPick = undefined;
 				this.history.select(uid);
 				await this.monitor(uid);
 			});
@@ -843,6 +876,7 @@ export class Controller {
 			asset,
 			electrical: this.electrical,
 			inputs: this.settings,
+			generators: this.generators,
 			variations: this.variations,
 			mqtt: wire ? this.mqtt.prepare(board) : undefined,
 			mqttTransport: (binding?: { bridgeCode?: string }) => binding?.bridgeCode ? edaTcpMqttTransport(binding.bridgeCode) : edaMqttTransport,
@@ -859,8 +893,9 @@ export class Controller {
 			if (view.paused || view !== this.native || !await view.active())
 				throw new Error('启动时已切换图页');
 			if (integrated) {
-				attachRecorder(sim, this.history.recorder, view.clips);
-				attachRecorder(sim, this.history.scopeRecorder, view.scopeClips ?? []);
+				this.history.syncInstruments(view.instruments);
+				for (const device of view.instruments)
+					attachRecorder(sim, this.history.recorderFor(device), device.clips);
 			}
 			this.history.start(image.name, [...view.taps.map(t => t.io), ...(solver ? view.measured : [])]);
 			this.sim = sim;
@@ -997,7 +1032,7 @@ export class Controller {
 		this.history.bind(this.native.source, this.native.board);
 		this.hostActive = false;
 		this.electrical = defaults();
-		if (first)
+		if (first && this.native.board.controllers.length === 1)
 			this.panels.slots = [this.native.board.mcu.uid];
 		this.lastPick = undefined;
 		const previous = this.settings;
@@ -1027,6 +1062,33 @@ export class Controller {
 			if (['input', 'start', 'advance', 'stop'].includes(q.method))
 				this.sendReadings();
 		}
+	}
+
+	private async reviewSource(page: Page, manual: boolean) {
+		const raw = await captureSource(page);
+		const unknown = bindingState(raw).rows.filter(row => row.origin === 'unbound');
+		if (!manual && !unknown.length)
+			return false;
+		const active = async () => !this.disposed && !this.transferring && (await readPage()).tabId === page.tabId;
+		const panel = new BindingPanel(raw, JSON.stringify([page.parentProjectUuid, page.uuid]), async (_, choices) => {
+			if (this.mapping !== panel || !await active())
+				throw new Error('请回到原理图重新执行转换');
+			this.transferring = true;
+			try {
+				const result = await transferPage(page, pageSimulation, false, { source: raw, choices });
+				if (result instanceof Draft)
+					throw new Error('目标图仍在绑定，请重新转换');
+				await this.accept(result);
+				this.mapping = undefined;
+			}
+			finally { this.transferring = false; }
+			this.sendReadings();
+			tell('已转换到仿真页。双击各主控导入固件，再点顶部开始');
+		}, active, this.native?.map.bindings);
+		this.mapping = panel;
+		const first = unknown.find(row => /^U\d/i.test(row.ref)) ?? unknown[0];
+		await panel.open(first?.uid);
+		return true;
 	}
 
 	private async configure(owner?: string) {
@@ -1065,6 +1127,8 @@ export class Controller {
 	}
 
 	async execute(command: Command, interactive = true, uid?: string) {
+		if (integrated && !uid && (isImageCommand(command) || command === 'unload'))
+			return tell('请双击要操作的主控');
 		if (this.remote.running && command !== 'stop')
 			return tell('请先停止 MCP 验收');
 		if (this.transferring)
@@ -1081,6 +1145,8 @@ export class Controller {
 				await this.halt();
 				await this.mapping?.close();
 				this.mapping = undefined;
+				if (integrated && interactive && !this.draft && await this.reviewSource(source, command === 'stage'))
+					return;
 				const transferred = await transferPage(this.page, pageSimulation, command === 'stage');
 				if (transferred instanceof Draft) {
 					if (this.native) {
@@ -1123,26 +1189,9 @@ export class Controller {
 			await this.monitor();
 			return;
 		}
-		if (command === 'placeAnalyzer' && integrated && this.native) {
-			if (this.hostActive || this.native.connected)
-				return tell('放置仪器前请先停止仿真');
-			this.transferring = true;
-			try {
-				const previous = this.native.analyzer?.id;
-				await this.native.placeAnalyzer();
-				if (previous !== this.native.analyzer?.id)
-					this.history.recorder.reset();
-				this.wiringEdited = false;
-				this.prepared = this.native.board;
-				tell(this.native.analyzer?.header ? '五针 LA1 · 1 脚接地，2 至 5 脚为 D0 至 D3' : 'LA1 · 逻辑分析仪已就位，用导线接好后双击打开');
-			}
-			catch (error) { tell(errorText(error)); }
-			finally { this.transferring = false; }
-			return this.sendReadings();
-		}
-		if (integrated && this.native && (command === 'scope' || command === 'meter'))
-			return void await this.monitor('@' + command);
-		if (command === 'analyzer' && this.native)
+		if (integrated && this.native && command === 'meter')
+			return void await this.monitor('@meter');
+		if (!integrated && command === 'analyzer' && this.native)
 			return void await this.monitor('@analyzer');
 		if (command === 'clock' && this.standalone)
 			return this.clock();
@@ -1208,7 +1257,7 @@ export class Controller {
 				}
 				return;
 			}
-			if (this.waitingForUpdate)
+			if (this.waitingForUpdate || (doc?.documentType != null && doc.documentType !== 9))
 				return this.dispose();
 		}
 		const review = this.reviewPending && !this.hostActive && !this.sim && !this.remote.running;

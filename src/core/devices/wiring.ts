@@ -61,16 +61,19 @@ function paths(board: Board, root: Root, high: string, low: string) {
 export function sensorWiring(board: Board, root: Root, high: string, low: string, definition: Lookup) {
 	if (!board.pinSimulation && board.sensors.length > 1)
 		throw new Error('多个传感器需要逐位电气内核');
-	return i2cWiring(board, board.sensors, root, high, low, definition, (sensor, port) => {
-		const profile = definition(sensor.profile);
-		if (port('VDD') !== high || port('GND') !== low || ![high, low].includes(port('ADDR')) || profile.bus.address !== 0x44)
-			throw new Error(`${sensor.ref} 请核对 VDD、VSS 与 ADDR，ADDR 需接 GND 或 3V3`);
-		for (const name of ['ALERT', 'NRESET', 'R', 'EPAD']) {
-			if (!port(name).startsWith('\0') && !(name === 'EPAD' && port(name) === low))
-				throw new Error(`${sensor.ref} 尚未建模 ${name} 的接线`);
-		}
-		return port('ADDR') === high ? 0x45 : profile.bus.address;
-	});
+	return i2cWiring(board, board.sensors, root, high, low, definition,
+		(sensor, port) => sht31Address(sensor, port, high, low, definition));
+}
+
+export function sht31Address(sensor: Part, port: (role: string) => string, high: string, low: string, definition: Lookup) {
+	const profile = definition(sensor.profile);
+	if (port('VDD') !== high || port('GND') !== low || ![high, low].includes(port('ADDR')) || profile.bus.address !== 0x44)
+		throw new Error(`${sensor.ref} 请核对 VDD、VSS 与 ADDR，ADDR 需接 GND 或 3V3`);
+	for (const name of ['ALERT', 'NRESET', 'R', 'EPAD']) {
+		if (!port(name).startsWith('\0') && !(name === 'EPAD' && port(name) === low))
+			throw new Error(`${sensor.ref} 尚未建模 ${name} 的接线`);
+	}
+	return port('ADDR') === high ? 0x45 : profile.bus.address;
 }
 
 // Component packages validate their supply/straps. The assembler shares the

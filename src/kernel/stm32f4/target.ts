@@ -1,3 +1,4 @@
+import { stm32Parts } from '../stm32.ts';
 import type { Target, Definition } from '../sdk.ts';
 
 // STM32F429IGT6, DS9405 LQFP176. Repeated supply pads remain independently checkable.
@@ -14,6 +15,7 @@ const roles = [
 	'PD3 PD4 PD5 VSS10 VDD13 PD6 PD7 PG9 PG10 PG11 PG12 PG13 PG14 VSS11 VDD14 PG15',
 	'PB3 PB4 PB5 PB6 PB7 BOOT0 PB8 PB9 PE0 PE1 PDR_ON VDD15 PI4 PI5 PI6 PI7',
 ].join(' ').split(' ');
+const part = stm32Parts.find(p => p.part === 'F429IG')!;
 const pins = (pattern: RegExp) => roles.flatMap((name, i) => pattern.test(name) ? [i + 1] : []);
 
 export const device: Definition = {
@@ -22,7 +24,7 @@ export const device: Definition = {
 	version: 1,
 	category: 'mcu',
 	driver: 'st.stm32f429igt6.pins',
-	match: { manufacturer: 'STMicroelectronics', mpn: 'STM32F429IGT6', footprint: 'LQFP176' },
+	match: { manufacturer: 'STMicroelectronics', mpn: part.mpn, lcsc: part.lcsc, footprint: 'LQFP176' },
 	pins: roles.map((role, i) => ({
 		role, number: String(i + 1),
 		label: role === 'GND' ? 'VSS' : role === 'VREFP' ? 'VREF+' : role.replace(/^(VDD|VSS)[0-9]+$/, '$1'),
@@ -43,15 +45,15 @@ export const target: Target = {
 	extensions: ['.bin'],
 	imageLabel: '导入主 Flash .bin',
 	hint: 'STM32F429IG · 0x08000000 主 Flash BIN ≤ 1 MiB · 整数指令教学子集 · HSE 25 MHz。请自行核对编译目标',
-	limit: 1024 * 1024,
+	limit: part.flashKiB * 1024, sramBytes: part.ramKiB * 1024,
 	supplyHint: '教学接线要求 VDD、VBAT、NRST、VDDA、VREF+、PDR_ON 直连 3V3，VSS、VSSA、BOOT0、BYPASS_REG 接地',
 	inspect(bytes) {
-		if (bytes.length < 10 || bytes.length > 1024 * 1024) throw Error('STM32F429IG 镜像长度无效');
+		if (bytes.length < 10 || bytes.length > part.flashKiB * 1024) throw Error('STM32F429IG 镜像长度无效');
 		const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 		const sp = v.getUint32(0, true);
 		const pc = v.getUint32(4, true);
 		const offset = (pc & ~1) - 0x08000000;
-		if (sp <= 0x20000000 || sp > 0x20030000 || (sp & 7)) throw Error('初始栈顶不在 192 KiB 主 SRAM 或未对齐');
+		if (sp <= 0x20000000 || sp > 0x20000000 + part.ramKiB * 1024 || (sp & 7)) throw Error('初始栈顶不在 192 KiB 主 SRAM 或未对齐');
 		if (!(pc & 1) || offset < 8 || offset + 2 > bytes.length ||
 			(v.getUint16(offset, true) >= 0xe800 && offset + 4 > bytes.length))
 			throw Error('复位向量不指向镜像内 Thumb 代码');

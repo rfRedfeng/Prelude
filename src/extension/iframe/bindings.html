@@ -112,6 +112,7 @@ footer button{padding:6px 12px}
    <label id="rememberLabel"><input id="remember" type="checkbox">记为同符号模板</label>
   </div>
   <div class="row" id="savedTemplate" hidden><small class="space" id="templateHint"></small><button class="link" id="forget">取消复用</button></div>
+  <button id="proposal" hidden></button>
   <p id="help"></p>
   <div class="row" id="mappingTitle">
    <h3 id="heading"></h3><small class="space" id="check"></small>
@@ -168,7 +169,7 @@ function choice(row){
 function check(row){
  const binding=choice(row);
  const profile=binding?.profile;
- if(!profile)return {pending:true,text:'未绑定',tone:'warn'};
+ if(!profile)return {pending:true,text:row.suggestion?'有推荐':'未绑定',tone:'warn'};
  if(profile==='ignore')return {ignore:true,text:'仅保留',tone:'muted'};
  const model=models.get(profile);
  if(!model)return {pending:true,error:true,text:'模型缺失',tone:'bad'};
@@ -395,6 +396,16 @@ function render(){
  }
  if(info.error&&!model)picker.add(new Option('模型已失效 · '+binding.profile,binding.profile));
  picker.value=binding?.profile||'';
+ const proposal=models.get(row.suggestion);
+ $('proposal').hidden=!!model||!proposal||info.ignore;
+ if(proposal){
+  $('proposal').textContent='核对推荐模型 · '+proposal.label;
+  $('proposal').onclick=()=>{
+   const pins=suggestions(row,{model:proposal,used:new Set()},{});
+   update(row,{profile:proposal.id,pins});
+   notice('仅预填唯一同名引脚。核对电源、接口、地址脚和已接线引脚后，再校验并应用。','warn');
+  };
+ }
  picker.onchange=()=>{
   remember.delete(selected);
   const profile=picker.value;

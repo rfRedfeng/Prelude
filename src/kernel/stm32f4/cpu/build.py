@@ -1,5 +1,6 @@
 """Compile the pinned Thumb interpreter, applying M4 adaptations only in lab/."""
 import hashlib
+import sys
 import os
 from pathlib import Path
 import shutil
@@ -113,11 +114,15 @@ def build():
                 dest = stage / name[4:]
                 dest.write_text(adapt(dest.name, tar.extractfile(entry).read().decode()))
         shutil.copyfile(HERE / "cpu.rs", stage / "main.rs")
-        subprocess.run([rustc, "--edition=2021", "--target=wasm32-unknown-unknown", "--crate-type=cdylib",
+        variant = '--variants' in sys.argv
+        if variant:
+            subprocess.run(["patch", "--batch", "--fuzz=0", "main.rs", str(HERE / "density.patch")], cwd=stage, check=True)
+        wasm = 'stm32f4-density.wasm' if variant else 'stm32f429.wasm'
+        subprocess.run([rustc, *(['--cfg', 'variants'] if variant else []), "--edition=2021", "--target=wasm32-unknown-unknown", "--crate-type=cdylib",
                         "-Copt-level=3", "-Cpanic=abort", "-Cstrip=symbols",
-                        "--remap-path-prefix", f"{stage}=src", "main.rs", "-o", "stm32f429.wasm"],
+                        "--remap-path-prefix", f"{stage}=src", "main.rs", "-o", wasm],
                        check=True, cwd=stage)
-        for name in ("STM32-LICENSE", "stm32f429.wasm"):
+        for name in ("STM32-LICENSE", wasm):
             (stage / name).replace(OUT / name)
             print(hashlib.sha256((OUT / name).read_bytes()).hexdigest(), name)
 

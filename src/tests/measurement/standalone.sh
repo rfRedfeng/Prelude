@@ -5,7 +5,7 @@ d=$(mktemp -d)
 trap 'rm -rf -- "$d"' EXIT
 mkdir -p "$d"/{tests/{baseline,measurement},examples/baseline/{thermal,faults,wire},kernel/stm32f1/hal,sensor-sdk/examples,lab/stm32-f1/hal}
 cp -R core "$d/"
-cp kernel/{port,sdk}.ts "$d/kernel/"
+cp kernel/{port,sdk,stm32,stm32-install}.ts "$d/kernel/"
 cp kernel/stm32f1/*.ts "$d/kernel/stm32f1/"
 cp kernel/stm32f1/hal/*.ts "$d/kernel/stm32f1/hal/"
 cp sensor-sdk/*.mjs "$d/sensor-sdk/"

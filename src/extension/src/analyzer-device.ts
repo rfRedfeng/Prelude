@@ -1,6 +1,6 @@
 import type { Board, Wire } from './board.ts';
 import type { Connection, Terminal } from './probes.ts';
-import { instrumentProperties, lab, logic } from './instrument-library.ts';
+import { logic } from './instrument-library.ts';
 import { body } from './registry.ts';
 
 // One native schematic primitive owns all five pins. Neither a net name
@@ -101,39 +101,18 @@ export function analyzerInputs(meter: AnalyzerBody, board: Board, pads: Terminal
 	return clips;
 }
 
-export async function insertAnalyzer(board: Board, ensure: () => Promise<void>) {
-	await ensure();
-	const api = eda.sch_PrimitiveComponent;
-	const existing = await api.getAll('part' as ESCH_PrimitiveComponentType, false);
-	const found = existing.find(isAnalyzer);
-	if (found)
-		return readAnalyzer(found);
-	if (existing.some(p => p.getState_Designator() === 'LA1'))
-		throw new Error('LA1 位号已被占用');
-	const library = await eda.lib_LibrariesList.getSystemLibraryUuid();
-	if (!library)
-		throw new Error('无法读取系统库');
-	const x = Math.ceil((Math.max(...existing.map(p => p.getState_X()), ...board.parts.flatMap(p => p.pins.map(q => q.x))) + 140) / 10) * 10;
-	const y = Math.round(board.mcu.y / 10) * 10;
-	const placed = await lab.place(logic, x, y, ensure);
-	const pid = placed.getState_PrimitiveId();
-	try {
-		const otherProperty = {
-			...placed.getState_OtherProperty(),
-			...instrumentProperties(logic, library),
-		};
-		await ensure();
-		if (!await api.modify(pid, { designator: 'LA1', name: '逻辑分析仪', otherProperty }))
-			throw new Error('未能绑定分析仪');
-		await ensure();
-		const current = await api.get(pid);
-		if (!current || current.getState_OtherProperty()?.Value !== logic.name)
-			throw new Error('LA1 的“值”未保存，请检查扩展库与 ERC');
-		return await readAnalyzer(current);
-	}
-	catch (error) {
-		await ensure();
-		await api.delete([pid]);
-		throw error;
-	}
+export interface InstrumentBinding {
+	uid: string;
+	kind: 'analyzer' | 'scope';
+	body: AnalyzerBody;
+	clips: Connection[];
+}
+
+export function bindInstruments(devices: Pick<InstrumentBinding, 'kind' | 'body'>[], board: Board, pads: Terminal[], grounds: Set<string>): InstrumentBinding[] {
+	return devices.map(({ kind, body }) => ({
+		uid: `@${kind}:${body.id}`,
+		kind,
+		body,
+		clips: analyzerInputs(body, board, pads, grounds),
+	}));
 }

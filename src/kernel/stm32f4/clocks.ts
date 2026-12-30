@@ -11,6 +11,7 @@ const ppre = [1, 1, 1, 1, 2, 4, 8, 16];
 export class Clocks {
 	private now = 0;
 	private readonly hse: number;
+	private readonly maxMHz: number;
 	private cr = 0x83;
 	private pll = 0x24003010;
 	private cfgr = 0;
@@ -27,11 +28,12 @@ export class Clocks {
 	apb2 = 0;
 	ahb1Reset = 0;
 
-	constructor(hseMHz = 25) {
+	constructor(hseMHz = 25, maxMHz = 180) {
 		// Zero lets a test remove the external clock without faking HSERDY.
 		if (!Number.isFinite(hseMHz) || hseMHz < 0 || hseMHz > 26)
 			throw Error('F429 外部时钟须为 0（缺失）或 0 到 26 MHz');
 		this.hse = hseMHz;
+		this.maxMHz = maxMHz;
 	}
 
 	get bdcr() { return this.backup; }
@@ -49,8 +51,8 @@ export class Clocks {
 		const m = this.pll & 63, n = (this.pll >>> 6) & 511, p = 2 + 2 * ((this.pll >>> 16) & 3);
 		const src = this.pllSource === HSE ? this.hse : 16;
 		const vco = src * n / m;
-		if (m < 2 || n < 50 || n > 432 || src / m < 1 || src / m > 2 || vco < 100 || vco > 432 || vco / p > 180)
-			throw Error('F429 PLL 参数超出课程模型范围');
+		if (m < 2 || n < 50 || n > 432 || src / m < 1 || src / m > 2 || vco < 100 || vco > 432 || vco / p > this.maxMHz)
+			throw Error('F4 PLL 参数超出课程模型范围 · ' + this.maxMHz + ' MHz');
 		return vco / p;
 	}
 

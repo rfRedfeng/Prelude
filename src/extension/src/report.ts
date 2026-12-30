@@ -33,14 +33,18 @@ export function describeConnections(source: Board, target: Board) {
 			return { io, terminal: pad.role, uid: mcu.uid, ref: mcu.ref, pad: mcu.physical?.[pad.number] ?? pad.number, net: net ?? null, wire: wire ?? null, peers };
 		});
 	});
-	const buses = [...target.sensors, ...target.parts.filter(p => p.model === 'display')].map((p) => {
+	const buses = [...target.sensors, ...target.parts.filter(p => p.model === 'display' || p.model === 'storage')].map((p) => {
 		const profile = definition(p.profile);
 		const wiring = wirings.get(p.uid);
-		if (!wiring)
-			throw new Error('未核验总线接线');
+		if (!wiring && profile.bus.kind === 'i2c')
+			throw new Error('未核验 I²C 接线');
 		const lines = busAdapter(p.profile).lines.flatMap((role) => {
 			const pad = profile.pins.find(pin => pin.role === role)!.number;
-			const endpoints = wiring.endpoints?.[role] ?? [{ uid: mcu.uid, io: wiring.pins[role] }];
+			const net = p.nets[Number(pad)];
+			const i2cRole = role === 'SDA' || role === 'SCL' ? role : undefined;
+			const endpoints = wiring && i2cRole
+				? wiring.endpoints?.[i2cRole] ?? [{ uid: mcu.uid, io: wiring.pins[i2cRole] }]
+				: pins.filter(pin => pin.wire === net);
 			return endpoints.map(({ io, uid }) => {
 				const mcuPin = pins.find(pin => pin.io === io && pin.uid === uid);
 				if (!mcuPin)
@@ -48,7 +52,7 @@ export function describeConnections(source: Board, target: Board) {
 				return { role, pad: p.physical?.[pad] ?? pad, io, terminal: mcuPin.terminal, mcuRef: mcuPin.ref, mcuUid: uid, mcuPad: mcuPin.pad };
 			});
 		});
-		return { ref: p.ref, uid: p.uid, model: profile.id, protocol: profile.bus.kind, address: wiring.addr, lines };
+		return { ref: p.ref, uid: p.uid, model: profile.id, protocol: profile.bus.kind, address: wiring?.addr, lines };
 	});
 	return { mcu: mcu.profile, pins, buses, openCircuit: source.omitted?.map(p => p.ref) };
 }

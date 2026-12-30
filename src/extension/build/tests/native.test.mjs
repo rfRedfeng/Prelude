@@ -130,3 +130,27 @@ test('单个 SPST 对应一个开关，连接期间发送亮度帧，零图元�
 	}
 	finally { globalThis.eda = original; }
 });
+
+test('开始页仍有仿真标签时安全退出，当前仿真页的 SDK 故障仍上报', async () => {
+	const original = globalThis.eda;
+	const view = new NativePage({ project: 'mine', frame: 'frame', target: 'sim@mine' }, {}, {});
+	let doc;
+	let cause = new Error('获取所有器件的图元ID失败。请先调用 dmt_EditorControl.openDocument 激活目标图页');
+	globalThis.eda = {
+		dmt_Project: { getCurrentProjectInfo: () => ({ uuid: 'mine' }) },
+		dmt_SelectControl: { getCurrentDocumentInfo: () => doc },
+		dmt_EditorControl: { getSplitScreenTree: () => ({ tabs: [{ tabId: 'sim@mine', documentType: 9 }] }) },
+		sch_PrimitiveComponent: { getAllPrimitiveId() { throw cause; } },
+	};
+	try {
+		assert.equal(await view.active(), false);
+		doc = { tabId: 'sim@mine', documentType: 9 };
+		await assert.rejects(view.active(), cause);
+		doc = undefined;
+		cause = new Error('其他 SDK 故障');
+		await assert.rejects(view.active(), cause);
+		globalThis.eda.sch_PrimitiveComponent.getAllPrimitiveId = () => ['frame'];
+		assert.equal(await view.active(), true);
+	}
+	finally { globalThis.eda = original; }
+});

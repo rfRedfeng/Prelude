@@ -3,21 +3,24 @@ import type { MqttTransport } from '../mqtt/transport.ts';
 import type { Wiring } from '../sensor.ts';
 import type { Capture } from './capture.ts';
 import type { MqttBinding } from './mqtt-device.ts';
+import { w25q32 } from '../../../core/devices/w25q32.ts';
+import { mountPinModule } from '../../../core/devices/pin-module.ts';
+import { generatorProfile, mountGenerator } from '../../../core/devices/signal-generator.ts';
 import { mountDisplay } from '../../../core/devices/displays.ts';
 import { legacyEnvironment } from '../../../kernel/sdk.ts';
 import { Peripherals as PeripheralBus } from '../../../core/runtime/peripherals.ts';
-import { comProfile, definition, mqttProfile, sensorAdapter, wireFactory } from '../registry.ts';
+import { comProfile, definition, mqttProfile, sensorAdapter } from '../registry.ts';
 import { ComDevice } from './com-device.ts';
 import { MqttDevice } from './mqtt-device.ts';
 
 // Preserve the legacy capture accessors for the plugin's report.
-function bind(bus: PeripheralBus, part: Part, wiring: Wiring, mhz: number, capture?: Capture) {
+function bind(bus: PeripheralBus, part: Part, wiring: Wiring | undefined, mhz: number, capture?: Capture) {
 	const adapter = sensorAdapter(part.profile);
-	const model = wireFactory(part.profile)(definition(part.profile), wiring, mhz);
+	const sensor = adapter.bind(bus, part, wiring, mhz, definition, capture);
 	return {
-		...adapter.bind(bus, part, model, definition, capture),
+		...sensor,
 		capture,
-		get reads() { return model.reads; },
+		get reads() { return sensor.reads; },
 		get bus() { return capture?.bus ?? []; },
 		get frames() { return capture?.frames ?? []; },
 		get edges() { return capture?.window().edges ?? []; },
@@ -27,7 +30,9 @@ function bind(bus: PeripheralBus, part: Part, wiring: Wiring, mhz: number, captu
 }
 
 export class Peripherals extends PeripheralBus {
+	readonly storage = new Map<string, ReturnType<typeof mountPinModule>>();
 	readonly displays = new Map<string, ReturnType<typeof mountDisplay>['display']>();
+	readonly generators = new Map<string, ReturnType<typeof mountGenerator>>();
 	readonly terminals = new Map<string, ComDevice>();
 	readonly connectors = new Map<string, MqttDevice>();
 	readonly sensors = new Map<string, ReturnType<typeof bind>>();
@@ -37,11 +42,13 @@ export class Peripherals extends PeripheralBus {
 		for (const part of board.parts) {
 			if (part.model === 'display')
 				this.displays.set(part.uid, mountDisplay(this, part, legacyEnvironment).display);
+			if (part.profile === w25q32.definition.id)
+				this.storage.set(part.uid, mountPinModule(this, part, w25q32, mhz, definition));
+			if (part.profile === generatorProfile)
+				this.generators.set(part.uid, mountGenerator(this, part, mhz));
 		}
 		for (const part of board.sensors) {
-			const config = wiring && ('pins' in wiring ? board.sensors.length === 1 && wiring : wiring.get(part.uid));
-			if (!config)
-				throw new Error(`${part.ref} 缺少已核实的接线`);
+			const config = wiring && ('pins' in wiring ? board.sensors.length === 1 ? wiring : undefined : wiring.get(part.uid));
 			const sensor = bind(this, part, config, mhz, board.sensors.length === 1 ? diagnostics : undefined);
 			this.sensors.set(part.uid, sensor);
 		}
@@ -67,6 +74,8 @@ export class Peripherals extends PeripheralBus {
 		try { super.stop(); }
 		finally {
 			this.displays.clear();
+			this.generators.clear();
+			this.storage.clear();
 			this.terminals.clear();
 			this.connectors.clear();
 			// Keep the last sensor inputs readable for the session report.

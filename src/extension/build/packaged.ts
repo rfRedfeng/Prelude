@@ -37,25 +37,33 @@ async function main() {
 	fs.ensureDirSync(path.dirname(outputPath));
 
 	const kernel = fs.existsSync(path.join(rootDir, 'dist/sim.wasm'));
-	if (kernel) {
+	if (kernel && !fork) {
 		const items = extensionConfig.headerMenus.simulationSchematicSimulIDE[0].menuItems;
-		if (!fork)
-			items.unshift({ id: 'cosimClock', title: '联算控制条', registerFn: 'clock' });
+		items.unshift({ id: 'cosimClock', title: '联算控制条', registerFn: 'clock' });
 		items.find(i => i.registerFn === 'trace')!.title = '主控与联合仿真';
-		if (fork)
-			items.splice(1, 0,
-				{ id: 'cosimScope', title: '打开示波器', registerFn: 'oscilloscope' },
-				{ id: 'cosimMeter', title: '电压电流表', registerFn: 'multimeter' },
-				{ id: 'cosimPlaceAnalyzer', title: '放置逻辑分析仪 LA1', registerFn: 'placeAnalyzer' },
-			);
-		if (fork) {
-			items.unshift(
-				{ id: 'cosimThermalLab', title: '在空白仿真页搭建温控灯', registerFn: 'placeTemperatureLab' },
-				{ id: 'cosimMqttLab', title: '在空白仿真页搭建串口 MQTT 温控灯', registerFn: 'placeMqttLab' },
-			);
-		}
-		items.find(i => i.registerFn === 'analyzer')!.title = fork ? '打开逻辑分析仪' : '波形与逻辑分析仪';
+		items.find(i => i.registerFn === 'analyzer')!.title = '波形与逻辑分析仪';
 		items.find(i => i.registerFn === 'step')!.title = '暂停后单步采样';
+	}
+	if (fork) {
+		const { sch, simulationSchematicSimulIDE } = extensionConfig.headerMenus;
+		sch[0].menuItems = sch[0].menuItems.filter(item => ['convertSheet', 'stageSheet'].includes(item.registerFn));
+		// Use the same instrument devices as the lower library. Inspection and
+		// sampling are actions on an instrument, not separate menu commands.
+		Object.assign(simulationSchematicSimulIDE[0], { menuItems: [
+			{ id: 'cosimExamples', title: '示例', menuItems: [
+				{ id: 'cosimThermalLab', title: '智能温控灯', registerFn: 'placeTemperatureLab' },
+				{ id: 'cosimMqttLab', title: 'MQTT 温控灯', registerFn: 'placeMqttLab' },
+			] },
+			{ id: 'cosimInstruments', title: '仪器', menuItems: [
+				{ id: 'cosimScope', title: '示波器', registerFn: 'placeScope' },
+				{ id: 'cosimLogic', title: '逻辑分析仪', registerFn: 'placeLogic' },
+				{ id: 'cosimMeter', title: '电压电流表', registerFn: 'multimeter' },
+			] },
+			{ id: 'cosimSheet', title: '图页', menuItems: [
+				{ id: 'mapDevices', title: '器件与引脚映射', registerFn: 'mapDevices' },
+				{ id: 'nativestop', title: '解除图页绑定', registerFn: 'stop' },
+			] },
+		] });
 	}
 	if (fork) {
 		// A local in-place upgrade, never an extension-store build. Require

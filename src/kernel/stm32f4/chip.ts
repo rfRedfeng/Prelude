@@ -1,3 +1,4 @@
+import type { Density } from '../stm32.ts';
 import type { ProcessorEngine, TimedChip } from '../port.ts';
 import { event } from '../port.ts';
 import { target } from './target.ts';
@@ -9,6 +10,7 @@ interface Core {
 	memory: WebAssembly.Memory;
 	buffer(): number;
 	boot(n: number): void;
+	boot_sized?(n: number, ram: number): void;
 	run(n: number): number;
 	exception(): number;
 	enter(irq: number): void;
@@ -32,8 +34,9 @@ export class F429 implements TimedChip {
 	private now = 0;
 	private instructions = 0;
 	private credit = 0;
-	private io = new F429IO();
-	private devices = new F429Devices(this.io);
+	private io: F429IO;
+	private density?: Density;
+	private devices: F429Devices;
 	private transfers: { kind: 'read' | 'write'; address: number; bytes: number; value: number }[] = [];
 	private faultOnRead?: Error;
 	private sampled?: { at: number; dirty: boolean };
@@ -44,10 +47,17 @@ export class F429 implements TimedChip {
 	private entries = new Map([-5, -1, 6, 7, 8, 9, 10, 23, 29, 37, 40, 18].map(i => [i, 0]));
 	private output = '';
 
-	constructor(module: WebAssembly.Module, image: Uint8Array) {
+	private newIO() {
+		return new F429IO(25, this.density?.family === 'F407' ? 168 : 180);
+	}
+
+	constructor(module: WebAssembly.Module, image: Uint8Array, density?: Density) {
+		this.density = density;
+		this.io = this.newIO();
+		this.devices = new F429Devices(this.io);
 		this.module = module;
 		this.image = Uint8Array.from(image);
-		target.inspect(this.image);
+		(density?.target ?? target).inspect(this.image);
 		this.boot();
 	}
 
@@ -76,9 +86,11 @@ export class F429 implements TimedChip {
 			},
 		};
 		const cpu = new WebAssembly.Instance(this.module, { bus }).exports as unknown as Core;
+		if (this.density && !cpu.boot_sized) throw Error('F4 缺少分容量引擎');
 		const ptr = cpu.buffer();
 		new Uint8Array(cpu.memory.buffer, ptr, this.image.length).set(this.image);
-		cpu.boot(this.image.length);
+		if (this.density) cpu.boot_sized!(this.image.length, this.density.sram);
+		else cpu.boot(this.image.length);
 		this.core = cpu;
 		this.check(cpu);
 	}
@@ -130,7 +142,7 @@ export class F429 implements TimedChip {
 				...this.io.snapshot(), ...this.devices.snapshot(), 'SCB.ICSR': this.read(ICSR, 4) };
 		},
 		peek: (addr: number) => {
-			if (!Number.isInteger(addr) || addr < 0x20000000 || addr >= 0x20030000) throw Error('仅可读取主 SRAM');
+			if (!Number.isInteger(addr) || addr < 0x20000000 || addr >= 0x20000000 + (this.density?.sram ?? 192 * 1024)) throw Error('仅可读取主 SRAM');
 			return this.active().peek(addr);
 		},
 		retired: () => this.instructions,
@@ -213,7 +225,7 @@ export class F429 implements TimedChip {
 			this.sampled = undefined;
 			if (this.devices.resetRequested) {
 				this.output += this.devices.uart();
-				this.io = new F429IO();
+				this.io = this.newIO();
 				this.io.advance(this.now);
 				this.devices = new F429Devices(this.io, this.devices, this.now);
 				this.vtor = 0x08000000;
@@ -234,7 +246,7 @@ export class F429 implements TimedChip {
 		catch (err) {
 			const pc = cpu.reg(15) >>> 0;
 			this.free();
-			throw Error('STM32F429 PC=0x' + pc.toString(16) + ' · ' + (err as Error).message);
+			throw Error((this.density?.target.label ?? 'STM32F429') + ' PC=0x' + pc.toString(16) + ' · ' + (err as Error).message);
 		}
 	}
 }

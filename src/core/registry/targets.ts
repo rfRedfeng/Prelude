@@ -33,6 +33,7 @@ export class Targets {
 		const terminals = [...target.terminals.values()];
 		if (!profile || !target.id || !target.extensions.length || !target.engine || typeof target.inspect !== 'function'
 			|| !Number.isSafeInteger(target.limit) || target.limit <= 0 || this.entries.has(profile)
+			|| (target.sramBytes !== undefined && (!Number.isSafeInteger(target.sramBytes) || target.sramBytes <= 0))
 			|| terminals.some(io => !Number.isSafeInteger(io) || io < 0) || new Set(terminals).size !== terminals.length)
 			throw new Error(`无效或重复的固件目标 ${profile}`);
 	}

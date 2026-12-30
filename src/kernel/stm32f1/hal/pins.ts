@@ -3,9 +3,9 @@ import type { PadDrive, PinConfiguration, PinPort } from '../../port.ts';
 // STM32 GPIOx_CRL/H, IDR, ODR and write-only BSRR/BRR. No external devices.
 // Only this layer knows that a peripheral may override the GPIO output latch.
 export class F103Pins implements PinPort {
-	private config = new Uint32Array(8).fill(0x44444444);
-	private input = new Uint16Array(4);
-	private output = new Uint16Array(4);
+	private config = new Uint32Array(14).fill(0x44444444);
+	private input = new Uint16Array(7);
+	private output = new Uint16Array(7);
 	clock = 0;
 	mapr = 0;
 	alternate = new Map<number, () => boolean>();

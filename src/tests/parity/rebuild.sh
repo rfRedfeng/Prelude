@@ -30,9 +30,9 @@ arm-none-eabi-gcc --version | sed -n '1p'
 arm-none-eabi-objcopy --version | sed -n '1p'
 
 cp --parents -t "$work" \
-    core/*/*.ts core/measurement/*.mjs core/circuit/examples/*.json \
+    core/*/*.ts core/measurement/*.mjs core/measurement/protocols/*.mjs core/circuit/examples/*.json \
     cli/*.mjs verification/*.mjs tools/cosim-mcp/*.mjs adapters/transport/*.ts \
-    sensor-sdk/*.mjs sensor-sdk/examples/*.binding.json kernel/{port,sdk}.ts kernel/esp/*.ts \
+    sensor-sdk/*.mjs sensor-sdk/examples/*.binding.json kernel/{port,sdk,stm32,stm32-install}.ts kernel/esp/*.ts \
     kernel/stm32f4/{*.ts,devices/*.ts,io/*.ts} \
     kernel/stm32f1/{*.ts,build.sh,prepare.mjs,firmware/lights.c,firmware/flash.ld} \
     kernel/stm32f1/hal/{*.ts,sources.py,build-core.py,build.sh,cpu.rs,main.c,flash.ld} \

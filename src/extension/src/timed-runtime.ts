@@ -1,3 +1,4 @@
+import type { GeneratorConfig } from '../../core/devices/signal-generator.ts';
 import type { PinDevice } from './signals/processor-port.ts';
 import type { Board } from './board.ts';
 import type { Electrical } from './circuit.ts';
@@ -14,6 +15,7 @@ import { WireEngine } from './signals/engine.ts';
 import { solvers } from './signals/solver.ts';
 
 export interface RuntimeConfig {
+	generators?: ReadonlyMap<string, GeneratorConfig>;
 	pinDevices?: readonly PinDevice[];
 	solver?: string;
 	mqtt?: ReadonlyMap<string, MqttBinding>;
@@ -65,6 +67,10 @@ export async function createTimedRuntime(config: RuntimeConfig) {
 		engine = new WireEngine(cpu, board, electrical, initial.wirings, config.meters, undefined, cpus, factory);
 		for (const device of config.pinDevices ?? [])
 			engine.peripherals.attach(board, device);
+		for (const [uid, generator] of engine.peripherals.generators) {
+			const setup = config.generators?.get(uid);
+			if (setup) generator.configure(setup);
+		}
 		const sim = new Simulation(board, cpu, image.bytes, electrical, engine, initial);
 		for (const [uid, file] of images)
 			sim.files.set(uid, file.name);

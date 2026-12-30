@@ -1,6 +1,7 @@
 import type { Board, ControllerBinding } from './board.ts';
 import type { Simulation } from './session.ts';
 import { withPower } from '../../core/measurement/power.ts';
+import { targets } from './firmware.ts';
 import { intensity } from './devices.ts';
 
 function padReadings(binding: ControllerBinding, sim?: Simulation) {
@@ -84,6 +85,11 @@ export function displayReadings(sim?: Simulation, selected?: ReadonlySet<string>
 	return [...sim.engine.peripherals.displays].flatMap(([uid, snapshot]) => !selected || selected.has(uid) ? [snapshot()] : []);
 }
 
+export function storageReadings(sim?: Simulation) {
+	if (!sim?.engine || !('peripherals' in sim.engine)) return [];
+	return [...sim.engine.peripherals.storage].map(([uid, device]) => ({ uid, ...device.snapshot() }));
+}
+
 export function branchReadings(sim?: Simulation, selected?: ReadonlySet<string>) {
 	if (!sim?.engine || !('measurements' in sim.engine) || selected?.size === 0)
 		return [];
@@ -101,10 +107,26 @@ export function resistorReadings(board: Board, loads: Simulation['state']['loads
 	});
 }
 
+export interface SramRequest { ref: string; address: number; bytes: number }
+
+export function sramReading(sim: Simulation, request: SramRequest) {
+	const { ref, address, bytes } = request;
+	const part = sim.board.controllers.find(c => c.part.ref === ref)?.part;
+	const cpu = sim.processors?.find(c => c.binding.part.uid === part?.uid)?.cpu;
+	if (!part || !cpu?.debug) throw new Error('该主控尚未提供 SRAM 读回');
+	if (!Number.isSafeInteger(address) || address < 0x20000000 || !Number.isSafeInteger(bytes)
+		|| bytes < 1 || bytes > 128 || address + bytes > 0x20000000 + (targets.get(part.profile).sramBytes ?? 0))
+		throw new Error('请输入主 SRAM 内的起址，每次可读取 1～128 字节');
+	return { ref, address, bytes: Array.from({ length: bytes }, (_, index) => cpu.debug!.peek(address + index)) };
+}
+
 // Explicit snapshots only. Do not advance either clock to answer a read.
 export function observations(sim: Simulation) {
 	const { us, leds, pins, switches, sensors, warnings } = readings(sim.board, sim);
 	const displays = displayReadings(sim);
+	const generators = sim.engine && 'peripherals' in sim.engine
+		? Object.fromEntries([...sim.engine.peripherals.generators].map(([uid, source]) => [uid, source.snapshot()]))
+		: {};
 	const devices = sensors.map(({ uid, ref, reads, inputs, wiring }) => ({
 		uid,
 		ref,
@@ -125,6 +147,8 @@ export function observations(sim: Simulation) {
 		loads: resistorReadings(sim.board, sim.state.loads),
 		branches: branchReadings(sim),
 		...(displays.length && { displays }),
+		...(Object.keys(generators).length && { generators }),
+		storage: storageReadings(sim),
 		us,
 		leds,
 		pins: sim.board.controllers.length === 1 ? pins : undefined,

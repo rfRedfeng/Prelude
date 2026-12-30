@@ -54,7 +54,7 @@ export interface Board {
 	portSimulation?: boolean;
 }
 
-const categoryNames = new Map(Object.entries({ led: 'LED', switch: 'SW', resistor: 'R', capacitor: 'C', npn: 'NPN', display: 'display' }));
+const categoryNames = new Map(Object.entries({ led: 'LED', switch: 'SW', resistor: 'R', capacitor: 'C', npn: 'NPN', display: 'display', source: 'source', storage: 'storage' }));
 const connectorNames = new Map([[mqttProfile, 'MQTT'], [comProfile, 'COM']]);
 
 export function resistance(value: string) {
@@ -78,7 +78,7 @@ export function capacitance(value: string) {
 }
 
 export function extraParts(board: Board) {
-	return (board.parts ?? []).filter(p => p.model === 'C' || p.model === 'NPN' || p.model === 'display' || isSerialProfile(p.profile));
+	return (board.parts ?? []).filter(p => p.model === 'C' || p.model === 'NPN' || p.model === 'display' || p.model === 'source' || p.model === 'storage' || isSerialProfile(p.profile));
 }
 
 export function originalParts(board: Board) {

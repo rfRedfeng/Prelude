@@ -58,8 +58,13 @@ export async function placeThermal(project: string, frame: string, mqtt = false)
 	if (!library || !system)
 		throw new Error('请先确认 EDA-Cosim 库和系统仿真库已加载');
 	const context = await directContext();
-	if (!context.target || context.project !== project || context.frame !== frame || context.items.length || !await emptyDrawing(frame) || (await readLabWires()).size)
-		throw new Error('请只打开一张空白 SimulIDE 页，不覆盖已有内容');
+	// Pro 4.1.128 can omit the active tab id with multiple SimulIDE tabs.
+	// Placement never activates a tab. Tie it to the current project and
+	// unique frame captured at click time, and recheck before every write.
+	if (!project || !frame || context.project !== project || context.frame !== frame)
+		throw new Error('当前工程或图页已切换，请在目标仿真页重新选择示例');
+	if (context.items.length || !await emptyDrawing(frame) || (await readLabWires()).size)
+		throw new Error('请新建一张空白 SimulIDE 页，不覆盖已有内容');
 	const ensure = async () => {
 		const sheets = await api.getAllPrimitiveId('sheet' as ESCH_PrimitiveComponentType, false);
 		if (sheets?.length !== 1 || sheets[0] !== frame || (await eda.dmt_Project.getCurrentProjectInfo())?.uuid !== project)
@@ -135,12 +140,18 @@ export async function placeThermal(project: string, frame: string, mqtt = false)
 			if (!ports || ports.rx !== board.gpio.get(4) || ports.tx !== board.gpio.get(3))
 				throw new Error('串口回读与 IO4 → RX、IO3 ← TX 不一致');
 		}
-		if (board.parts.length !== expected || board.wires.length !== wires.length)
-			throw new Error(`温控灯回读为 ${board.parts.length}/${expected} 个负载与芯片、${board.wires.length}/${wires.length} 组连接，请检查器件与接线`);
+		// Native labels may merge many drawn wires into a single electrical net.
+		const drawn = await readLabWires();
+		const found = wires.filter(id => drawn.has(id)).length;
+		if (board.parts.length !== expected || found !== wires.length || drawn.size !== wires.length)
+			throw new Error(`温控灯回读为 ${board.parts.length}/${expected} 个负载与芯片、${found}/${wires.length} 条原始导线，请检查器件与接线`);
 		for (const [ref, gpio] of [['R1', 5], ['R2', 6]] as const) {
 			const net = board.gpio.get(gpio);
 			const pull = board.resistors.find(p => p.ref === ref);
-			if (!net?.startsWith('wire-') || !pull?.nets.includes('3V3') || !pull.nets.includes(net))
+			const sensor = board.sensors.find(p => p.ref === 'TH1');
+			const dataPin = gpio === 5 ? 1 : 4;
+			if (!net || net.startsWith('\0') || net === '3V3' || net === 'GND' || sensor?.nets[dataPin] !== net
+				|| board.gpio.get(5) === board.gpio.get(6) || !pull?.nets.includes('3V3') || !pull.nets.includes(net))
 				throw new Error(`${ref} 未正确上拉 GPIO${gpio}`);
 		}
 		return view;

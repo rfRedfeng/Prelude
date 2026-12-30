@@ -26,7 +26,9 @@ export async function createLegacyRuntime(config: RuntimeConfig, plan?: Plan) {
 		const sim = new Simulation(board, cpu, image.bytes, electrical, solver);
 		if (sim.state.wiring) {
 			const sensor = board.sensors[0];
-			const binary = await asset(sensorAdapter(sensor.profile).legacyAsset);
+			const { legacyAsset } = sensorAdapter(sensor.profile);
+			if (!legacyAsset) throw new Error(sensor.ref + ' 需要逐位电气内核');
+			const binary = await asset(legacyAsset);
 			sim.sensor = await sensorFactory(sensor.profile)(cpu, sim.state.wiring, binary, pb.esp_cosim.v1, definition(sensor.profile));
 			sim.sensor.environment.configure(0, inputs.get(sensor.uid)!, variations?.get(sensor.uid));
 		}

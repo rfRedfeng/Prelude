@@ -1,3 +1,5 @@
+import { describeProcessor } from '../../kernel/sdk.ts';
+import { catalogueBinding } from './catalogue.ts';
 import type { Board, Component, SymbolInstance, Wire } from './board.ts';
 import { bind, convert, optionalModelPin } from './board.ts';
 import { targets } from './firmware.ts';
@@ -28,6 +30,7 @@ export interface BindingRow {
 	reason: string;
 	pins: Pin[];
 	choice?: Choice;
+	suggestion?: string;
 	origin: 'auto' | 'manual' | 'template' | 'unbound';
 	templateKey: string;
 }
@@ -60,6 +63,9 @@ function checkSource(symbol: SymbolInstance, component: Component, pins: Pin[]) 
 }
 
 function automatic(symbol: SymbolInstance, component: Component): Choice {
+	const catalogue = catalogueBinding(component);
+	if (catalogue)
+		return catalogue;
 	const part = bind(symbol, component, []);
 	const spec = definition(part.profile);
 	const props = component.props;
@@ -113,6 +119,26 @@ function mapped(symbol: SymbolInstance, component: Component, pins: Pin[], choic
 	};
 }
 
+// A catalogue match is a proposal only. A virtual module can model a
+// breakout with a different pin order but must not silently replace an IC.
+function suggestedProfile(props: Component['props']) {
+	const normalize = (s?: string) => s?.trim().toUpperCase();
+	const name = normalize(props['Manufacturer Part']) || normalize(props.Value);
+	const supplier = normalize(props['Supplier Part']);
+	if (!name && !supplier)
+		return;
+	const candidates = registry.entries('device').filter(([, { match }]) => {
+		const mpn = normalize(match.mpn)!;
+		const lcsc = normalize(match.lcsc);
+		if (lcsc && supplier && lcsc !== supplier)
+			return false;
+		return !!(lcsc && lcsc === supplier && (!props['Manufacturer Part'] || name === mpn))
+			|| !!name && (mpn === name || (match.footprint === 'virtual' && mpn.startsWith(name + ' ')));
+	});
+	if (candidates.length === 1)
+		return candidates[0][0];
+}
+
 function inspect(symbol: SymbolInstance, component: Component, manual: Choices, templates: Choices): BindingRow {
 	const { uid, ref } = symbol;
 	const props = component?.props ?? {};
@@ -132,9 +158,15 @@ function inspect(symbol: SymbolInstance, component: Component, manual: Choices, 
 		row.templateKey = templateKey(props, pins);
 		const direct = Object.hasOwn(manual, uid);
 		if (!direct && !(row.templateKey && Object.hasOwn(templates, row.templateKey))) {
-			row.choice = automatic(symbol, component);
+			try {
+				row.choice = automatic(symbol, component);
+			}
+			catch (error) {
+				row.suggestion = suggestedProfile(props);
+				throw error;
+			}
 			row.origin = 'auto';
-			row.reason = '料号或型号与注册模型一致，引脚编号、名称及数量已逐项核对';
+			row.reason = '料号或型号与注册模型一致，已核对物理脚号、名称和未使用脚';
 			return row;
 		}
 		const choice = direct ? manual[uid] : templates[row.templateKey];
@@ -167,9 +199,7 @@ export function bindingModels() {
 		category: spec.category,
 		...(spec.category === 'mcu'
 			? {
-					target: targets.get(id).id,
-					engine: targets.get(id).engine,
-					architecture: targets.get(id).architecture,
+					...describeProcessor(spec, targets.get(id)),
 					terminalNames: Object.fromEntries([...targets.get(id).terminals].map(([name, io]) => [io, name])),
 					virtual: spec.match.footprint === 'virtual',
 				}

@@ -1,13 +1,13 @@
 import type { Board, Component, SymbolInstance } from './board.ts';
 import type { Terminal } from './probes.ts';
-import { analyzerInputs, isAnalyzer } from './analyzer-device.ts';
+import { bindInstruments, isAnalyzer } from './analyzer-device.ts';
 import { bindingModels } from './bindings.ts';
-import { convert } from './board.ts';
+import { convert, optionalModelPin } from './board.ts';
 import { solve } from './circuit.ts';
 import { labNetwork, readLabWires } from './lab-network.ts';
 import { hasLabController, labKey, labParts, labVersion } from './lab-parts.ts';
 import { instruments, measuredNetworks, measuredPins } from './meters.ts';
-import { readClips, terminals } from './probes.ts';
+import { terminals } from './probes.ts';
 import { body, definition } from './registry.ts';
 import { isScope } from './scope-device.ts';
 import { checkValues } from './simulation-values.ts';
@@ -39,7 +39,7 @@ export function labBindings(board: Board) {
 	const rows = board.parts.map((part) => {
 		const model = [...standard.values()].find(s => s.model === part.profile);
 		const pads: Record<string, string> = {};
-		const pins = definition(part.profile).pins.map(({ number, label }) => {
+		const pins = definition(part.profile).pins.filter(pad => !part.physical || part.physical[pad.number]).map(({ number, label }) => {
 			const actual = String(model?.pins[Number(number) - 1] ?? number);
 			pads[number] = actual;
 			const net = part.nets[Number(number)];
@@ -53,8 +53,14 @@ export function labBindings(board: Board) {
 export async function readLabPage(items: ISCH_PrimitiveComponent[]) {
 	assertLabItems(items);
 	checkValues(items);
-	const lines = await readLabWires();
-	const graph = labNetwork([...lines.values()].map(w => ({ line: w.getState_Line(), net: w.getState_Net() })));
+	const all = await eda.sch_PrimitiveComponent.getAll();
+	const lines = await readLabWires(new Set(all.map(p => p.getState_PrimitiveId())));
+	const flags = all.filter(p => p.getState_ComponentType() === 'netflag')
+		.map(p => ({ x: p.getState_X(), y: p.getState_Y(), name: p.getState_Net() ?? '' }));
+	const graph = labNetwork([...lines.values()].map(w => ({
+		line: w.getState_Line(),
+		label: w.getState_Net(),
+	})), flags);
 	const ids = new Set<string>();
 	const symbols: SymbolInstance[] = [];
 	const components: Record<string, Component> = {};
@@ -115,13 +121,15 @@ export async function readLabPage(items: ISCH_PrimitiveComponent[]) {
 			},
 			pinInfoMap: {},
 		};
-		const physical = profile.pins.map(({ number, label }) => {
+		const physical = profile.pins.flatMap(({ number, label, role }) => {
 			const actual = spec ? number : String(native!.pins[Number(number) - 1]);
 			const p = pins.find(pin => String(pin.getState_PinNumber()) === actual);
+			if (!p && spec && !spec.pins.some(pin => pin.number === number) && optionalModelPin(profile, role))
+				return [];
 			if (!p || (spec && p.getState_PinName() !== label))
 				throw new Error(`${ref} 缺少实际引脚 ${actual} ${label}`);
 			component.pinInfoMap[number] = { number, name: label, net: '' };
-			return { number, x: p.getState_X(), y: p.getState_Y() };
+			return [{ number, x: p.getState_X(), y: p.getState_Y() }];
 		});
 		components[uid] = component;
 		profiles[uid] = profile.id;
@@ -132,23 +140,23 @@ export async function readLabPage(items: ISCH_PrimitiveComponent[]) {
 			components[part.uid].pinInfoMap[pin.number].net = graph.net(pin.x, pin.y);
 	}
 	const board = convert(symbols, components, graph.wires, profiles);
+	for (const part of board.controllers.map(c => c.part)) {
+		if (part.pins.length < definition(part.profile).pins.length)
+			part.physical = Object.fromEntries(part.pins.map(pin => [pin.number, pin.number]));
+	}
 	for (const sw of board.switches)
 		sw.physical = { 1: '1', 2: '1', 3: '2', 4: '2' };
 	board.pinSimulation = true;
 	solve(board, new Set(), 0, 0);
-	const { analyzer, scope, tips, grounds } = await instruments(items, ids);
+	const { devices, tips, grounds } = await instruments(items, ids);
 	const pads = terminals(board, board);
 	// A short reference wire can terminate only on the instrument and
 	// a Ground. Keep these returns out of the assignable signal list.
 	const instrumentPads = [...pads, ...groundPads];
-	const clips = analyzer ? analyzerInputs(analyzer, board, instrumentPads, grounds) : await readClips(items, pads);
 	return {
 		board,
 		terminals: pads,
-		clips,
-		analyzer,
-		scope,
-		scopeClips: scope ? analyzerInputs(scope, board, instrumentPads, grounds) : [],
+		instruments: bindInstruments(devices, board, instrumentPads, grounds),
 		measured: measuredPins(board, tips, grounds),
 		measuredNets: measuredNetworks(board, tips, grounds),
 		resistorOrder: board.resistors.map(p => p.uid),

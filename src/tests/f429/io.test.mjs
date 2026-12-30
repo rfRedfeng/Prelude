@@ -248,3 +248,15 @@ test('F429 · 备份域保护、LSE/LSI 就绪、看门狗复位原因及清除'
   next.write(RCC + 0x74, 4, 1 << 24);
   assert.equal(next.clocks.csr, 0);
 });
+
+test('F407 允许 168 MHz，拒绝 F429 才允许的 180 MHz', () => {
+  const io = new F429IO(25, 168);
+  request(io, 336, 2);
+  io.advance(io.next);
+  io.advance(io.next);
+  assert.equal(io.clocks.hclk, 168);
+  const invalid = new F429IO(25, 168);
+  request(invalid, 360, 2);
+  invalid.advance(invalid.next);
+  assert.throws(() => invalid.advance(invalid.next), /168 MHz/);
+});

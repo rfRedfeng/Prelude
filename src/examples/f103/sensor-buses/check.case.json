@@ -1,0 +1,301 @@
+{
+  "version": 2,
+  "name": "F103 四灯验收 · I²C、DHT11、SPI 陀螺仪与外置 Flash",
+  "steps": [
+    {
+      "us": 250000,
+      "checks": [
+        {
+          "kind": "current",
+          "uid": "D1",
+          "min": 3.45,
+          "max": 3.57
+        },
+        {
+          "kind": "current",
+          "uid": "D2",
+          "min": -0.01,
+          "max": 0.01
+        },
+        {
+          "kind": "current",
+          "uid": "D3",
+          "min": 3.45,
+          "max": 3.57
+        },
+        {
+          "kind": "current",
+          "uid": "D4",
+          "min": 3.45,
+          "max": 3.57
+        }
+      ]
+    },
+    {
+      "us": 150000,
+      "inputs": [
+        {
+          "uid": "LX1",
+          "name": "illuminance",
+          "value": 450
+        }
+      ],
+      "checks": [
+        {
+          "kind": "reads",
+          "uid": "LX1",
+          "equals": 1
+        },
+        {
+          "kind": "reads",
+          "uid": "LX2",
+          "equals": 1
+        }
+      ]
+    },
+    {
+      "us": 240000,
+      "checks": [
+        {
+          "kind": "current",
+          "uid": "D2",
+          "min": -0.01,
+          "max": 0.01
+        }
+      ]
+    },
+    {
+      "us": 240000,
+      "checks": [
+        {
+          "kind": "current",
+          "uid": "D2",
+          "min": -0.01,
+          "max": 0.01
+        }
+      ]
+    },
+    {
+      "us": 240000,
+      "checks": [
+        {
+          "kind": "current",
+          "uid": "D2",
+          "min": -0.01,
+          "max": 0.01
+        }
+      ]
+    },
+    {
+      "us": 240000,
+      "checks": [
+        {
+          "kind": "current",
+          "uid": "D2",
+          "min": -0.01,
+          "max": 0.01
+        }
+      ]
+    },
+    {
+      "us": 240000,
+      "checks": [
+        {
+          "kind": "current",
+          "uid": "D2",
+          "min": -0.01,
+          "max": 0.01
+        }
+      ]
+    },
+    {
+      "us": 240000,
+      "checks": [
+        {
+          "kind": "current",
+          "uid": "D2",
+          "min": -0.01,
+          "max": 0.01
+        }
+      ]
+    },
+    {
+      "us": 240000,
+      "checks": [
+        {
+          "kind": "current",
+          "uid": "D2",
+          "min": -0.01,
+          "max": 0.01
+        }
+      ]
+    },
+    {
+      "us": 240000,
+      "checks": [
+        {
+          "kind": "current",
+          "uid": "D1",
+          "min": 3.45,
+          "max": 3.57
+        },
+        {
+          "kind": "current",
+          "uid": "D3",
+          "min": 3.45,
+          "max": 3.57
+        },
+        {
+          "kind": "current",
+          "uid": "D4",
+          "min": 3.45,
+          "max": 3.57
+        }
+      ]
+    },
+    {
+      "us": 240000,
+      "checks": [
+        {
+          "kind": "current",
+          "uid": "D1",
+          "min": 3.45,
+          "max": 3.57
+        },
+        {
+          "kind": "current",
+          "uid": "D3",
+          "min": 3.45,
+          "max": 3.57
+        },
+        {
+          "kind": "current",
+          "uid": "D4",
+          "min": 3.45,
+          "max": 3.57
+        }
+      ]
+    },
+    {
+      "us": 240000,
+      "checks": [
+        {
+          "kind": "current",
+          "uid": "D1",
+          "min": 3.45,
+          "max": 3.57
+        },
+        {
+          "kind": "current",
+          "uid": "D3",
+          "min": 3.45,
+          "max": 3.57
+        },
+        {
+          "kind": "current",
+          "uid": "D4",
+          "min": 3.45,
+          "max": 3.57
+        }
+      ]
+    },
+    {
+      "us": 240000,
+      "checks": [
+        {
+          "kind": "current",
+          "uid": "D1",
+          "min": 3.45,
+          "max": 3.57
+        },
+        {
+          "kind": "current",
+          "uid": "D3",
+          "min": 3.45,
+          "max": 3.57
+        },
+        {
+          "kind": "current",
+          "uid": "D4",
+          "min": 3.45,
+          "max": 3.57
+        }
+      ]
+    },
+    {
+      "us": 240000,
+      "checks": [
+        {
+          "kind": "current",
+          "uid": "D1",
+          "min": 3.45,
+          "max": 3.57
+        },
+        {
+          "kind": "current",
+          "uid": "D3",
+          "min": 3.45,
+          "max": 3.57
+        },
+        {
+          "kind": "current",
+          "uid": "D4",
+          "min": 3.45,
+          "max": 3.57
+        }
+      ]
+    },
+    {
+      "us": 240000,
+      "checks": [
+        {
+          "kind": "current",
+          "uid": "D1",
+          "min": 3.45,
+          "max": 3.57
+        },
+        {
+          "kind": "current",
+          "uid": "D3",
+          "min": 3.45,
+          "max": 3.57
+        },
+        {
+          "kind": "current",
+          "uid": "D4",
+          "min": 3.45,
+          "max": 3.57
+        }
+      ]
+    },
+    {
+      "us": 200000,
+      "checks": [
+        {
+          "kind": "current",
+          "uid": "D1",
+          "min": 3.45,
+          "max": 3.57
+        },
+        {
+          "kind": "current",
+          "uid": "D2",
+          "min": 3.45,
+          "max": 3.57
+        },
+        {
+          "kind": "current",
+          "uid": "D3",
+          "min": 3.45,
+          "max": 3.57
+        },
+        {
+          "kind": "current",
+          "uid": "D4",
+          "min": 3.45,
+          "max": 3.57
+        }
+      ]
+    }
+  ]
+}

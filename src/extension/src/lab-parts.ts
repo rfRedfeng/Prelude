@@ -1,8 +1,16 @@
+import './processor-packages.ts';
+import { moduleId } from '../../kernel/stm32f4/index.ts';
 import type { Definition } from './registry.ts';
+import { dht11 } from '../../core/devices/dht11.ts';
+import { l3gd20 } from '../../core/devices/l3gd20.ts';
+import { w25q32 } from '../../core/devices/w25q32.ts';
+import { bh1750 } from '../../core/devices/bh1750.ts';
+import { bmp280 } from '../../core/devices/bmp280.ts';
+import { generatorProfile } from '../../core/devices/signal-generator.ts';
 import { oled, lcd } from '../../core/devices/displays.ts';
 import sensor from '../../sensor-sdk/examples/sht31.binding.json' with { type: 'json' };
 import { compactDisplaySize, displayGeometry, glassY, legacyDisplaySize, pinLength, pinPitch } from './display-layout.ts';
-import { body, comProfile, definition, mqttProfile } from './registry.ts';
+import { body, comProfile, definition, mqttProfile, registry } from './registry.ts';
 import { c3Module, pinEngines } from './signals/esp-profiles.ts';
 
 // The system monitor lets the editor export the component and run ERC.
@@ -50,14 +58,20 @@ interface SymbolSpec {
 	height: number;
 	left: number[];
 	right: number[];
+	compact?: boolean;
 	glass?: { width: number; height: number; color: string };
 }
 
 function nativeSymbol(spec: SymbolSpec, def: Definition) {
 	const { width: w, height: h } = spec;
+	const insideRight = !spec.glass && ['sensor', 'storage', 'mcu'].includes(def.category);
+	// Use a left-aligned column inside the body. Some clients render a
+	// right-side NAME with a left anchor even when the font is right-aligned.
+	const rightInset = Math.max(0, ...def.pins.filter(pin => spec.right.includes(Number(pin.number)))
+		.map(pin => pin.label.length * 5)) + 7;
 	const rows: unknown[][] = [
 		['DOCTYPE', 'SYMBOL', '1.1'],
-		['HEAD', { originX: 0, originY: 0, version: '2', maxId: 150, symbolType: 2 }],
+		['HEAD', { originX: 0, originY: 0, version: '2', maxId: Math.max(150, ...def.pins.map(p => 14 + Number(p.number) * 4)), symbolType: 2 }],
 		['PART', `${spec.name}.1`, { BBOX: [-w, h, w, -h] }],
 		['LINESTYLE', 'outline', '#409de0', 0, null, 1, null],
 		['FONTSTYLE', 'caption', '#5fdcbe', null, 8, 1, 0, 0, null, 2, 1, 0],
@@ -78,7 +92,8 @@ function nativeSymbol(spec: SymbolSpec, def: Definition) {
 			['RECT', 'e5', -a, glassY + b, a, glassY - b, 1, 1, 0, 'glass', 0],
 		);
 	}
-	const pins = def.pins.map(({ number, label }) => {
+	const visible = new Set([...spec.left, ...spec.right]);
+	const pins = def.pins.filter(pin => !spec.compact || visible.has(Number(pin.number))).map(({ number, label }) => {
 		const right = spec.right.includes(+number);
 		const i = (right ? spec.right : spec.left).indexOf(+number);
 		const sign = right ? 1 : -1;
@@ -88,10 +103,13 @@ function nativeSymbol(spec: SymbolSpec, def: Definition) {
 			throw new Error(`${spec.name} 缺少端子 ${label}`);
 		const n = 10 + Number(number) * 4;
 		const id = `e${n}`;
+		const labelX = right && insideRight ? w - rightInset : sign * (w - 5);
+		const labelStyle = right && !insideRight ? 'pinR' : 'pinL';
+		const numberY = y + (right && insideRight ? 7 : 5);
 		rows.push(
 			['PIN', id, 1, 1, x, y, pinLength, right ? 180 : 0, '#409de0', 0, 0],
-			['ATTR', `e${n + 1}`, id, 'NAME', label, 0, 1, sign * (w - 5), y, 0, right ? 'pinR' : 'pinL', 0],
-			['ATTR', `e${n + 2}`, id, 'NUMBER', number, 0, 1, sign * (w + 10), y + 5, 0, 'num', 0],
+			['ATTR', `e${n + 1}`, id, 'NAME', label, 0, 1, labelX, y, 0, labelStyle, 0],
+			['ATTR', `e${n + 2}`, id, 'NUMBER', number, 0, 1, sign * (w + 10), numberY, 0, 'num', 0],
 			['ATTR', `e${n + 3}`, id, 'Pin Type', 'Passive', 0, 0, null, null, 0, 'pinL', 0],
 		);
 		return { name: label, number, x, y };
@@ -140,6 +158,33 @@ export const labSht = part({
 	left: [1, 3, 4, 2],
 	right: [5, 6, 7, 8, 9],
 });
+const sensorParts = pinEngines ? [
+	part({
+		name: 'BH1750', title: 'BH1750 · 光照传感器', prefix: 'LX', category: '传感器',
+		model: bh1750.definition.id, width: 45, height: 48, left: [3, 4, 5], right: [1, 2],
+		deviceId: '2e832e81e2a74c988b201236006204d2', symbolId: '276e1ee1f3ab43ffb7b8af0aa41cbcda',
+	}),
+	part({
+		name: 'BMP280', title: 'BMP280 · 气压与温度传感器', prefix: 'BP', category: '传感器',
+		model: bmp280.definition.id, width: 45, height: 48, left: [3, 4, 5], right: [1, 2, 6],
+		deviceId: 'ba4d3d3cc54a4a3b9de2468357065e3b', symbolId: '7cc069f9878048e5b5b8b3d49cfcdc15',
+	}),
+	part({
+		name: 'DHT11', title: 'DHT11 · 单线温湿度传感器', prefix: 'TH', category: '传感器',
+		model: dht11.definition.id, width: 45, height: 34, left: [2], right: [1, 3],
+		deviceId: 'acad370716df4ea281d3cac01823132d', symbolId: '3a8cebc10fe34003874283b819bc7223',
+	}),
+	part({
+		name: 'L3GD20', title: 'L3GD20 · SPI 三轴陀螺仪', prefix: 'GY', category: '传感器',
+		model: l3gd20.definition.id, width: 45, height: 50, left: [3, 4, 5], right: [1, 2, 6],
+		deviceId: 'b36e9c64eb904c94800ed173d0afba60', symbolId: '01b8c623f9af4b4ea41bfd83d36e4d53',
+	}),
+	part({
+		name: 'W25Q32JV', title: 'W25Q32JV · SPI Flash 4 MiB', prefix: 'FL', category: '存储器',
+		model: w25q32.definition.id, width: 45, height: 52, left: [3, 4, 5, 6], right: [1, 2, 7, 8],
+		deviceId: 'a95c87a8e88c4439ace1b220e72efdc6', symbolId: '1ab8f3e9164d4231975c9b95cfc913cb',
+	}),
+] : [];
 const serialSymbol = {
 	category: '通信',
 	width: 50,
@@ -188,7 +233,44 @@ const displayParts = pinEngines ? [
 	displayPart(oled, 'OLED 128×64', 'OLED', 'cfba05cfa3d049f5a7a05109cb1615f6', 'e2b1be64dd0847179d5b3c07a78b9c5e', 'compact'),
 	displayPart(lcd, 'LCD1602', 'LCD', '71bf8c1a9a2a4589b031771e4300693a', '3d73c66352774335a9f3e3ae5b1521e6', 'compact'),
 ] : [];
-export const labParts = [labC3, labSht, ...(pinEngines ? [labMqtt, labCom] : []), ...displayParts];
+export const labGenerator = pinEngines ? part({
+	name: '信号发生器',
+	title: '低压信号发生器',
+	prefix: 'FG',
+	model: generatorProfile,
+	category: '仪器仪表',
+	width: 45,
+	height: 28,
+	deviceId: 'c4d2f75597764637937f30620e9ac631',
+	symbolId: '548bc5bf622147a2a79888104f87b4ed',
+	left: [2],
+	right: [1],
+}) : undefined;
+const mcuModules = [
+	{
+		model: 'st.stm32f103c8.virtual.v1', name: 'STM32F103C8', title: 'STM32F103C8 · 课堂接线模块',
+		deviceId: '7ccb8036a1234819b026e5b3c8412702', symbolId: '3e9efe1778f94ecc9db07c0ca8a17978',
+		power: ['VDD', 'NRST', 'GND'], indicators: ['PA0', 'PA1', 'PA2', 'PA3'],
+	},
+	{
+		model: moduleId, name: 'STM32F429IG', title: 'STM32F429IG · 课堂接线模块',
+		deviceId: '12fbbab6baba456782ec0ef0c7125842', symbolId: 'cde7e2fc224449f299a90cd164461cdb',
+		power: ['VDD', 'NRST', 'GND', 'PA9'], indicators: [],
+	},
+].filter(spec => registry.list('device').includes(spec.model)).map(({ power, indicators, ...spec }) => {
+	const def = definition(spec.model);
+	const ports = (roles: string[]) => roles.map(role => Number(def.pins.find(pin => pin.role === role)!.number));
+	return part({
+		...spec, prefix: 'U', category: '主控', width: 52, height: 102, compact: true,
+		left: ports([...power, ...indicators]),
+		right: ports(['PB6', 'PB7', 'PB8', 'PB9', 'PB12', 'PB13', 'PB14', 'PB15']),
+	});
+});
+
+export const labParts = [labC3, ...mcuModules, labSht, ...(labGenerator ? [labMqtt, labCom, labGenerator] : []), ...sensorParts, ...displayParts];
 export function hasLabController(items: ISCH_PrimitiveComponent[]) {
-	return items.some(p => p.getState_OtherProperty()?.[labKey] === labC3.model);
+	return items.some(p => {
+		const profile = p.getState_OtherProperty()?.[labKey];
+		return [labC3, ...mcuModules].some(part => part.model === profile);
+	});
 }

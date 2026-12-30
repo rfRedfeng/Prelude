@@ -105,7 +105,7 @@ test('启动和菜单在不同上下文中共用同一次扩展库注册，目�
 	const [{ name, providers: { symbol, device } }] = registrations;
 	assert.equal(name, 'EDA-Cosim');
 	for (const provider of [symbol, device]) {
-		assert.deepEqual(await provider.getClassificationTree(), [{ name: '仪器仪表' }, { name: '主控' }, { name: '传感器' }, { name: '通信' }, { name: '显示屏' }]);
+		assert.deepEqual(await provider.getClassificationTree(), [{ name: '仪器仪表' }, { name: '主控' }, { name: '传感器' }, { name: '通信' }, { name: '存储器' }, { name: '显示屏' }]);
 		assert.equal((await provider.getList({ query: { classification: ['其他'] } })).count, 0);
 		const list = await provider.getList({ query: { classification: ['仪器仪表'], wd: 'LA1' } });
 		assert.equal(list.count, 1);
@@ -115,7 +115,7 @@ test('启动和菜单在不同上下文中共用同一次扩展库注册，目�
 	assert.equal(item.attributes.Designator, 'LA1');
 	assert.equal(item.attributes.Value, logic.name);
 	assert.equal(item.value, item.attributes.Value);
-	for (const name of ['ESP32-C3', 'SHT31', 'UART-MQTT', 'UART-COM', 'OLED 128×64', 'LCD1602']) {
+	for (const name of ['ESP32-C3', 'SHT31', 'BH1750', 'BMP280', 'DHT11', 'L3GD20', 'W25Q32JV', 'UART-MQTT', 'UART-COM', 'OLED 128×64', 'LCD1602']) {
 		const part = await device.getDetail(name);
 		assert.equal(part.value, name);
 		assert.equal(part.attributes.Value, part.value);
@@ -171,7 +171,7 @@ test('同一目录列出后续注册的仪器，新条目不会继承逻辑分�
 		symbolId: 'c'.repeat(32),
 	});
 	const list = await device.getList({ query: { classification: ['仪器仪表'] } });
-	assert.equal(list.count, 2);
+	assert.deepEqual(list.lists.map(entry => entry.name).sort(), [logic.name, spec.name, '信号发生器'].sort());
 	const item = await device.getDetail(spec.deviceId);
 	assert.equal(item.attributes['Cosim Instrument'], spec.model);
 	assert.equal(item.attributes['Sim Model'], undefined);

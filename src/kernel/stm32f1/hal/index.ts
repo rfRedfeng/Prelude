@@ -1,6 +1,7 @@
 import type { ModelEnvironment, ProcessorPackage } from '../../sdk.ts';
 import { legacyEnvironment } from '../../sdk.ts';
 import { device, target } from '../target.ts';
+import { installF103Variants } from './variants.ts';
 import { halEngine } from './chip.ts';
 
 export function hardware(): ProcessorPackage {
@@ -19,15 +20,16 @@ export function hardware(): ProcessorPackage {
 	};
 }
 
-export function installF103({ installProcessor, installProfile }: ModelEnvironment = legacyEnvironment) {
+export function installF103(env: ModelEnvironment = legacyEnvironment) {
 	const pkg = hardware();
-	installProcessor(pkg);
+	env.installProcessor(pkg);
+	installF103Variants(env, pkg);
 	// For replacing a controller in an existing circuit. The actual LQFP48
 	// profile above independently validates every power and boot strap.
 	const roles = ['VDD', 'NRST', 'GND', 'EP', ...target.terminals.keys()];
-	installProfile({
+	env.installProfile({
 		...device, id: 'st.stm32f103c8.virtual.v1', driver: 'st.stm32f103c8.virtual',
-		match: { ...device.match, mpn: 'STM32F103C8 · 虚拟转接', footprint: 'virtual' },
+		match: { manufacturer: device.match.manufacturer, mpn: 'STM32F103C8 · 虚拟转接', footprint: 'virtual' },
 		pins: roles.map((role, n) => ({ number: String(n + 1), label: n ? role : '3V3', role })),
 	}, {
 		...pkg.target, power: [1, 2], ground: [3], optionalGround: [4], optional: ['EP'],

@@ -12,7 +12,7 @@ export interface Definition {
 	match: { lcsc?: string; manufacturer: string; mpn: string; footprint: string };
 	pins: { role: string; label: string; number: string }[];
 	inputs: { name: string; unit: string; min: number; max: number; initial: number }[];
-	bus: { kind: string; address?: number; baud?: number; format?: string };
+	bus: { kind: string; address?: number; mode?: number; order?: string; profile?: string; lowUs?: number; highUs?: number; baud?: number; format?: string };
 }
 
 export interface Target {
@@ -22,6 +22,7 @@ export interface Target {
 	terminals: ReadonlyMap<string, number>;
 	extensions: string[];
 	limit: number;
+	sramBytes?: number;
 	hint: string;
 	supplyHint?: string;
 	imageLabel?: string;

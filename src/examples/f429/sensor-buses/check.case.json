@@ -1,0 +1,484 @@
+{
+  "version": 2,
+  "name": "F429 三种总线与 SPI Flash 验收",
+  "steps": [
+    {
+      "us": 10000,
+      "inputs": [
+        {
+          "uid": "LX1",
+          "name": "illuminance",
+          "value": 300
+        },
+        {
+          "uid": "LX2",
+          "name": "illuminance",
+          "value": 925
+        },
+        {
+          "uid": "BP1",
+          "name": "pressure",
+          "value": 980.5
+        },
+        {
+          "uid": "BP1",
+          "name": "temperature",
+          "value": 29.5
+        },
+        {
+          "uid": "GY1",
+          "name": "rateX",
+          "value": 87.5
+        },
+        {
+          "uid": "GY1",
+          "name": "rateY",
+          "value": -43.75
+        },
+        {
+          "uid": "GY1",
+          "name": "rateZ",
+          "value": 17.5
+        }
+      ],
+      "checks": [
+        {
+          "kind": "memory",
+          "uid": "U1",
+          "address": 536870920,
+          "bytes": 4,
+          "equals": 88
+        },
+        {
+          "kind": "memory",
+          "uid": "U1",
+          "address": 536870932,
+          "bytes": 4,
+          "equals": 8
+        }
+      ]
+    },
+    {
+      "us": 80000,
+      "inputs": [],
+      "checks": [
+        {
+          "kind": "memory",
+          "uid": "U1",
+          "address": 536870924,
+          "bytes": 4,
+          "equals": 98050
+        },
+        {
+          "kind": "memory",
+          "uid": "U1",
+          "address": 536870928,
+          "bytes": 4,
+          "equals": 295
+        },
+        {
+          "kind": "memory",
+          "uid": "U1",
+          "address": 536870936,
+          "bytes": 4,
+          "equals": 212
+        },
+        {
+          "kind": "memory",
+          "uid": "U1",
+          "address": 536870940,
+          "bytes": 4,
+          "equals": 10000
+        },
+        {
+          "kind": "memory",
+          "uid": "U1",
+          "address": 536870944,
+          "bytes": 4,
+          "equals": 4294962296
+        },
+        {
+          "kind": "memory",
+          "uid": "U1",
+          "address": 536870948,
+          "bytes": 4,
+          "equals": 2000
+        },
+        {
+          "kind": "memory",
+          "uid": "U1",
+          "address": 536870952,
+          "bytes": 4,
+          "equals": 15679510
+        },
+        {
+          "kind": "memory",
+          "uid": "U1",
+          "address": 536870956,
+          "bytes": 4,
+          "equals": 255
+        },
+        {
+          "kind": "memory",
+          "uid": "U1",
+          "address": 536870960,
+          "bytes": 4,
+          "equals": 3
+        },
+        {
+          "kind": "memory",
+          "uid": "U1",
+          "address": 536870964,
+          "bytes": 4,
+          "equals": 165
+        },
+        {
+          "kind": "memory",
+          "uid": "U1",
+          "address": 536870968,
+          "bytes": 4,
+          "equals": 90
+        },
+        {
+          "kind": "memory",
+          "uid": "U1",
+          "address": 536870972,
+          "bytes": 4,
+          "equals": 165
+        },
+        {
+          "kind": "memory",
+          "uid": "U1",
+          "address": 536870976,
+          "bytes": 4,
+          "equals": 3
+        },
+        {
+          "kind": "memory",
+          "uid": "U1",
+          "address": 536870980,
+          "bytes": 4,
+          "equals": 255
+        },
+        {
+          "kind": "memory",
+          "uid": "U1",
+          "address": 536871008,
+          "bytes": 4,
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "us": 145000,
+      "inputs": [],
+      "checks": [
+        {
+          "kind": "memory",
+          "uid": "U1",
+          "address": 536870912,
+          "bytes": 4,
+          "equals": 300
+        },
+        {
+          "kind": "memory",
+          "uid": "U1",
+          "address": 536870916,
+          "bytes": 4,
+          "equals": 925
+        },
+        {
+          "kind": "display",
+          "uid": "OLED1",
+          "field": "pixel",
+          "x": 11,
+          "y": 0,
+          "equals": true
+        },
+        {
+          "kind": "display",
+          "uid": "OLED1",
+          "field": "pixel",
+          "x": 12,
+          "y": 0,
+          "equals": false
+        },
+        {
+          "kind": "uart",
+          "uid": "U1",
+          "equals": "LX1=300 LX2=925\n"
+        }
+      ]
+    },
+    {
+      "us": 145000,
+      "inputs": [
+        {
+          "uid": "LX1",
+          "name": "illuminance",
+          "value": 450
+        }
+      ],
+      "checks": [
+        {
+          "kind": "memory",
+          "uid": "U1",
+          "address": 536871012,
+          "bytes": 4,
+          "equals": 450
+        },
+        {
+          "kind": "memory",
+          "uid": "U1",
+          "address": 536871016,
+          "bytes": 4,
+          "equals": 925
+        },
+        {
+          "kind": "reads",
+          "uid": "LX1",
+          "equals": 1
+        },
+        {
+          "kind": "reads",
+          "uid": "LX2",
+          "equals": 1
+        },
+        {
+          "kind": "display",
+          "uid": "OLED1",
+          "field": "pixel",
+          "x": 17,
+          "y": 0,
+          "equals": true
+        },
+        {
+          "kind": "display",
+          "uid": "OLED1",
+          "field": "pixel",
+          "x": 18,
+          "y": 0,
+          "equals": false
+        },
+        {
+          "kind": "uart",
+          "uid": "U1",
+          "equals": "LX1=300 LX2=925\nLX1=450 LX2=925\n"
+        }
+      ]
+    },
+    {
+      "us": 220000,
+      "inputs": [],
+      "checks": [
+        {
+          "kind": "reads",
+          "uid": "TH1",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "us": 220000,
+      "inputs": [],
+      "checks": [
+        {
+          "kind": "reads",
+          "uid": "TH1",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "us": 220000,
+      "inputs": [],
+      "checks": [
+        {
+          "kind": "reads",
+          "uid": "TH1",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "us": 220000,
+      "inputs": [],
+      "checks": [
+        {
+          "kind": "reads",
+          "uid": "TH1",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "us": 190000,
+      "inputs": [],
+      "checks": [
+        {
+          "kind": "reads",
+          "uid": "TH1",
+          "equals": 1
+        },
+        {
+          "kind": "memory",
+          "uid": "U1",
+          "address": 536870984,
+          "bytes": 4,
+          "equals": 55
+        },
+        {
+          "kind": "memory",
+          "uid": "U1",
+          "address": 536870988,
+          "bytes": 4,
+          "equals": 25
+        },
+        {
+          "kind": "memory",
+          "uid": "U1",
+          "address": 536870992,
+          "bytes": 4,
+          "equals": 4294967295
+        },
+        {
+          "kind": "memory",
+          "uid": "U1",
+          "address": 536870996,
+          "bytes": 4,
+          "equals": 4294967295
+        }
+      ]
+    },
+    {
+      "us": 200000,
+      "inputs": [
+        {
+          "uid": "TH1",
+          "name": "temperature",
+          "value": 35
+        }
+      ],
+      "checks": [
+        {
+          "kind": "reads",
+          "uid": "TH1",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "us": 200000,
+      "inputs": [],
+      "checks": [
+        {
+          "kind": "reads",
+          "uid": "TH1",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "us": 200000,
+      "inputs": [],
+      "checks": [
+        {
+          "kind": "reads",
+          "uid": "TH1",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "us": 200000,
+      "inputs": [],
+      "checks": [
+        {
+          "kind": "reads",
+          "uid": "TH1",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "us": 200000,
+      "inputs": [],
+      "checks": [
+        {
+          "kind": "reads",
+          "uid": "TH1",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "us": 200000,
+      "inputs": [],
+      "checks": [
+        {
+          "kind": "reads",
+          "uid": "TH1",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "us": 200000,
+      "inputs": [],
+      "checks": [
+        {
+          "kind": "reads",
+          "uid": "TH1",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "us": 200000,
+      "inputs": [],
+      "checks": [
+        {
+          "kind": "reads",
+          "uid": "TH1",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "us": 200000,
+      "inputs": [],
+      "checks": [
+        {
+          "kind": "reads",
+          "uid": "TH1",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "us": 250000,
+      "inputs": [],
+      "checks": [
+        {
+          "kind": "reads",
+          "uid": "TH1",
+          "equals": 1
+        },
+        {
+          "kind": "memory",
+          "uid": "U1",
+          "address": 536871000,
+          "bytes": 4,
+          "equals": 55
+        },
+        {
+          "kind": "memory",
+          "uid": "U1",
+          "address": 536871004,
+          "bytes": 4,
+          "equals": 35
+        }
+      ]
+    }
+  ]
+}

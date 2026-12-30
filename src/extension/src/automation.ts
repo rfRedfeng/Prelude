@@ -1,3 +1,4 @@
+import type { SramRequest } from './readings.ts';
 import type { Choices } from './bindings.ts';
 import type { Image } from './firmware.ts';
 import { targets } from './firmware.ts';
@@ -27,6 +28,7 @@ export interface Request {
 		startedAt?: string;
 		id?: number;
 		index?: number;
+		memory?: SramRequest;
 	};
 }
 

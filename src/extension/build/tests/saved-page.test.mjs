@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import process from 'node:process';
 import test from 'node:test';
+import { savedSupplies } from '../../src/devices.ts';
+import { canonicalWire, savedWireOrder } from '../../src/instrument-wires.ts';
 import { decode } from '../../../core/measurement/decode.mjs';
 import { Acceptance } from '../../src/acceptance.ts';
 import { bindingState, compileBindings } from '../../src/bindings.ts';
@@ -249,3 +251,24 @@ if (targetPath && sourcePath && process.env.COSIM_TEST_INTEGRATED) {
 		assert.deepEqual(target, baseline);
 	});
 }
+
+
+test('在线导入重新排列导线时，保持既有电源位号与导线绑定', () => {
+	const power = { model: 'V', uid: '@V6', ref: 'V6', x: 10, y: 20, rotation: 0, anchors: [[10, 20]] };
+	const ground = { model: 'G', uid: '@GND5', ref: 'GND5', x: 40, y: 50, rotation: 0, anchors: [[40, 50]] };
+	const placed = [
+		{ model: 'Rail', uid: '@V5', ref: 'V5', x: 10, y: 20 },
+		{ model: 'Ground', uid: '@GND6', ref: 'GND6', x: 40, y: 50 },
+	];
+	assert.deepEqual(savedSupplies([ground, power], placed).map(d => d.uid), ['@GND6', '@V5']);
+	assert.deepEqual(savedSupplies([ground, power], [{ ...placed[0], x: 11 }, placed[1]]), [ground, power]);
+
+	const rail = { line: [10, 20, 30, 20], net: '3V3' };
+	const returnWire = { line: [10, 50, 40, 50], net: 'GND' };
+	const state = JSON.stringify([['rail-id', canonicalWire(rail)], ['ground-id', canonicalWire(returnWire)]]);
+	const original = [rail, returnWire];
+	const permuted = [returnWire, rail];
+	assert.deepEqual(savedWireOrder(permuted, ['rail-id', 'ground-id'], state), original);
+	const edited = [{ ...returnWire, line: [10, 50, 30, 50] }, rail];
+	assert.equal(savedWireOrder(edited, ['rail-id', 'ground-id'], state), edited);
+});

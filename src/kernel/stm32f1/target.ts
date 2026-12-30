@@ -1,3 +1,4 @@
+import { stm32Parts } from '../stm32.ts';
 import type { Target, Definition } from '../sdk.ts';
 
 const roles = [
@@ -7,13 +8,14 @@ const roles = [
 	'PA14 PA15 PB3 PB4 PB5 PB6 PB7 BOOT0 PB8 PB9 VSS3 VDD3',
 ].join(' ').split(' ');
 
+const part = stm32Parts.find(p => p.part === 'F103C8')!;
 export const device: Definition = {
 	$schema: '../../sensor-sdk/sensor.schema.json',
 	id: 'st.stm32f103c8t6.lqfp48.v1',
 	version: 1,
 	category: 'mcu',
 	driver: 'st.stm32f103c8t6.pins',
-	match: { manufacturer: 'STMicroelectronics', mpn: 'STM32F103C8T6', footprint: 'LQFP48' },
+	match: { manufacturer: 'STMicroelectronics', mpn: part.mpn, lcsc: part.lcsc, footprint: 'LQFP48' },
 	pins: roles.map((role, i) => ({
 		role, number: String(i + 1),
 		label: role === 'GND' ? 'VSS' : role.replace(/^(VDD|VSS)[23]$/, '$1'),
@@ -44,15 +46,15 @@ export const target: Target = {
 	ground: [8, 23, 35, 44, 47],
 	extensions: ['.bin'],
 	hint: 'STM32F103C8 · 主 Flash 0x08000000 · 64 KiB · HSI / GPIO 实验',
-	limit: 65536,
+	limit: part.flashKiB * 1024, sramBytes: part.ramKiB * 1024,
 	supplyHint: '实验要求 VBAT、NRST、VDDA、各 VDD 直连 3V3，BOOT0、VSSA、各 VSS 接地',
 	inspect(bytes) {
-		if (bytes.length < 10 || bytes.length > 65536)
+		if (bytes.length < 10 || bytes.length > part.flashKiB * 1024)
 			throw Error('STM32F103C8 镜像长度无效');
 		const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 		const sp = v.getUint32(0, true);
 		const pc = v.getUint32(4, true);
-		if (sp <= 0x20000000 || sp > 0x20005000 || (sp & 7))
+		if (sp <= 0x20000000 || sp > 0x20000000 + part.ramKiB * 1024 || (sp & 7))
 			throw Error('初始栈顶不在 20 KiB SRAM 或未对齐');
 		if (!(pc & 1) || !hasInstruction(v, pc))
 			throw Error('复位向量不指向镜像内 Thumb 代码');

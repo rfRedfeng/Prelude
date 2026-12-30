@@ -53,7 +53,8 @@ header{min-height:44px;padding:6px 12px}
 .tools{min-height:36px}
 .tools label{display:flex;gap:5px;align-items:center}
 .tools input[type=number]{background:#111820;color:var(--text);border:1px solid #435167;padding:3px 5px;border-radius:4px;width:62px}
-#baud{width:83px}
+#decoderOptions{display:contents}
+#decoderOptions input{width:83px}
 #hook{display:flex;flex-direction:column;gap:16px;padding:24px 10%;overflow:auto;background:#191f27;flex:1}
 #rack{display:grid;grid-template-columns:auto minmax(170px,1fr) minmax(170px,1.3fr) auto;align-items:center;gap:10px 16px}
 #rack select{min-width:0}
@@ -104,22 +105,17 @@ footer{padding-right:25px}
 <span id="stats" class="digit"></span><button id="csv" disabled>电压 CSV</button><button id="export" disabled>逻辑 VCD</button>
 </header>
 <section id="hook" hidden>
-<h2>LA1 · 连接探头</h2>
-<p id="wiringHint">先将地夹接到电路的 GND，再选要测的器件和引脚。D0 到 D3 互相独立，单根也能测量。</p>
-<div id="rack"></div>
-<div class="row"><button id="apply">接入仿真图</button><button id="clear">清空选择</button><button id="cancel">返回</button><span id="msg"></span></div>
-<p id="probeHint">接线时会在仿真页放置原生探针，在线工程会同步。探头只测电压，双击任一探头可回到仪器。清空后再应用可移除本仪器的探头。</p>
+<h2 id="instrumentName">检查接线</h2>
+<p>在仿真图上将 1 脚接到电路参考地，2 至 5 脚至少接一路信号。接好后重新读取。</p>
+<div id="rack" data-physical></div>
+<div class="row"><button id="apply">重新读取接线</button><button id="cancel">返回</button><span id="msg"></span></div>
 </section>
 <section id="bench">
 <div class="tools">
 <button id="volts">电压</button>
 <label>门限 V<input type="number" id="threshold" min="0.01" max="5" step="0.01" value="1.65"></label>
-<label>解码器<select id="protocol"><option value="">不解码</option><option value="i2c">I²C · 7 位</option><option value="spi">SPI · 8 位</option><option value="uart">UART · 8N1</option></select></label>
-<label hidden id="pX"><span id="roleX">数据</span><select id="X"></select></label>
-<label hidden id="pY"><span id="roleY">时钟</span><select id="Y"></select></label>
-<label hidden id="pCS">CS 低有效<select id="CS"></select></label>
-<label hidden id="pMode">模式<select id="mode"><option>0</option><option>1</option><option>2</option><option>3</option></select></label>
-<label hidden id="pBaud">波特率<input id="baud" type="number" value="115200" min="50" max="10000000"></label>
+<label>解码器<select id="protocol"><option value="">不解码</option></select></label>
+<span id="decoderOptions"></span>
 <div class="grow"></div><button id="live" disabled>看实时</button>
 </div>
 <canvas id="plot" aria-label="每个探头相对于地夹的电压或逻辑电平"></canvas>
@@ -139,13 +135,14 @@ footer{padding-right:25px}
 
 <script src="../iframe/sizing.js"></script>
 <script type="module">
-import { decode } from '../../core/measurement/decode.mjs';
+import { decode, protocols } from '../../core/measurement/decode.mjs';
 'use strict';
 const $=id=>document.getElementById(id);
 const bus=eda.sys_MessageBus,topic='esp-cosim-telemetry-v51';
-let s,slot=-1,shot,job,session,showLive=true,analog=true,chosen=-1;
+const slot=-1;
+let s,shot,job,session,showLive=true,analog=true,chosen=-1;
 let wave={a:0,b:1e6,rows:[],channels:[],frames:[]},left=0,width=1e6;
-let lastPins='',drag,mouse,latest=0,pending,dirty=false,error='';
+let lastPins='',drag,mouse,latest=0,dirty=false,error='';
 const send=(type,fields={})=>bus.publish('esp-cosim-control-v51',{slot,type,startedAt:s?.startedAt,...fields});
 installGrip((width,height)=>send('resize',{width,height}),true);
 const stamp=ps=>Math.abs(ps)>=1e9?(ps/1e9).toFixed(4)+' ms':Math.abs(ps)>=1e6?(ps/1e6).toFixed(3)+' µs':(ps/1e3).toFixed(1)+' ns';
@@ -158,103 +155,106 @@ const idx=c=>Number(c.channel[1])+1;
 const volts=v=>v==null?'—':v.toFixed(4)+' V';
 const trigger=()=>$('threshold').valueAsNumber;
 const protocol=()=>$('protocol').value;
-const roles=['X','Y','CS'];
-const matchClips=(clips,assign)=>names.every(n=>(clips.find(c=>c.channel===n)?.id||'')===assign[n]);
+const components=new Map(protocols.map(entry=>[entry.id,entry]));
+for(const entry of protocols)$('protocol').add(new Option(entry.label,entry.id));
+const decoder=()=>components.get(protocol());
+const settingValues=new Map();
 function hook(on){
  $('hook').hidden=!on;
  $('bench').hidden=on;
  if(!on)draw();
 }
-const probeHint=$('wiringHint').textContent;
 function populate(){
- const {terminals,clips,instrument,edited}=s.analyzer;
- const signature=JSON.stringify([clips,terminals,instrument,edited]);
- if(pending&&matchClips(clips,pending)){
-  pending=null;
-  $('apply').disabled=false;
-  css('msg','');
-  if(clips.length)hook(false);
- }
+ const {clips,instrument,edited}=s.analyzer;
+ const signature=JSON.stringify([clips,instrument,edited]);
  if(lastPins===signature)return;
  const first=!lastPins;
  lastPins=signature;
  $('rack').replaceChildren();
- $('clear').hidden=$('probeHint').hidden=!!instrument;
- $('rack').toggleAttribute('data-physical',!!instrument);
- css('apply',instrument?'重新读取接线':'接入仿真图');
- css('wiringHint',instrument?'在仿真图上用导线将 1 脚接到电路地，再把 2 至 5 脚接到待测网络。接好后重新读取，至少接入一路信号。':probeHint);
+ css('instrumentName',instrument.ref+' · 检查接线');
  css('msg',edited?'接线已编辑，需重新核验':'');
- for(const t of instrument?['通道','端子','相连器件与网络','状态']:['通道','器件','引脚与网络','图上位号']){
+ for(const t of ['通道','端子','相连器件与网络','状态']){
   const e=document.createElement('small');e.textContent=t;$('rack').append(e);
  }
  for(const name of names){
   const c=clips.find(c=>c.channel===name);
-  const list=terminals.filter(t=>name!=='GND'||t.net==='GND');
-  const ref=t=>t.label.split('.')[0];
   const badge=document.createElement('span');badge.className='chan';badge.dataset.id=name;badge.textContent=name;
   if(name!=='GND')badge.style.color=colors[Number(name[1])];
-  if(instrument){
    const num=document.createElement('span'),pad=document.createElement('span'),state=document.createElement('span');
    num.textContent=instrument.ref+'.'+(names.indexOf(name)+1);
    pad.textContent=edited?'—':c?.label||'—';
    state.textContent=edited?'待核验':c?'已连接':'未连接';state.className=c&&!edited?'linked':'blank';
    $('rack').append(badge,num,pad,state);
-   continue;
-  }
-  const dev=document.createElement('select'),pin=document.createElement('select');
-  dev.id='part'+name;pin.id='pin'+name;
-  dev.setAttribute('aria-label',name+' 器件');pin.setAttribute('aria-label',name+' 引脚');
-  dev.add(new Option('未连接',''));
-  for(const d of new Set(list.map(ref)))dev.add(new Option(d,d));
-  dev.value=c?ref(c):'';
-  dev.onchange=()=>{
-   pin.replaceChildren(new Option('选择引脚',''));
-   const picks=list.filter(t=>ref(t)===dev.value);
-   for(const t of picks)pin.add(new Option(t.label,t.id));
-   pin.disabled=!picks.length;
-   if(picks.length===1)pin.selectedIndex=1;
-  };
-  dev.onchange();if(c)pin.value=c.id;
-  const last=document.createElement('span');last.className='last';last.textContent=c?.ref||'—';
-  $('rack').append(badge,dev,pin,last);
- }
- for(const k of roles){
-  $(k).replaceChildren(new Option(k==='CS'?'不接':'指定',''));
-  for(const c of clips.filter(c=>c.channel!=='GND'))$(k).add(new Option(c.channel,String(idx(c))));
  }
  $('protocol').value='';
+ showDecoderOptions();
  analog=true;dirty=true;
  if(first||!clips.length)hook((!!edited||clips.length<2||!clips.some(c=>c.channel==='GND'))&&!s.connected);
 }
-$('apply').onclick=()=>{
- if(s.analyzer.instrument)return send('refreshWiring');
- const assign=Object.fromEntries(names.map(n=>[n,$('pin'+n).value]));
- const values=Object.values(assign).filter(Boolean);
- if(names.some(n=>$('part'+n).value&&!assign[n]))return css('msg','还有引脚未选择');
- if(values.length&&(!assign.GND||values.length<2))return css('msg','请接地夹和至少一个通道');
- if(new Set(values).size!==values.length)return css('msg','请选择不同的引脚');
- if(matchClips(s.analyzer.clips,assign))return hook(false);
- pending=assign;css('msg','正在核对探头位置…');$('apply').disabled=true;
- send('connectClips',{assignment:assign});
- setTimeout(()=>{if(pending===assign){pending=null;$('apply').disabled=false;css('msg','接线未确认，请检查仿真图提示');}},12500);
-};
-$('clear').onclick=()=>{for(const n of names){const sel=$('part'+n);sel.value='';sel.onchange();}};
-$('cancel').onclick=()=>{if(!s.analyzer.instrument){lastPins='';populate();}hook(false);};
-$('wire').onclick=()=>{if(s.analyzer.instrument)send('refreshWiring');else{lastPins='';populate();}hook(true);};
+$('apply').onclick=()=>send('refreshWiring');
+$('cancel').onclick=()=>hook(false);
+$('wire').onclick=()=>{send('refreshWiring');hook(true);};
+function showDecoderOptions(){
+ const container=$('decoderOptions');
+ // Removing the focused numeric editor may fire change synchronously.
+ // Do not read the next decoder's fields until they are attached.
+ container.onchange=null;
+ container.replaceChildren();
+ container.onchange=()=>{refresh();controls();};
+ const component=decoder();
+ if(!component)return;
+ const clips=s.analyzer.clips.filter(c=>c.channel!=='GND');
+ function add(field,input){
+  input.id=field.key.toUpperCase();
+  input.setAttribute('aria-label',field.label);
+  input.dataset.field=field.key;
+  const label=document.createElement('label');
+  label.append(field.label,input);
+  container.append(label);
+ }
+ for(const field of component.channels){
+  const input=document.createElement('select');
+  input.add(new Option(field.optional?'不接':'指定',''));
+  for(const clip of clips)input.add(new Option(clip.channel,String(idx(clip))));
+  if(component.channels.length===1&&clips.length===1&&!field.optional)input.selectedIndex=1;
+  add(field,input);
+ }
+ for(const field of component.settings??[]){
+  const input=document.createElement(field.values?'select':'input');
+  if(field.values)for(const value of field.values)input.add(new Option(String(value),String(value)));
+  else{
+   input.type='number';
+   input.min=field.min;input.max=field.max;
+  }
+  const id=component.id+'.'+field.key;
+  input.value=settingValues.get(id)??field.initial;
+  input.addEventListener('change',()=>settingValues.set(id,input.value));
+  add(field,input);
+ }
+}
 function options(){
- const opts={protocol:protocol(),x:Number($('X').value),y:Number($('Y').value),cs:Number($('CS').value),baud:$('baud').valueAsNumber,mode:Number($('mode').value),threshold:trigger()};
- const uart=opts.protocol==='uart',spi=opts.protocol==='spi';
- $('pX').hidden=!opts.protocol;$('pY').hidden=!opts.protocol||uart;
- $('pMode').hidden=$('pCS').hidden=!spi;$('pBaud').hidden=!uart;
- css('roleX',uart?'RX':spi?'DATA':'SDA');css('roleY',spi?'SCK':'SCL');
+ const component=decoder();
+ const opts={protocol:protocol(),threshold:trigger()};
  error='';
  if(!Number.isFinite(opts.threshold)||opts.threshold<=0||opts.threshold>5)error='请设置 0 到 5 V 之间的门限';
- else if(opts.protocol){
-  const selected=uart?[opts.x]:[opts.x,opts.y,...(spi&&opts.cs?[opts.cs]:[])];
-  if(!selected.every(i=>wave.channels.some(c=>idx(c)===i))||new Set(selected).size!==selected.length)error='请为各信号分别指定通道';
-  else if(uart&&(!Number.isFinite(opts.baud)||opts.baud<50||opts.baud>1e7))error='请核对波特率';
-  else if(showLive)error='完成单次采集后可解码';
+ if(!component)return opts;
+ const inputs=new Map(Array.from($('decoderOptions').querySelectorAll('[data-field]'),input=>[input.dataset.field,input]));
+ const selected=[];
+ for(const field of component.channels){
+  const value=Number(inputs.get(field.key).value);
+  opts[field.key]=value;
+  if(value||!field.optional)selected.push(value);
  }
+ if(!selected.every(i=>wave.channels.some(c=>idx(c)===i))||new Set(selected).size!==selected.length)
+  error||='请为各信号分别指定通道';
+ for(const field of component.settings??[]){
+  const input=inputs.get(field.key);
+  const value=field.values?field.values.find(option=>String(option)===input.value):input.valueAsNumber;
+  opts[field.key]=value;
+  const valid=field.values?field.values.includes(value):Number.isFinite(value)&&value>=field.min&&value<=field.max;
+  if(!valid)error||=field.error??'请核对'+field.label;
+ }
+ if(showLive)error||='完成单次采集后可解码';
  return opts;
 }
 function fields(parent,values,tag='td'){
@@ -292,7 +292,7 @@ function table(){
    fields(rows,[c.channel,c.label,volts(isFinite(lo)?lo:null),volts(isFinite(hi)?hi:null),volts(last),count]);
   }
  }else{
-  fields(header,['序号','开始时间','解码','数据 · HEX',p==='i2c'?'应答 · 含地址':'状态'],'th');
+  fields(header,['序号','开始时间','解码','数据 · HEX',decoder()?.statusLabel??'状态'],'th');
   const list=document.createDocumentFragment();
   for(let i=wave.frames.length-1-offset;i>=Math.max(0,wave.frames.length-offset-pageSize);i--){
    const f=wave.frames[i];
@@ -321,10 +321,10 @@ function refresh(){
 function controls(){
  const a=s.analyzer,seg=a.segment,running=seg&&!seg.done,armed=a.armed;
  const attached=a.clips.length>=2&&a.clips.some(c=>c.channel==='GND');
- $('record').disabled=!!a.edited||!attached||!!job||!!pending||!$('hook').hidden;
+ $('record').disabled=!!a.edited||!attached||!!job||!$('hook').hidden;
  $('record').classList.toggle('active',!!armed||!!running);
  css('record',armed?'取消等待':running?'■ 结束采集':'● 单次采集');
- $('wire').disabled=s.connected||!!pending||!!armed;
+ $('wire').disabled=s.connected||!!armed;
  $('duration').disabled=!!armed||!!running;
  $('live').disabled=!shot;css('live',showLive?'看采集段':'看实时');
  $('csv').disabled=!shot||showLive||!shot.rows.length;
@@ -333,13 +333,14 @@ function controls(){
  css('stats',!showLive&&shot?stamp(shot.b-shot.a)+' · '+shot.rows.length+' 组电压':running?stamp(a.now-seg.start)+' / '+stamp(seg.end-seg.start):'');
  css('volts',analog?'电压 ▾':'逻辑 ▾');
  css('clock','仿真时间 '+stamp(a.now));
- css('note',!attached?'停止状态下先接地夹，再选择要测的引脚。':seg?.full?'已达到 65,536 组电压上限，显示实际时长。':running?'按仿真时间采集 · 顶部暂停也会冻结采集':protocol()==='i2c'?'A 表示应答，读末尾的 N 表示主控结束读取。':protocol()==='spi'?'每 8 位一组，高位先行。未接 CS 时从首个采样沿分组。':'滚轮缩放 · 拖动平移 · 点击缩略图定位 · 虚线为逻辑门限');
+ css('note',!attached?'停机后在图上连接 GND 和至少一路信号。':seg?.full?'已达到 65,536 组电压上限，显示实际时长。':running?'按仿真时间采集 · 顶部暂停也会冻结采集':(decoder()?.note??'滚轮缩放 · 拖动平移 · 点击缩略图定位 · 虚线为逻辑门限'));
 }
 function requestChunk(){
  if(!job)return;
  latest=Date.now();send('segment',{id:job.id,index:job.index});
 }
 function receive(msg){
+ if(msg.slot!==slot)return;
  if(!job||msg.startedAt!==session||msg.id!==job.id||msg.index!==job.index)return;
  job.rows.push(...msg.rows);
  if(job.rows.length<job.count){job.index++;requestChunk();return;}
@@ -348,8 +349,7 @@ function receive(msg){
 }
 function render(next){
  if(!next.analyzer)return;
- slot=next.panels.indexOf('@analyzer');
- if(slot<0)return;
+ if(next.slot!==slot||slot<0)return;
  const changed=next.analyzer.now!==s?.analyzer.now||next.analyzer.segment?.id!==s?.analyzer.segment?.id;
  s=next;
  if(session!==s.startedAt){session=s.startedAt;shot=job=null;showLive=true;dirty=true;}
@@ -486,12 +486,8 @@ $('export').onclick=()=>send('vcd',{id:shot.id,threshold:trigger()});
 $('csv').onclick=()=>send('csv',{id:shot.id});
 $('live').onclick=()=>{showLive=!showLive;dirty=true;if(showLive)send('poll',{live:true});else refresh();controls();};
 $('volts').onclick=()=>{analog=!analog;draw();controls();};
-for(const key of ['protocol','threshold','X','Y','CS','mode','baud']){
- $(key).onchange=()=>{
-  if(key==='protocol')for(const role of roles)$(role).value='';
-  refresh();controls();
- };
-}
+$('protocol').onchange=()=>{showDecoderOptions();refresh();controls();};
+$('threshold').onchange=()=>{refresh();controls();};
 $('fit').onclick=()=>zoom(full(),(wave.a+wave.b)/2);
 $('plus').onclick=()=>zoom(width/2);
 $('minus').onclick=()=>zoom(width*2);
@@ -506,17 +502,17 @@ $('plot').onpointermove=e=>{
 };
 $('plot').onpointerup=$('plot').onpointercancel=()=>{drag=null;};
 $('plot').onpointerleave=()=>{mouse=null;css('readout','');draw();};
-const subs=[bus.subscribe(topic,render),bus.subscribe(topic+'-analyzer',render),bus.subscribe(topic+'-segment',receive)];
+const subs=[bus.subscribe(topic+'-analyzer',render),bus.subscribe(topic+'-segment',receive)];
 let lastPoll=0;
 const timer=setInterval(()=>{
  if(document.hidden)return;
- if(slot<0){bus.publish('esp-cosim-control-v51','snapshot');return;}
- if((!s.connected||s.paused||!showLive)&&!job&&Date.now()-lastPoll<1000)return;
+ if(slot<0)return;
+ if((!s?.connected||s.paused||!showLive)&&!job&&Date.now()-lastPoll<1000)return;
  lastPoll=Date.now();send('poll',{live:showLive});
 },360);
 window.addEventListener('resize',redraw);
 window.addEventListener('pagehide',()=>{clearInterval(timer);subs.forEach(sub=>sub.cancel());},{once:true});
-bus.publish('esp-cosim-control-v51','snapshot');
+if(slot>=0)send('poll');
 </script>
 </body>
 </html>

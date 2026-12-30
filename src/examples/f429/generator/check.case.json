@@ -1,0 +1,119 @@
+{
+  "version": 2,
+  "name": "FG1 驱动 F429 PH2，观察开路、高阻和有限阻抗",
+  "steps": [
+    {
+      "us": 100,
+      "checks": [
+        {
+          "kind": "interrupts",
+          "uid": "U1",
+          "irq": 8,
+          "equals": 0
+        },
+        {
+          "kind": "port",
+          "uid": "U1",
+          "io": 114,
+          "level": false
+        }
+      ]
+    },
+    {
+      "us": 100,
+      "inputs": [
+        {
+          "uid": "FG1",
+          "name": "mode",
+          "value": "dc"
+        }
+      ],
+      "checks": [
+        {
+          "kind": "interrupts",
+          "uid": "U1",
+          "irq": 8,
+          "equals": 1
+        },
+        {
+          "kind": "pin",
+          "uid": "U1",
+          "io": 114,
+          "min": 3.142,
+          "max": 3.144,
+          "field": "volts"
+        }
+      ]
+    },
+    {
+      "us": 100,
+      "inputs": [
+        {
+          "uid": "FG1",
+          "name": "mode",
+          "value": "off"
+        }
+      ],
+      "checks": [
+        {
+          "kind": "interrupts",
+          "uid": "U1",
+          "irq": 8,
+          "equals": 0
+        },
+        {
+          "kind": "port",
+          "uid": "U1",
+          "io": 114,
+          "level": false
+        }
+      ]
+    },
+    {
+      "us": 100,
+      "inputs": [
+        {
+          "uid": "FG1",
+          "name": "dutyPercent",
+          "value": 25
+        },
+        {
+          "uid": "FG1",
+          "name": "mode",
+          "value": "pwm"
+        }
+      ],
+      "checks": [
+        {
+          "kind": "interrupts",
+          "uid": "U1",
+          "irq": 8,
+          "equals": 1
+        },
+        {
+          "kind": "port",
+          "uid": "U1",
+          "io": 114,
+          "level": true
+        }
+      ]
+    },
+    {
+      "us": 2150,
+      "checks": [
+        {
+          "kind": "interrupts",
+          "uid": "U1",
+          "irq": 8,
+          "equals": 2
+        },
+        {
+          "kind": "port",
+          "uid": "U1",
+          "io": 114,
+          "level": false
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+--- main.rs
++++ main.rs
+@@ -135 +135 @@
+-const FLASH_SIZE: usize = 1024 * 1024;
++const FLASH_SIZE: usize = if cfg!(variants) { 2048 * 1024 } else { 1024 * 1024 };
+@@ -138 +138 @@
+-const TOP: u32 = SRAM + 192 * 1024;
++fn top(mem: &FlatMemory) -> u32 { SRAM + mem.ram.len() as u32 }
+@@ -228 +228 @@
+-    if !(SRAM + 32..=TOP).contains(&sp) || sp & 3 != 0 {
++    if !(SRAM + 32..=top(mem)).contains(&sp) || sp & 3 != 0 {
+@@ -265 +265 @@
+-        || !(SRAM..=TOP - 32).contains(&sp)
++        || !(SRAM..=top(mem) - 32).contains(&sp)
+@@ -277 +277 @@
+-        || sp + 32 + ((psr >> 7) & 4) > TOP
++        || sp + 32 + ((psr >> 7) & 4) > top(mem)
+@@ -292,0 +293,9 @@
++    initialize(n, 192 * 1024)
++}
++#[cfg(variants)]
++#[no_mangle]
++pub fn boot_sized(n: usize, ram: usize) {
++    assert!(ram == 128 * 1024 || ram == 192 * 1024);
++    initialize(n, ram)
++}
++fn initialize(n: usize, ram: usize) {
+@@ -299 +308 @@
+-    let mut mem = FlatMemory::new(n, (TOP - SRAM) as usize);
++    let mut mem = FlatMemory::new(n, ram);
+@@ -303 +312 @@
+-    if sp <= SRAM || sp > TOP || sp & 7 != 0 {
++    if sp <= SRAM || sp > top(&mem) || sp & 7 != 0 {

@@ -81,7 +81,7 @@ function parameters(raw: Record<string, unknown>, category: string, path: string
 	return {};
 }
 
-const kinds = new Map(Object.entries({ led: 'LED', resistor: 'R', switch: 'SW', npn: 'NPN', capacitor: 'C', sensor: 'sensor', connector: 'connector', display: 'display' }));
+const kinds = new Map(Object.entries({ led: 'LED', resistor: 'R', switch: 'SW', npn: 'NPN', capacitor: 'C', sensor: 'sensor', connector: 'connector', display: 'display', source: 'source', storage: 'storage' }));
 
 export function assembleCircuit(input: unknown, models: CircuitModels) {
 	const raw = object(input, 'circuit', ['version', 'supply', 'parts', 'omitted']);
