@@ -418,14 +418,24 @@ export class NativePage {
 		this.taps = connect(this.board, this.taps, channel, io);
 	}
 
-	contact(data: Record<string, unknown>) {
+	contact(data: Record<string, unknown>, currentClosed?: ReadonlySet<string>) {
 		if (data.attrInput !== 'Checked' || typeof data.updateValueStr !== 'boolean')
 			return;
 		const sw = this.contacts.get(String(data.updateCirID));
-		if (!sw || sw.closed === data.updateValueStr)
+		if (!sw)
+			return;
+		const isClosed = currentClosed ? currentClosed.has(sw.uid) : sw.closed;
+		if (isClosed === data.updateValueStr)
 			return;
 		sw.closed = data.updateValueStr;
 		return sw.uid;
+	}
+
+	syncContact(uid: string, closed: boolean) {
+		for (const entry of this.contacts.values()) {
+			if (entry.uid === uid)
+				entry.closed = closed;
+		}
 	}
 
 	// Diagnostic reads never replace the live board or its instrument state.
@@ -555,39 +565,101 @@ export class NativePage {
 		this.board = board;
 	}
 
+	private async resolveNativeChannels(xml: string) {
+		const items = await parts();
+		const order = items.map(p => this.map.bodies.find(b => b.body === id(p))?.uid).filter((uid): uid is string => !!uid && this.board.leds.some(p => p.uid === uid));
+		check(order.length === this.board.leds.length, '目标页缺少 LED');
+		let lights = new Map<string, string>();
+		if (order.length) {
+			const ledItems = Array.from(xml.matchAll(/<item\s[^>]*itemtype="Led"[^>]*>/g), m => m[0]);
+			const parsedLeds = ledItems.map(entry => ({
+				cid: entry.match(/CircId="(Led-\d+)"/)?.[1],
+				label: entry.match(/(?:Designator|label|name)="([^"]+)"/i)?.[1],
+			}));
+			if (parsedLeds.some(item => item.label !== undefined)) {
+				check(parsedLeds.length === order.length, '网表灯体数量与图页不一致');
+				const byRef = new Map<string, string>();
+				for (const led of this.board.leds) {
+					check(led.ref, '图页灯体缺少位号，无法按位号绑定');
+					check(!byRef.has(led.ref), `图页灯体位号重复 ${led.ref}`);
+					byRef.set(led.ref, led.uid);
+				}
+				const seenCids = new Set<string>();
+				for (const { cid, label } of parsedLeds) {
+					check(cid && label, '仿真灯体缺少通道或位号，存在映射冲突');
+					check(!seenCids.has(cid!), `网表灯体通道重复 ${cid}`);
+					seenCids.add(cid!);
+					const uid = byRef.get(label!);
+					check(uid, `网表灯体位号 ${label} 与图页不匹配`);
+					check(!lights.has(uid!), `网表灯体位号重复映射 ${label}`);
+					lights.set(uid!, cid!);
+				}
+			}
+			else {
+				lights = channels(xml, order);
+			}
+		}
+		else {
+			check((this.board.pinSimulation || this.board.sensors.length || extraParts(this.board).length) && xml, '未识别仿真器件');
+		}
+		const switches = items.map(p => this.switchFor(id(p))).filter((p): p is NonNullable<typeof p> => !!p);
+		const controls = Array.from(xml.matchAll(/<item\s[^>]*itemtype="Switch"[^>]*>/g), m => m[0]);
+		check(switches.length === controls.length, '仿真开关与图页不一致');
+		const contacts = new Map<string, { uid: string; closed: boolean }>();
+		const parsedSwitches = controls.map(entry => ({
+			key: entry.match(/CircId="(Switch-\d+)"/)?.[1],
+			value: entry.match(/Checked="(true|false)"/)?.[1],
+			label: entry.match(/(?:Designator|label|name)="([^"]+)"/i)?.[1],
+		}));
+		if (parsedSwitches.some(item => item.label !== undefined)) {
+			const byRef = new Map<string, string>();
+			for (const sw of switches) {
+				check(sw.ref, '图页开关缺少位号，无法按位号绑定');
+				check(!byRef.has(sw.ref), `图页开关位号重复 ${sw.ref}`);
+				byRef.set(sw.ref, sw.uid);
+			}
+			const seenUids = new Set<string>();
+			for (const { key, value, label } of parsedSwitches) {
+				check(key && value && label, '仿真开关缺少通道、状态或位号，存在映射冲突');
+				check(!contacts.has(key!), `网表开关通道重复 ${key}`);
+				const uid = byRef.get(label!);
+				check(uid, `网表开关位号 ${label} 与图页不匹配`);
+				check(!seenUids.has(uid!), `网表开关位号重复映射 ${label}`);
+				seenUids.add(uid!);
+				contacts.set(key!, { uid: uid!, closed: value === 'true' });
+			}
+		}
+		else {
+			for (const [i, sw] of switches.entries()) {
+				const { key, value } = parsedSwitches[i];
+				if (!key || !value || contacts.has(key))
+					throw new Error('仿真开关与图页不一致');
+				contacts.set(key, { uid: sw.uid, closed: value === 'true' });
+			}
+		}
+		return { lights, contacts };
+	}
+
+	async attachHostNetlist(xml: string) {
+		await this.ensure();
+		check(this.connected && this.ownsOutput, '当前运行未就绪，无法接入原生通道');
+		const { lights, contacts } = await this.resolveNativeChannels(xml);
+		check(contacts.size === this.board.switches.length, '仿真开关与图页不一致');
+		await this.ensure();
+		this.lights = lights;
+		this.contacts = contacts;
+		this.xml = xml;
+		this.followHost = true;
+		this.forwardMeters = this.measuredNets.size > 0;
+	}
+
 	async start(xml: string) {
 		await this.ensure();
 		await this.reset();
 		await this.rebuild();
-		const order = (await parts()).map(p => this.map.bodies.find(b => b.body === id(p))?.uid).filter((uid): uid is string => !!uid && this.board.leds.some(p => p.uid === uid));
-		check(order.length === this.board.leds.length, '目标页缺少 LED');
-		if (order.length) {
-			const ledItems = Array.from(xml.matchAll(/<item\s[^>]*itemtype="Led"[^>]*>/g), m => m[0]);
-			const byRef = new Map(this.board.leds.map(l => [l.ref, l.uid]));
-			const explicit = new Map<string, string>();
-			for (const entry of ledItems) {
-				const cid = entry.match(/CircId="(Led-\d+)"/)?.[1];
-				const label = entry.match(/(?:Designator|label|name)="([^"]+)"/i)?.[1];
-				if (cid && label && byRef.has(label)) {
-					const uid = byRef.get(label)!;
-					check(!explicit.has(uid), `网表灯体位号重复映射 ${label}`);
-					explicit.set(uid, cid);
-				}
-			}
-			this.lights = explicit.size === order.length && new Set(explicit.values()).size === order.length
-				? explicit
-				: channels(xml, order);
-		}
-		else check((this.board.pinSimulation || this.board.sensors.length || extraParts(this.board).length) && xml, '未识别仿真器件');
-		const switches = (await parts()).map(p => this.switchFor(id(p))).filter(p => !!p);
-		const controls = Array.from(xml.matchAll(/<item\s[^>]*itemtype="Switch"[^>]*>/g), m => m[0]);
-		for (const [i, sw] of switches.entries()) {
-			const key = controls[i]?.match(/CircId="(Switch-\d+)"/)?.[1];
-			const value = controls[i]?.match(/Checked="(true|false)"/)?.[1];
-			if (!key || !value || this.contacts.has(key) || switches.length !== controls.length)
-				throw new Error('仿真开关与图页不一致');
-			this.contacts.set(key, { uid: sw.uid, closed: value === 'true' });
-		}
+		const { lights, contacts } = await this.resolveNativeChannels(xml);
+		this.lights = lights;
+		this.contacts = contacts;
 		this.xml = xml;
 		this.connectOutputs();
 	}

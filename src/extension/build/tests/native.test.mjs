@@ -154,3 +154,48 @@ test('开始页仍有仿真标签时安全退出，当前仿真页的 SDK 故障
 	}
 	finally { globalThis.eda = original; }
 });
+
+test('开关按明确位号绑定并拒绝错配/重复/部分标注，contact 按实时 sim.closed 去重', async () => {
+	const original = globalThis.eda;
+	globalThis.eda = {
+		dmt_Project: { getCurrentProjectInfo: () => ({ uuid: 'test' }) },
+		sch_PrimitiveComponent: { getAll: kind => kind
+			? [
+					{ getState_PrimitiveId: () => 'sw-body-1' },
+					{ getState_PrimitiveId: () => 'sw-body-2' },
+					{ getState_PrimitiveId: () => 'led-body-1' },
+				]
+			: [{ getState_ComponentType: () => 'sheet', getState_PrimitiveId: () => 'target' }] },
+	};
+	try {
+		const map = {
+			project: 'test', frame: 'target',
+			bodies: [
+				{ uid: 'sw1', body: 'sw-body-1' },
+				{ uid: 'sw2', body: 'sw-body-2' },
+				{ uid: 'led1', body: 'led-body-1' },
+			],
+		};
+		const board = {
+			switches: [{ uid: 'sw1', ref: 'SW1' }, { uid: 'sw2', ref: 'SW2' }],
+			leds: [{ uid: 'led1', ref: 'LED1' }],
+		};
+		const view = new NativePage(map, board, {});
+		view.rebuild = async () => {};
+		// Swapped order with explicit Designator binds accurately.
+		await view.start('<circuit><item itemtype="Led" CircId="Led-20" Designator="LED1"/><item itemtype="Switch" CircId="Switch-41" Designator="SW2" Checked="false"/><item itemtype="Switch" CircId="Switch-40" Designator="SW1" Checked="false"/></circuit>');
+		assert.equal(view.contacts.get('Switch-40').uid, 'sw1');
+		assert.equal(view.contacts.get('Switch-41').uid, 'sw2');
+		// Deduplicates against currentClosed (sim.closed), not stale sw.closed.
+		assert.equal(view.contact({ updateCirID: 'Switch-41', attrInput: 'Checked', updateValueStr: false }, new Set(['sw2'])), 'sw2');
+		assert.equal(view.contact({ updateCirID: 'Switch-41', attrInput: 'Checked', updateValueStr: false }, new Set()), undefined);
+		// Sync updates cached contact state.
+		view.syncContact('sw1', true);
+		assert.equal(view.contacts.get('Switch-40').closed, true);
+		// Partial, duplicate, and unknown labels must throw explicit conflicts.
+		await assert.rejects(view.start('<circuit><item itemtype="Led" CircId="Led-20" Designator="LED1"/><item itemtype="Switch" CircId="Switch-40" Designator="SW1" Checked="false"/><item itemtype="Switch" CircId="Switch-41" Checked="false"/></circuit>'), /映射冲突/);
+		await assert.rejects(view.start('<circuit><item itemtype="Led" CircId="Led-20" Designator="LED1"/><item itemtype="Switch" CircId="Switch-40" Designator="SW1" Checked="false"/><item itemtype="Switch" CircId="Switch-41" Designator="SW1" Checked="false"/></circuit>'), /重复映射/);
+		await assert.rejects(view.start('<circuit><item itemtype="Led" CircId="Led-20" Designator="LED1"/><item itemtype="Switch" CircId="Switch-40" Designator="SW9" Checked="false"/><item itemtype="Switch" CircId="Switch-41" Designator="SW2" Checked="false"/></circuit>'), /不匹配/);
+	}
+	finally { globalThis.eda = original; }
+});

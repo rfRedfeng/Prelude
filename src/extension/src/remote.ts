@@ -63,11 +63,28 @@ export interface Workspace {
 }
 
 const READ_ONLY_METHODS = new Set(['status', 'result', 'samples', 'bindings', 'preflight', 'sheet_preview']);
+const RUN_SCOPED_METHODS = new Set(['pause', 'resume', 'capture', 'page_debug', 'advance', 'input']);
 const MAX_RECEIPTS = 64;
+
+interface CachedReceipt {
+	method: string;
+	frame?: string;
+	runId?: string;
+	fingerprint: string;
+	value: unknown;
+}
+
+function canonicalParams(params: Record<string, unknown>) {
+	return JSON.stringify(
+		Object.entries(params)
+			.filter(([key, value]) => key !== 'actionId' && value !== undefined)
+			.sort(([a], [b]) => a.localeCompare(b)),
+	);
+}
 
 export class RemoteCoordinator {
 	private upload = new Upload();
-	private receipts = new Map<string, unknown>();
+	private receipts = new Map<string, CachedReceipt>();
 	private history: Observation;
 	private context: () => Workspace;
 
@@ -93,15 +110,21 @@ export class RemoteCoordinator {
 		this.upload.clear();
 	}
 
-	private rememberReceipt(actionId: string | undefined, value: unknown) {
+	private rememberReceipt(actionId: string | undefined, entry: CachedReceipt) {
 		if (!actionId)
 			return;
-		this.receipts.set(actionId, value);
+		this.receipts.set(actionId, entry);
 		while (this.receipts.size > MAX_RECEIPTS) {
 			const first = this.receipts.keys().next().value;
 			if (first !== undefined)
 				this.receipts.delete(first);
 		}
+	}
+
+	private actionConflict(actionId: string) {
+		return Object.assign(new Error(`动作编号 ${actionId} 与已有请求冲突或已过期，请使用新的 actionId`), {
+			code: 'action_conflict',
+		});
 	}
 
 	private async state() {
@@ -111,7 +134,7 @@ export class RemoteCoordinator {
 		const nativeView = ready && w.view && !(w.view instanceof Draft) ? w.view : undefined;
 		const board = nativeView?.board;
 		const hostActive = w.host || w.runState !== 'idle';
-		const control = nativeView?.followHost ? 'eda' : (w.runControl ?? 'prelude');
+		const control = w.runControl ?? (nativeView?.followHost ? 'eda' : 'prelude');
 		return {
 			...page,
 			protocolVersion: PROTOCOL_VERSION,
@@ -204,24 +227,28 @@ export class RemoteCoordinator {
 			});
 		}
 		const actionId = q.actionId ?? q.params.actionId;
-		if (actionId && !READ_ONLY_METHODS.has(q.method) && this.receipts.has(actionId))
-			return this.receipts.get(actionId);
-
 		const w = this.context();
 		const p = q.params;
 		const origin: Origin = q.origin ?? 'mcp';
+		const fingerprint = canonicalParams(p);
 
 		if (q.method === 'status')
 			return this.state();
 		if (q.method === 'convert') {
 			const page = await authorizedSource(q);
+			if (actionId && this.receipts.has(actionId)) {
+				const cached = this.receipts.get(actionId)!;
+				if (cached.method === 'convert' && cached.fingerprint === fingerprint)
+					return cached.value;
+				throw this.actionConflict(actionId);
+			}
 			if (!w.page || w.runState !== 'idle' || w.host || page.tabId !== w.page.tabId || page.parentProjectUuid !== w.page.parentProjectUuid)
 				throw new Error('已有仿真或目标原图已切换');
 			await w.convert(p.manual === true);
 			const state = await this.state();
 			if (!state.ready)
 				throw new Error('尚未核实转换目标');
-			this.rememberReceipt(actionId, state);
+			this.rememberReceipt(actionId, { method: 'convert', fingerprint, value: state });
 			return state;
 		}
 
@@ -229,21 +256,54 @@ export class RemoteCoordinator {
 		if (!view || !p.frame || p.frame !== (view instanceof Draft ? view.frame : view.map.frame))
 			throw new Error('图框不匹配，请核对当前仿真页');
 
-		if (q.method === 'cancel_upload') {
-			const res = { frame: p.frame, ...this.cancelUpload() };
-			this.rememberReceipt(actionId, res);
-			return res;
+		if (p.runId && RUN_SCOPED_METHODS.has(q.method)) {
+			if (!w.runId)
+				throw Object.assign(new Error('当前没有活动运行，运行编号已失效'), { code: 'run_mismatch' });
+			if (w.runId !== p.runId)
+				throw Object.assign(new Error('运行编号不匹配，拒绝操作旧运行'), { code: 'run_mismatch' });
 		}
-		if (q.method === 'stop') {
-			const res = await w.stopRun(origin, p.runId);
-			this.rememberReceipt(actionId, res);
-			return res;
+		if (p.runId && q.method === 'stop') {
+			if (w.runId && w.runId !== p.runId)
+				throw Object.assign(new Error('运行编号不匹配，拒绝停止其他运行'), { code: 'run_mismatch' });
+			if (!w.runId && w.lastRunId !== p.runId)
+				throw Object.assign(new Error('运行编号不匹配，拒绝停止未知运行'), { code: 'run_mismatch' });
 		}
+
+		if (actionId && !READ_ONLY_METHODS.has(q.method) && this.receipts.has(actionId)) {
+			const cached = this.receipts.get(actionId)!;
+			const sameAction = cached.method === q.method && cached.frame === p.frame && cached.fingerprint === fingerprint;
+			let sameRun = true;
+			if (q.method === 'stop') {
+				sameRun = (!w.runId && cached.runId !== undefined && w.lastRunId === cached.runId)
+					|| (w.runId !== undefined && w.runId === cached.runId)
+					|| (!w.runId && !w.lastRunId && !cached.runId);
+			}
+			else if (q.method === 'start' || RUN_SCOPED_METHODS.has(q.method)) {
+				sameRun = !!w.runId && cached.runId === w.runId;
+			}
+			if (sameAction && sameRun)
+				return cached.value;
+			throw this.actionConflict(actionId);
+		}
+
+		const record = (value: unknown) => {
+			const returnedRunId = value && typeof value === 'object' && typeof (value as Record<string, unknown>).runId === 'string'
+				? (value as Record<string, unknown>).runId as string
+				: undefined;
+			const boundRunId = q.method === 'start' || q.method === 'stop' || RUN_SCOPED_METHODS.has(q.method)
+				? (returnedRunId ?? p.runId ?? w.runId ?? w.lastRunId)
+				: undefined;
+			this.rememberReceipt(actionId, { method: q.method, frame: p.frame, runId: boundRunId, fingerprint, value });
+			return value;
+		};
+
+		if (q.method === 'cancel_upload')
+			return record({ frame: p.frame, ...this.cancelUpload() });
+		if (q.method === 'stop')
+			return record(await w.stopRun(origin, p.runId));
 		if (q.method === 'close_page') {
 			this.upload.clear();
-			const res = await w.closePage();
-			this.rememberReceipt(actionId, res);
-			return res;
+			return record(await w.closePage());
 		}
 		if (w.busy || !await view.active())
 			throw new Error('图页已切换或正在更新');
@@ -254,11 +314,8 @@ export class RemoteCoordinator {
 		}
 		if (q.method === 'bindings')
 			return w.configure(view).state();
-		if (q.method === 'open' && !(view instanceof Draft)) {
-			const res = await this.openDevice(w, view, p);
-			this.rememberReceipt(actionId, res);
-			return res;
-		}
+		if (q.method === 'open' && !(view instanceof Draft))
+			return record(await this.openDevice(w, view, p));
 		if (q.method === 'sheet_preview') {
 			if (view instanceof Draft || !view.map.direct)
 				throw new Error('仅直接绘制的仿真页支持图纸操作预览');
@@ -277,8 +334,7 @@ export class RemoteCoordinator {
 				throw new Error('缺少 ops 操作清单');
 			const res = await applySheetEdit(view.map.project, view.map.frame, p.sheetVersion, p.ops);
 			await view.rebuild();
-			this.rememberReceipt(actionId, res);
-			return res;
+			return record(res);
 		}
 
 		if (w.runState !== 'idle' && ['apply', 'preflight', 'firmware'].includes(q.method))
@@ -288,9 +344,7 @@ export class RemoteCoordinator {
 			if (!(view instanceof Draft) && view.map.direct)
 				throw new Error('示例页使用库器件的实际引脚，请在图上更换器件或接线');
 			await w.configure(view).commit(p.bindings!, p.remember);
-			const state = await this.state();
-			this.rememberReceipt(actionId, state);
-			return state;
+			return record(await this.state());
 		}
 		if (view instanceof Draft)
 			throw new Error('请先完成器件绑定与接线核验');
@@ -332,7 +386,6 @@ export class RemoteCoordinator {
 			default:
 				throw new Error('未知仿真指令');
 		}
-		this.rememberReceipt(actionId, out);
-		return out;
+		return record(out);
 	}
 }

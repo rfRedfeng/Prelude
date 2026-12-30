@@ -166,7 +166,7 @@ async function integratedHost() {
 				getAllPinsByPrimitiveId: id => parts.find(p => p.PrimitiveId === id).pins.map(wrap),
 			},
 			sch_PrimitiveWire: { getAll: () => wires },
-			sch_SelectControl: { getAllSelectedPrimitives_PrimitiveId: () => selected },
+			sch_SelectControl: { clearSelected: () => { selected = []; }, doSelectPrimitives: ids => { selected = ids; return true; }, getAllSelectedPrimitives_PrimitiveId: () => selected },
 			sys_MessageBus: bus,
 			sys_HeaderMenu: { replaceHeaderMenus(menus) {
 				assert.deepEqual(menus.sch, config.headerMenus.sch);
@@ -787,6 +787,58 @@ test('原生 SESSION_START 推送 STREAM_DATA，暂停时电阻变更立即重�
 	const stoppedFrames = page.frames.length;
 	await page.tick();
 	assert.equal(page.frames.length, stoppedFrames, '停机后不得继续推送 STREAM_DATA');
+});
+
+test('02 交叉控制回归：触点去重、开关换序、MCP 先启接入原生网表', async (t) => {
+	const { launch } = await integratedHost();
+	const make = async (order = [1, 2]) => {
+		const page = launch(localDisk(), await examplePage('02-PWM-Instruments'));
+		t.after(() => page.close());
+		await page.request('firmware', { ref: 'U1', example: 'pwm' });
+		const start = () => page.pull('SESSION_START', {
+			netlist: '<circuit><item itemtype="Led" CircId="Led-20" Designator="LED1"/>'
+				+ order.map(i => `<item itemtype="Switch" CircId="Switch-${39 + i}" Designator="SW${i}" Checked="false"/>`).join('') + '</circuit>',
+		});
+		const native = (index, closed) => page.pull('COMPONENT_UPDATE', {
+			updateCirID: 'Switch-' + (39 + index), attrInput: 'Checked', updateValueStr: closed,
+		});
+		const tick = async (us) => {
+			const target = (await page.request('result')).us + us;
+			for (let i = 0; i < 1000; i++) {
+				await page.tick();
+				const r = await page.request('result');
+				if (r.us >= target) return r;
+			}
+			assert.fail('仿真时钟未推进');
+		};
+		return { page, start, native, tick };
+	};
+	// 1) Native start -> MCP closes SW2 -> native opens SW2.
+	const a = await make();
+	await a.start();
+	await a.native(1, true);
+	await a.tick(250000);
+	await a.page.request('input', { ref: 'SW2', name: 'closed', value: 1 });
+	assert.equal((await a.tick(30000)).leds.find(l => l.ref === 'LED1').ma, 0);
+	await a.native(2, false);
+	assert.ok((await a.tick(30000)).leds.find(l => l.ref === 'LED1').ma > 3.5);
+	// 2) Swapped switch order with explicit Designator still hits SW1.
+	const b = await make([2, 1]);
+	await b.start();
+	await b.native(1, true);
+	const rb = await b.tick(250000);
+	assert.deepEqual(Object.fromEntries(rb.switches.map(s => [s.ref, s.closed])), { SW1: true, SW2: false });
+	// 3) MCP starts first, late host SESSION_START attaches onto same runId.
+	const c = await make();
+	const { runId } = await c.page.request('start', { paused: true });
+	await c.page.request('advance', { us: 250000, runId });
+	await c.start();
+	await c.page.pull('SESSION_RESUME', {});
+	await c.native(2, true);
+	const rc = await c.tick(30000);
+	assert.equal(rc.runId, runId);
+	assert.deepEqual(Object.fromEntries(rc.switches.map(s => [s.ref, s.closed])), { SW1: false, SW2: true });
+	assert.ok(c.page.frames.length > 0);
 });
 
 test('04 正式工程通过 MCP 绑定 F429 固件，无预设停点也能读 SRAM、单步及复位', async (t) => {

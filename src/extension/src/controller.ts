@@ -247,11 +247,15 @@ export class Controller {
 							return;
 						}
 						if (kind === 'SESSION_START') {
-							if (this.hostActive || this.runState === 'running' || this.runState === 'paused') return;
-							this.runControl = 'eda';
-							this.runId = `run-${++this.runSeq}-${Date.now().toString(36)}`;
-							this.sampleSeq = 0;
-							this.runState = 'starting';
+							if (this.hostActive || this.runState === 'running' || this.runState === 'paused') {
+								if (view.followHost) return;
+							}
+							else {
+								this.runControl = 'eda';
+								this.runId = `run-${++this.runSeq}-${Date.now().toString(36)}`;
+								this.sampleSeq = 0;
+								this.runState = 'starting';
+							}
 						}
 						else if (!this.hostActive && this.runState === 'idle') {
 							if (kind === 'SESSION_STOP') this.playback.observe(kind, 'stopped');
@@ -369,6 +373,7 @@ export class Controller {
 							return tell('未找到目标开关');
 						if (sim.closed.has(sw.uid) !== command.closed) {
 							sim.toggle(sw.uid);
+							this.native.syncContact(sw.uid, sim.closed.has(sw.uid));
 							this.history.record(`${sw.ref} ${command.closed ? '联算闭合' : '联算断开'}`);
 							await this.settleZero(sim);
 						}
@@ -658,6 +663,7 @@ export class Controller {
 					if (sim?.engine && !view.followHost) {
 						eda.sch_SelectControl.clearSelected();
 						sim.toggle(sw.uid);
+						view.syncContact(sw.uid, sim.closed.has(sw.uid));
 						this.history.record(sw.ref + (sim.closed.has(sw.uid) ? ' 联算闭合' : ' 联算断开'));
 						await this.settleZero(sim);
 					}
@@ -963,8 +969,10 @@ export class Controller {
 		if (sw) {
 			if (name !== 'closed' || (value !== 0 && value !== 1))
 				throw new Error('开关仅接受 closed = 0 或 1');
-			if (sim.closed.has(sw.uid) !== Boolean(value))
+			if (sim.closed.has(sw.uid) !== Boolean(value)) {
 				sim.toggle(sw.uid);
+				this.native?.syncContact(sw.uid, sim.closed.has(sw.uid));
+			}
 			this.history.record(`${sw.ref} ${value ? '联算闭合' : '联算断开'}`);
 			await this.settleZero(sim);
 			return this.resultRun();
@@ -1023,7 +1031,7 @@ export class Controller {
 			state: this.runState,
 			mode: 'unified' as const,
 			clock: 'unified' as const,
-			control: view?.followHost ? 'eda' : (this.runControl ?? 'prelude'),
+			control: this.runControl ?? (view?.followHost ? 'eda' : 'prelude'),
 			paused: this.paused,
 			startedAt: this.history.run?.startedAt,
 			sheetVersion: view?.sheetVersion || undefined,
@@ -1102,8 +1110,33 @@ export class Controller {
 			this.prepared = view.board;
 		}
 		else if (kind === 'SESSION_START') {
-			if (this.hostActive)
+			if (this.hostActive) {
+				if (local || view.followHost || !this.sim?.engine)
+					return;
+				if (this.wiringEdited) {
+					tell('图页接线已变动，无法接入原生通道');
+					return;
+				}
+				if (typeof data.netlist !== 'string' || !data.netlist) {
+					tell('未收到仿真网表，未接入原生通道');
+					return;
+				}
+				try {
+					await view.attachHostNetlist(data.netlist);
+					for (const entry of view.contacts.values())
+						entry.closed = this.sim.closed.has(entry.uid);
+					if (this.sim.engine instanceof WireEngine && view.forwardMeters)
+						this.sim.engine.setMeters(meterPins(view.board, view.xml, view.resistorOrder, view.measuredNets, view.lights));
+					if (revision === this.hostRevision)
+						await view.prepareContacts();
+					await this.settleZero(this.sim);
+					this.history.record('已接入原生网表与通道 · 共用当前运行');
+				}
+				catch (error) {
+					tell('原生通道未联动 · ' + errorText(error));
+				}
 				return;
+			}
 			if (this.debugOwner)
 				await this.stopLocal();
 			this.hostActive = true;
@@ -1180,8 +1213,8 @@ export class Controller {
 			this.history.record(this.paused ? '联算暂停' : '联算继续');
 		}
 		else if (kind === 'COMPONENT_UPDATE') {
-			const uid = view.contact(data);
-			if (!uid || this.sim.closed.has(uid) === data.updateValueStr)
+			const uid = view.contact(data, this.sim.closed);
+			if (!uid)
 				return;
 			this.sim.toggle(uid);
 			this.history.record(view.board.switches.find(p => p.uid === uid)!.ref + (data.updateValueStr ? ' 触片闭合' : ' 触片断开'));

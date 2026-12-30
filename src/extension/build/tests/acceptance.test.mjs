@@ -21,6 +21,7 @@ function mockWorkspace() {
 	const board = convert(symbols(raw), raw.components, raw.wires.map(([line, net]) => ({ line, net })));
 	board.pinSimulation = true;
 	const calls = [];
+	let runSeq = 0;
 	const state = {
 		runState: 'idle',
 		runId: undefined,
@@ -74,7 +75,7 @@ function mockWorkspace() {
 			calls.push(['start', origin, options]);
 			if (state.runState === 'running' || state.runState === 'paused')
 				return { idempotent: true, runId: state.runId, state: state.runState, sampleSeq: state.sampleSeq };
-			state.runId = 'run-1';
+			state.runId = `run-${++runSeq}`;
 			state.runControl = origin;
 			state.runState = options.paused ? 'paused' : 'running';
 			state.paused = !!options.paused;
@@ -153,13 +154,19 @@ test('协议 v2 统一路由：五端共用同一 runId，actionId 幂等去重�
 	assert.equal(started.clock, 'unified');
 	assert.equal(started.runId, 'run-1');
 
-	// Duplicate actionId returns original receipt without re-invoking startRun.
+	// Duplicate actionId with identical params returns original receipt without re-invoking startRun.
 	const replay = await remote.execute({
 		protocolVersion: PROTOCOL_VERSION, id: '2', actionId: 'a1', origin: 'cli',
-		method: 'start', params: { frame: 'frame' },
+		method: 'start', params: { frame: 'frame', paused: true },
 	});
 	assert.deepEqual(replay, started);
 	assert.equal(calls.filter(c => c[0] === 'start').length, 1);
+
+	// Reusing actionId with changed params is rejected as action_conflict.
+	await assert.rejects(remote.execute({
+		protocolVersion: PROTOCOL_VERSION, id: '2b', actionId: 'a1', origin: 'cli',
+		method: 'start', params: { frame: 'frame' },
+	}), { code: 'action_conflict' });
 
 	// Different actionId while already started is idempotent and keeps runId.
 	const again = await remote.execute({
@@ -197,6 +204,17 @@ test('协议 v2 统一路由：五端共用同一 runId，actionId 幂等去重�
 	const stopped = await remote.execute({ protocolVersion: PROTOCOL_VERSION, id: '10', actionId: 'a9', origin: 'cli', method: 'stop', params: { frame: 'frame', runId: 'run-1' } });
 	assert.equal(stopped.stopped, true);
 	assert.equal(state.runState, 'idle');
+
+	// Idempotent stop retry with same actionId & runId succeeds before the next run starts.
+	const stoppedReplay = await remote.execute({ protocolVersion: PROTOCOL_VERSION, id: '10b', actionId: 'a9', origin: 'cli', method: 'stop', params: { frame: 'frame', runId: 'run-1' } });
+	assert.deepEqual(stoppedReplay, stopped);
+
+	// Starting a second run isolates previous run's actionId for both input and stop.
+	const second = await remote.execute({ protocolVersion: PROTOCOL_VERSION, id: '10c', actionId: 'a9c', origin: 'mcp', method: 'start', params: { frame: 'frame', paused: true } });
+	assert.equal(second.runId, 'run-2');
+	await assert.rejects(remote.execute({ protocolVersion: PROTOCOL_VERSION, id: '10d', actionId: 'a9', origin: 'cli', method: 'stop', params: { frame: 'frame', runId: 'run-1' } }), { code: 'run_mismatch' });
+	await assert.rejects(remote.execute({ protocolVersion: PROTOCOL_VERSION, id: '10e', actionId: 'a3', origin: 'cli', method: 'advance', params: { frame: 'frame', runId: 'run-1', us: 1000 } }), { code: 'run_mismatch' });
+	await remote.execute({ protocolVersion: PROTOCOL_VERSION, id: '10f', actionId: 'a9f', origin: 'cli', method: 'stop', params: { frame: 'frame', runId: 'run-2' } });
 
 	// cancel_upload and close_page are independent actions.
 	const cancelled = await remote.execute({ protocolVersion: PROTOCOL_VERSION, id: '11', actionId: 'a10', origin: 'mcp', method: 'cancel_upload', params: { frame: 'frame' } });

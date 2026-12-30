@@ -68,6 +68,10 @@ export class WireEngine extends TimedEngine<Peripherals, Board> {
 		this.meters = meters;
 	}
 
+	setMeters(meters: Map<string, string>) {
+		this.meters = meters;
+	}
+
 	runInterval(sim: Simulation, count: number, meters: boolean) {
 		const packet: Frame = {};
 		if (this.paused)
