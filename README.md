@@ -3,6 +3,7 @@
   <h1>Prelude</h1>
   <strong>让原理图，运行起来。</strong>
   <p>给嘉立创 EDA 专业版里的主控加载固件，沿着真实接线看引脚、总线和屏幕如何响应。</p>
+  <p>#嘉立创EDA AI生态热身赛</p>
   <a href="LICENSE"><img alt="自有源码 Apache-2.0" src="https://img.shields.io/badge/source-Apache--2.0-136e82"></a>
   <a href="src/README.md"><img alt="Node 24" src="https://img.shields.io/badge/Node.js-24.x-397646"></a>
   <a href=".github/workflows/ci.yml"><img alt="持续集成" src="https://img.shields.io/badge/CI-GitHub_Actions-225db4"></a>
