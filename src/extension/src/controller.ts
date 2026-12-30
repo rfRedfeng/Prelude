@@ -11,7 +11,7 @@ import { advanceInstructions, inspectClock, inspectCore, readRam } from '../../c
 import type { GeneratorConfig } from '../../core/devices/signal-generator.ts';
 import { generatorConfig, generatorProfile } from '../../core/devices/signal-generator.ts';
 import { isAnalyzer } from './analyzer-device.ts';
-import { respond } from './automation.ts';
+import { respond, REPLY_TOPIC_V2 } from './automation.ts';
 import { bindingState } from './bindings.ts';
 import { BindingPanel } from './binding-panel.ts';
 import { defaults, solve } from './circuit.ts';
@@ -316,7 +316,7 @@ export class Controller {
 					if (command.type === 'transport') {
 						if (['startPrelude', 'pausePrelude', 'resumePrelude', 'stopPrelude'].includes(command.action)) {
 							if (owns && Number.isInteger(command.slot) && this.native.board.controllers.some(c => c.part.uid === command.uid))
-								await this.execute(command.action);
+								await this.runPage(command.action, 'panel');
 							return;
 						}
 						if (integrated && ['debugStart', 'debugStop', 'instruction', 'runToPC'].includes(command.action)) {
@@ -361,6 +361,19 @@ export class Controller {
 						}
 						catch (e) { tell(errorText(e)); }
 					}
+					if (owns && command.type === 'switch') {
+						if (this.inputsBlocked() || !sim?.engine || typeof command.closed !== 'boolean')
+							return tell('请先启动仿真再操作开关');
+						const sw = this.native.board.switches.find(p => p.uid === command.uid);
+						if (!sw)
+							return tell('未找到目标开关');
+						if (sim.closed.has(sw.uid) !== command.closed) {
+							sim.toggle(sw.uid);
+							this.history.record(`${sw.ref} ${command.closed ? '联算闭合' : '联算断开'}`);
+							await this.settleZero(sim);
+						}
+						return;
+					}
 					if (owns && ['electrical', 'input', 'variation'].includes(command.type)) {
 						if (this.inputsBlocked())
 							return tell('请等待内核就绪并确认当前接线');
@@ -373,8 +386,13 @@ export class Controller {
 							variations: this.variations,
 							record: msg => this.history.record(msg),
 						});
-						if (!result)
+						if (!result) {
+							if (command.type === 'electrical' && sim?.engine) {
+								await this.settleZero(sim);
+								return;
+							}
 							return;
+						}
 						if (result.kind === 'error')
 							return tell(result.message);
 						if (result.kind === 'dc') {
@@ -641,7 +659,7 @@ export class Controller {
 						eda.sch_SelectControl.clearSelected();
 						sim.toggle(sw.uid);
 						this.history.record(sw.ref + (sim.closed.has(sw.uid) ? ' 联算闭合' : ' 联算断开'));
-						this.sendReadings();
+						await this.settleZero(sim);
 					}
 					return;
 				}
@@ -848,7 +866,7 @@ export class Controller {
 			const advancedUs = (now - start) / mhz;
 			this.sampleSeq++;
 			this.history.sample(sim);
-			await view.renderDisplays(sim, true);
+			await view.renderDisplays(sim, true, this.runId, this.sampleSeq);
 			this.sendReadings();
 			return { ...this.resultRun(), advancedUs };
 		}
@@ -891,7 +909,7 @@ export class Controller {
 				}, target, core);
 				this.sampleSeq++;
 				this.history.sample(sim);
-				await view.renderDisplays(sim, true);
+				await view.renderDisplays(sim, true, this.runId, this.sampleSeq);
 				this.sendReadings();
 			}
 			finally {
@@ -910,6 +928,24 @@ export class Controller {
 		};
 	}
 
+	private async settleZero(sim: Simulation) {
+		if (sim.engine instanceof WireEngine) {
+			const packet: Record<string, [number, string | number][]> = {};
+			const wasPaused = sim.engine.paused;
+			sim.engine.paused = false;
+			try {
+				sim.engine.runUntil(sim, sim.cpu.cycles());
+			}
+			finally {
+				sim.engine.paused = wasPaused;
+			}
+			this.sampleSeq++;
+			this.history.sample(sim);
+			await this.native?.renderOutputs(sim, packet, this.runId, this.sampleSeq);
+		}
+		this.sendReadings();
+	}
+
 	async inputRun(ref: string, name: string, value: number, expectedRunId?: string) {
 		this.assertRunId(expectedRunId);
 		const sim = this.sim;
@@ -920,7 +956,7 @@ export class Controller {
 			if (name !== 'ohms')
 				throw new Error('电阻仅接受 ohms');
 			adjustLoad(sim, resistor.uid, value);
-			this.sendReadings();
+			await this.settleZero(sim);
 			return this.resultRun();
 		}
 		const sw = sim.board.switches.find(p => p.ref === ref);
@@ -930,7 +966,7 @@ export class Controller {
 			if (sim.closed.has(sw.uid) !== Boolean(value))
 				sim.toggle(sw.uid);
 			this.history.record(`${sw.ref} ${value ? '联算闭合' : '联算断开'}`);
-			this.sendReadings();
+			await this.settleZero(sim);
 			return this.resultRun();
 		}
 		const part = sim.board.sensors.find(p => p.ref === ref);
@@ -1004,7 +1040,7 @@ export class Controller {
 		};
 	}
 
-	private async runPage(action: RunAction) {
+	private async runPage(action: RunAction, origin: 'menu' | 'panel' = 'menu') {
 		const view = this.native!;
 		if (this.debugOwner) return tell('请先结束指令调试');
 		if (action === 'startPrelude' && this.playback.state) {
@@ -1022,16 +1058,23 @@ export class Controller {
 		if (action !== 'startPrelude' && !this.hostActive) return tell('当前没有运行中的仿真');
 		if ((action === 'pausePrelude' && this.paused) || (action === 'resumePrelude' && !this.paused)) return;
 		const linked = view.followHost;
-		const event = events[action];
 		try {
 			if (action === 'startPrelude') {
-				this.runId = `run-${++this.runSeq}-${Date.now().toString(36)}`;
-				this.runControl = 'menu';
-				this.runState = 'starting';
-				this.sampleSeq = 0;
-				this.fault = undefined;
+				try { await this.startRun(origin); }
+				catch (error) {
+					tell('联算未启动 · ' + errorText(error));
+					return;
+				}
 			}
-			await this.integratedEvent(view, event, {}, ++this.hostRevision, true);
+			else if (action === 'pausePrelude') {
+				await this.pauseRun(origin);
+			}
+			else if (action === 'resumePrelude') {
+				await this.resumeRun(origin);
+			}
+			else if (action === 'stopPrelude') {
+				await this.stopRun(origin);
+			}
 			if ((action !== 'startPrelude' || this.hostActive) && await view.active()) {
 				const notified = this.reportPlayback();
 				if (linked) tell('已控制 Prelude 联算。请用 EDA 顶部播放键同步控制原生引擎');
@@ -1076,7 +1119,7 @@ export class Controller {
 					await view.reset();
 					await this.refreshAnalyzer();
 					await view.ensure();
-					view.connectOutputs();
+					view.connectOutputs(this.runId);
 				}
 				else {
 					if (typeof data.netlist !== 'string') throw Error('未收到仿真网表');
@@ -1134,7 +1177,7 @@ export class Controller {
 			this.runState = this.paused ? 'paused' : 'running';
 			if (this.paused) {
 				this.com.disconnect();
-				await view.renderDisplays(this.sim, true);
+				await view.renderDisplays(this.sim, true, this.runId, this.sampleSeq);
 			}
 			this.history.record(this.paused ? '联算暂停' : '联算继续');
 		}
@@ -1147,6 +1190,8 @@ export class Controller {
 			view.selectionUpdated();
 			if (!this.paused)
 				await this.samplePorts(this.sim, 64);
+			else
+				await this.settleZero(this.sim);
 		}
 		if (kind !== 'COMPONENT_UPDATE' && this.hostActive && this.sim)
 			syncPlaybackMenu(this.paused ? 'PAUSED' : 'RUNNING');
@@ -1418,8 +1463,14 @@ export class Controller {
 				if (!(sim?.engine instanceof WireEngine) || !sim.engine.cpu.debug?.pc)
 					throw Error('主控不支持指令调试');
 				this.debugOwner = uid;
+				this.runId = `run-${++this.runSeq}-${Date.now().toString(36)}`;
+				this.runState = 'paused';
+				this.runControl = 'panel';
+				this.sampleSeq = 1;
+				this.fault = undefined;
 				this.paused = view.paused = sim.engine.paused = true;
 				sim.engine.runUntil(sim, 0);
+				this.recordAction('panel', 'debugStart', 'completed');
 				this.history.record('已停在复位入口 · 0 µs');
 			}
 			catch (error) {
@@ -1443,9 +1494,10 @@ export class Controller {
 			const goal = action === 'runToPC' ? address : undefined;
 			const step = sim.engine.debugAdvance(sim, view.forwardMeters, goal, core);
 			if (step.steps) {
+				this.sampleSeq++;
 				this.ticker.progress();
 				this.history.sample(sim);
-				await view.renderOutputs(sim, step.packet);
+				await view.renderOutputs(sim, step.packet, this.runId, this.sampleSeq);
 			}
 			if (goal !== undefined && !step.reached) tell('已达 1000 步上限，未到达目标地址');
 			else if (goal === undefined && !step.executed) tell('已推进至下一个时钟边界，本步未执行指令');
@@ -1528,7 +1580,7 @@ export class Controller {
 	}
 
 	request(q: Request) {
-		return this.enqueue(() => respond(q, () => this.runCommand(q)));
+		return this.enqueue(() => respond(q, () => this.runCommand(q), REPLY_TOPIC_V2, () => this.lastAction));
 	}
 
 	async runCommand(q: Request) {
@@ -1740,7 +1792,7 @@ export class Controller {
 			this.ticker.progress();
 		}
 		this.history.sample(sim);
-		await view.renderOutputs(sim, packet);
+		await view.renderOutputs(sim, packet, this.runId, this.sampleSeq);
 	}
 
 	async tick() {

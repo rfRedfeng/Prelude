@@ -1141,6 +1141,7 @@ function renderDevices(s) {
  if(sensor?.uid!==draftRandomUid)draftRandomUid=undefined;
  const draftRandom=!!sensor&&draftRandomUid===sensor.uid&&!variation;
  const load=s.loads.find(p=>p.uid===s.selected);
+ const sw=category==='switch'?s.switches?.find(p=>p.uid===s.selected):null;
  const lamp=category==='led'&&s.leds.find(p=>p.uid===s.selected);
  const flash=storageChip;
  if(display){
@@ -1149,6 +1150,11 @@ function renderDevices(s) {
  }else if(sensor){
   $('tip').textContent='环境设置 · 最近 48 次变化　/　完整数据帧 '+(sensor.reads??0)+' 次';
   cards(sensor);
+ }else if(sw){
+  const sample=active?s.branches?.find(p=>p.uid===s.selected):null;
+  $('tip').textContent='切换触片通断会立即重算节点电压、电流与灯体状态。';
+  metrics([['触片状态',active?(sw.closed?'闭合':'断开'):'待启动',active?sw.closed:undefined],
+   ['支路电流',sample?unit(sample.ma,'mA'):'—']]);
  }else if(category==='storage'){
   if(!memoryOpen)$('tip').textContent='由固件通过 SPI 读写。每次启动从空白 Flash 开始。';
   metrics([['容量',flash?.capacity?flash.capacity/1048576+' MiB':'—'],['状态',active&&flash?(flash.busy?'忙':'就绪'):'待启动'],['编程次数',flash?.programs??'—'],['擦除次数',flash?.erases??'—']]);
@@ -1165,7 +1171,7 @@ function renderDevices(s) {
   $('tip').textContent='器件信息来自已核验的原理图。';
   $('cards').replaceChildren();
  }
- const signature=JSON.stringify([s.coupled,load?.r,s.devices,s.selected,variation,draftRandom,variation?null:sensor?.inputs]);
+ const signature=JSON.stringify([s.coupled,active,sw?.closed,load?.r,s.devices,s.selected,variation,draftRandom,variation?null:sensor?.inputs]);
  const hint=$('inputTiming');
  if(hint)hint.textContent=adjustmentHint(s,adjustmentLocked);
  for(const control of $('device').querySelectorAll('[data-adjust]'))
@@ -1182,6 +1188,15 @@ function renderDevices(s) {
  detail.hidden=!selected||memoryOpen;
  if(!selected)return;
  detail.replaceChildren(el('small',selected.reason));
+ if(sw){
+  const row=el('div','','row'),btn=el('button',sw.closed?'断开开关':'闭合开关');
+  btn.dataset.adjust='';
+  btn.disabled=adjustmentLocked||!active;
+  btn.onclick=()=>command({type:'switch',uid:selected.uid,closed:!sw.closed});
+  row.append(el('span',active?(sw.closed?'当前闭合':'当前断开'):'启动后可切换'),btn);
+  detail.append(row);
+  return;
+ }
  if(load?.r){
   const row=el('div','','row'),input=el('input',''),apply=el('button','设置');
   Object.assign(input,{type:'number',min:s.standalone?1:0.001,max:1e8,step:'any',required:true,value:load.r});

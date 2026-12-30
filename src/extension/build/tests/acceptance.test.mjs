@@ -7,6 +7,7 @@ import {
 	REPLY_TOPIC_V2,
 	REQUEST_TOPIC_V1,
 	REQUEST_TOPIC_V2,
+	respond,
 } from '../../src/automation.ts';
 import { convert } from '../../src/board.ts';
 import { applySheetEdit, previewSheetEdit, SheetVersionMismatch } from '../../src/lab-experiment.ts';
@@ -42,6 +43,7 @@ function mockWorkspace() {
 		active: async () => true,
 		rebuild: async () => {},
 		uniqueRef: () => undefined,
+		syncStatus: () => ({ direct: true, synced: true, sourceChanged: false, targetChanged: false, conflict: false, sheetVersion: 'sv1-aaaaaaaa-bbbbbbbb', differences: [] }),
 		get followHost() { return state.followHost; },
 	};
 	const history = new Observation();
@@ -403,4 +405,28 @@ test('previewSheetEdit 与 applySheetEdit 支持活坐标接线、版本校验�
 	assert.equal(wires.size, 1);
 	assert.ok([...components.values()].some(c => c.ref === 'R1'));
 	assert.ok(![...components.values()].some(c => c.ref === 'R2'));
+});
+
+test('status 返回配对同步字段 sync，respond 附带 ActionReceipt 回执', async (t) => {
+	const published = [];
+	const prev = globalThis.eda;
+	globalThis.eda = {
+		dmt_Project: { getCurrentProjectInfo: async () => ({ uuid: 'p' }) },
+		dmt_SelectControl: { getCurrentDocumentInfo: async () => ({ documentType: 9 }) },
+		sch_PrimitiveComponent: { getAll: async () => [{ getState_ComponentType: () => 'sheet', getState_PrimitiveId: () => 'frame', getState_OtherProperty: () => undefined }] },
+		sys_MessageBus: { publish: (topic, data) => published.push({ topic, data }) },
+	};
+	t.after(() => { globalThis.eda = prev; });
+	const { remote } = mockWorkspace();
+	const st = await remote.execute({ protocolVersion: PROTOCOL_VERSION, id: 'st1', method: 'status', params: {} });
+	assert.equal(st.sync.direct, true);
+	assert.equal(st.sync.synced, true);
+
+	const receipt = {
+		actionId: 'a99', origin: 'mcp', method: 'pause', status: 'completed',
+		runId: 'run-1', state: 'paused', sampleSeq: 5, hostState: 'detached', solverState: 'paused', at: '2026-12-31T00:00:00Z',
+	};
+	await respond({ id: 'q99', actionId: 'a99', method: 'pause', params: {} }, async () => ({ ok: true }), REPLY_TOPIC_V2, () => receipt);
+	assert.equal(published.length, 1);
+	assert.deepEqual(published[0].data.receipt, receipt);
 });

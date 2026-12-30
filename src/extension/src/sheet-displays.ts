@@ -38,7 +38,13 @@ export class SheetDisplays {
 		this.warn(reason + '，可双击显示屏查看画面');
 	}
 
-	async refresh(read: () => DisplayFrame[], force = false, runId?: string, sampleSeq?: number) {
+	async refresh(
+		read: () => DisplayFrame[],
+		force = false,
+		runId?: string,
+		sampleSeq?: number,
+		extra?: () => { key: string; marks: IDMT_IndicatorMarkerShape[] },
+	) {
 		if (runId !== undefined && this.runId !== undefined && runId !== this.runId)
 			return;
 		if (sampleSeq !== undefined && sampleSeq < this.sampleSeq)
@@ -47,7 +53,7 @@ export class SheetDisplays {
 			return;
 		this.next = Date.now() + 80;
 		try {
-			this.pending = this.draw(read(), sampleSeq);
+			this.pending = this.draw(read(), sampleSeq, extra?.());
 			await this.pending;
 		}
 		catch (error) {
@@ -58,21 +64,35 @@ export class SheetDisplays {
 		}
 	}
 
-	private async draw(frames: DisplayFrame[], sampleSeq?: number) {
-		if (!frames.length) return;
+	private async draw(
+		frames: DisplayFrame[],
+		sampleSeq?: number,
+		extra?: { key: string; marks: IDMT_IndicatorMarkerShape[] },
+	) {
+		const extraMarks = extra?.marks ?? [];
+		if (!frames.length && !extraMarks.length) {
+			if (this.painted) {
+				if (!await this.remove())
+					return this.unavailable('无法清除上一帧临时标记');
+				this.last = '';
+			}
+			if (sampleSeq !== undefined)
+				this.sampleSeq = sampleSeq;
+			return;
+		}
 		// A missing marker layer is normal on some simulation tabs. Rendering
 		// in an explicitly opened device inspector is independent of this layer.
 		if (!this.tab || !this.api?.generateIndicatorMarkers || !this.api?.removeIndicatorMarkers
-			|| frames.some(d => !this.placement.has(d.uid))) {
+			|| (frames.length > 0 && frames.some(d => !this.placement.has(d.uid)))) {
 			this.disabled = true;
 			return;
 		}
-		const key = JSON.stringify(frames.map(d => [d.uid, d.on, d.pixels]));
+		const key = JSON.stringify([frames.map(d => [d.uid, d.on, d.pixels]), extra?.key ?? '']);
 		if (this.last === key) return;
 		if (this.painted && !await this.remove())
 			return this.unavailable('无法清除上一帧临时标记');
 		if (this.disabled) return;
-		const marks = frames.flatMap(d => displayMarkers(d, this.placement.get(d.uid)!));
+		const marks = frames.flatMap(d => displayMarkers(d, this.placement.get(d.uid)!)).concat(extraMarks);
 		const color = { r: 24, g: 181, b: 206, alpha: 1 };
 		this.painted = await this.api.generateIndicatorMarkers(marks, color, 0.92, false, this.tab);
 		if (this.painted) {

@@ -126,14 +126,23 @@ export async function authorizedSource(q: Request) {
 	return page;
 }
 
-export async function respond(q: Request, action: () => Promise<unknown>, replyTopic = REPLY_TOPIC_V2) {
+export async function respond(
+	q: Request,
+	action: () => Promise<unknown>,
+	replyTopic = REPLY_TOPIC_V2,
+	getReceipt?: () => ActionReceipt | undefined,
+) {
 	const actionId = q.actionId ?? q.params?.actionId ?? q.id;
-	const send = (data: object) => eda.sys_MessageBus.publish(replyTopic, {
-		protocolVersion: PROTOCOL_VERSION,
-		id: q.id,
-		actionId,
-		...data,
-	});
+	const send = (data: object) => {
+		const receipt = getReceipt?.();
+		return eda.sys_MessageBus.publish(replyTopic, {
+			protocolVersion: PROTOCOL_VERSION,
+			id: q.id,
+			actionId,
+			...(receipt ? { receipt } : {}),
+			...data,
+		});
+	};
 	try {
 		const data = await action();
 		send({ ok: true, data });

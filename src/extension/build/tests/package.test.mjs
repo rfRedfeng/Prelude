@@ -3301,6 +3301,24 @@ if (compat) {
 			assert.ok(Math.abs(pin.volts - (lit ? 3.195 : 0)) < 0.005);
 			assert.ok(Math.abs(lamp.ma - (lit ? 3.514 : 0)) < 0.005);
 		}
+		// Changing load resistance while paused immediately settles real LED current (0 us step).
+		const resOn = await request('input', { runId, ref: sensor.ref, name: 'temperature', value: 30 });
+		assert.ok(resOn.runId === runId);
+		await request('advance', { runId, us: 200000 });
+		us += 200000;
+		const beforeR = await request('result', { runId });
+		const ledRef = board.leds[0].ref;
+		const rRef = board.resistors.find(r => r.ohms === 330)?.ref;
+		if (rRef) {
+			const settled = await request('input', { runId, ref: rRef, name: 'ohms', value: 1000 });
+			assert.equal(settled.us, beforeR.us);
+			assert.ok(settled.sampleSeq > beforeR.sampleSeq);
+			const lamp1k = settled.leds.find(p => p.ref === ledRef);
+			assert.ok(lamp1k.lit && lamp1k.ma > 1.0 && lamp1k.ma < 1.5);
+			const restoredR = await request('input', { runId, ref: rRef, name: 'ohms', value: 330 });
+			const lamp330 = restoredR.leds.find(p => p.ref === ledRef);
+			assert.ok(Math.abs(lamp330.ma - 3.514) < 0.01);
+		}
 		// Stale runId rejected on pause/stop.
 		await request('pause', { runId: 'stale-run' }, false);
 		await request('stop', { runId: 'stale-run' }, false);

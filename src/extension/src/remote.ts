@@ -127,6 +127,7 @@ export class RemoteCoordinator {
 			sheetVersion: nativeView?.sheetVersion || undefined,
 			sourceVersion: nativeView?.sourceVersion || undefined,
 			targetVersion: nativeView?.targetVersion || undefined,
+			sync: nativeView ? nativeView.syncStatus() : undefined,
 			state: w.runState,
 			runId: w.runId ?? null,
 			lastRunId: w.lastRunId ?? null,

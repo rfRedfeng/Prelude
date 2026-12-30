@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { SheetDisplays } from '../../src/sheet-displays.ts';
-import { displayMarkers } from '../../src/display-markers.ts';
+import { componentMarkers, displayMarkers } from '../../src/display-markers.ts';
 
 const placement = { x: 50, y: 10, xx: 1, xy: 0, yx: 0, yy: -1 };
 const frame = { uid: 'a', ref: 'SCREEN', width: 8, height: 1, pixels: [0x8F], on: true };
@@ -85,4 +85,31 @@ test('清理失败停止叠帧，退出时重试同一页', async () => {
 	assert.equal(notices.length, 1);
 	await canvas.close();
 	assert.equal(remove, 2);
+});
+
+test('componentMarkers 按真实 LED 电流和开关通断绘制 line 指示，停机和断开时清除', async () => {
+	const board = {
+		leds: [{ uid: 'led1', ref: 'LED1', x: 100, y: 200, pins: [] }],
+		switches: [{ uid: 'sw1', ref: 'SW1', x: 300, y: 200, pins: [{ number: '1', x: 280, y: 200 }, { number: '3', x: 320, y: 200 }] }],
+	};
+	const off = componentMarkers(board, { state: { currents: new Map([['led1', 0]]) }, closed: new Set() });
+	assert.equal(off.marks.length, 0);
+
+	const on = componentMarkers(board, { state: { currents: new Map([['led1', 3.5]]) }, closed: new Set(['sw1']) });
+	assert.equal(on.marks.length, 9);
+	assert.ok(on.marks.every(m => m.type === 'line'));
+	assert.ok(on.marks.some(m => m.startX === 280 && m.endX === 320));
+	assert.notEqual(on.key, off.key);
+
+	const { canvas, events } = sheet({}, 'target', new Map());
+	canvas.bindRun('run-1');
+	await canvas.refresh(() => [], true, 'run-1', 1, () => on);
+	assert.equal(events.length, 1);
+	assert.equal(events[0].marks.length, 9);
+	// Stale runId ignored.
+	await canvas.refresh(() => [], true, 'run-old', 2, () => off);
+	assert.equal(events.length, 1);
+	// Clearing to zero marks removes previous overlay.
+	await canvas.refresh(() => [], true, 'run-1', 2, () => off);
+	assert.deepEqual(events[1], { clear: 'target' });
 });

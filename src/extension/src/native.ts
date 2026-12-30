@@ -16,6 +16,7 @@ import { solve } from './circuit.ts';
 import { coordinate } from './coordinator.ts';
 import { channels, intensity, plan, savedSupplies } from './devices.ts';
 import { displayLayout } from './display-layout.ts';
+import { componentMarkers } from './display-markers.ts';
 import { Draft } from './draft.ts';
 import { canonicalWire, instrumentWires, matchesMeterLeads, routes } from './instrument-wires.ts';
 import { connect, locate } from './instrument.ts';
@@ -592,11 +593,13 @@ export class NativePage {
 	}
 
 	// No host XML, output channel IDs or native engine session are needed.
-	connectOutputs() {
+	connectOutputs(runId?: string) {
 		this.connected = true;
-		if (this.board.pinSimulation && this.board.parts.some(p => p.model === 'display')) {
+		if (this.board.pinSimulation && (this.board.parts.some(p => p.model === 'display') || this.board.leds.length || this.board.switches.length)) {
 			this.displays = new SheetDisplays(this.map.target, eda.dmt_EditorControl, displayLayout(this.board),
 				message => eda.sys_Message.showToastMessage(message, undefined, 5));
+			if (runId)
+				this.displays.bindRun(runId);
 		}
 	}
 
@@ -666,16 +669,16 @@ export class NativePage {
 		await displays?.close();
 	}
 
-	async renderDisplays(sim: Simulation, force = false) {
+	async renderDisplays(sim: Simulation, force = false, runId?: string, sampleSeq?: number) {
 		if (this.displays && this.ownsOutput && this.connected)
-			await this.displays.refresh(() => displayReadings(sim), force);
+			await this.displays.refresh(() => displayReadings(sim), force, runId, sampleSeq, () => componentMarkers(this.board, sim));
 	}
 
-	async renderOutputs(sim: Simulation, frame: Frame) {
+	async renderOutputs(sim: Simulation, frame: Frame, runId?: string, sampleSeq?: number) {
 		if (!this.ownsOutput || !this.connected || !sim.engine)
 			return;
 		if (this.displays)
-			await this.renderDisplays(sim, this.paused);
+			await this.renderDisplays(sim, this.paused, runId, sampleSeq);
 		if (typeof PRELUDE_COMPAT === 'undefined' || !PRELUDE_COMPAT || (!this.forwardMeters && !this.lights.size))
 			return;
 		for (const [uid, channel] of this.lights) {
