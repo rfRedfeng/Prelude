@@ -4,7 +4,7 @@
 
 | 层 | 代码位置 | 边界 |
 | --- | --- | --- |
-| 宿主与接入 | [嘉立创扩展](../src/extension/README.md)、[CLI](../src/cli/)、[独立 MCP](../src/tools/cosim-mcp/)、[图页 MCP](../src/tools/eda-cosim-mcp/)、[通信](../src/adapters/transport/)、[验收](../src/verification/) | 读取图纸、资源和输入，选择组件，展示或判定结果 |
+| 宿主与接入 | [嘉立创扩展](../src/extension/README.md)、[CLI](../src/cli/)、[Prelude MCP](../src/tools/cosim-mcp/)、[通信](../src/adapters/transport/)、[验收](../src/verification/) | 读取图纸、资源和输入，选择组件，展示或判定结果 |
 | 共享仿真核心 | [电路](../src/core/circuit/)、[组件注册](../src/core/registry/)、[会话](../src/core/api/)、[时钟](../src/core/runtime/)、[测量](../src/core/measurement/) | 校验实例、装配会话、对齐时刻、推进引脚与网络、采样、停止并释放资源 |
 | 可替换组件 | [主控](../src/kernel/)、[板外器件](../src/core/devices/)、[电路求解](../src/core/solver/)、[器件 SDK](../src/sensor-sdk/) | 实现共享契约。组件不读取编辑器、用户文件或网络凭据 |
 

@@ -23,6 +23,10 @@ npm --prefix docs/manual run build
 
 基础检查需要 Bash、Node.js 24.14+ 的 24.x 和 Python 3.12。修改 STM32 登记后，在根目录执行 `node src/tools/prelude/stm32.mjs --write` 同步实体封装表。变更主控或引擎登记后，运行 `node src/tools/prelude/targets.mjs --write` 更新[芯片清单](docs/manual/chips.md)。新增器件时给出正常接线、断线或错址、两个实例相互隔离的测试。注明验证发生在独立求解、模拟宿主、原生客户端还是实板。
 
+## 新固件和传感器
+
+按[登记与验收指南](docs/acceptance.md)添加固件源码、构建脚本、电路和判据。运行 `bash tools/accept.sh`。在 PR 中指出报告里对应的 `suites[].name`、固件绑定与预期首次偏差。需要修改判据时附规格书依据和变更前后的读数。
+
 ## 维护者
 
-公开仓库启用 Issues。建议为 `main` 配置拉取请求规则，要求 `source` 检查通过，禁用强推和删除。发布标签 `v*` 仅供维护者创建。GitHub 规则需在远程仓库单独启用。自有源码贡献遵循 [Apache-2.0](LICENSE)，新增依赖附上游版本、许可与修改说明。
+公开仓库启用 Issues。建议为 `main` 配置拉取请求规则，要求 `source` 和 `Firmware and sensors` 两项检查通过，禁用强推和删除。发布标签 `v*` 仅供维护者创建。GitHub 规则需在远程仓库单独启用。自有源码贡献遵循 [Apache-2.0](LICENSE)，新增依赖附上游版本、许可与修改说明。

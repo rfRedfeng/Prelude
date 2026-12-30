@@ -15,6 +15,7 @@
     <a href="#看日志和单步调试">调试</a> ·
     <a href="#器件仪器和协议">器件和仪器</a> ·
     <a href="#用-mcp-让-ai-复测电路">MCP</a> ·
+    <a href="#如何判断新固件或传感器通过了验收">CI 验收</a> ·
     <a href="#参与开发">参与开发</a>
   </p>
 </div>
@@ -173,7 +174,7 @@ arm-none-eabi-nm -n app.elf
 
 双击目标主控，在「固件日志」点「独立窗口」。每颗主控有自己的输出，可以关闭主控面板，保留日志窗口，同时观察电路。C3 / S3 的 ESP_LOG 可按级别、TAG 或内容过滤，普通打印可到「串口」查看。停机前按需导出 TXT 或 JSONL。导出包含保留的完整记录，分享前先检查串口与接线信息。
 
-**一次实际的排查过程**　下面是 F103C8 整机模型执行 CubeMX 温控程序时，独立 MCP 读到的固件输出和电路测量值。
+**一次实际的排查过程**　下面是 F103C8 整机模型执行 CubeMX 温控程序时，Prelude MCP 读到的固件输出和电路测量值。
 
 ```text
 SHT31 ACK T=30.00 C LED=ON  PA5 3.195 V  D1 3.514 mA
@@ -247,33 +248,29 @@ node cli/cosim.mjs verify \
 
 ## 用 MCP 让 AI 复测电路
 
-Prelude 提供两个本地 stdio 服务。根据你要验证的对象选择一个。
+**Prelude MCP 只需配置一个连接。** 你可以让 AI 先复测提交的固件，找到第一次不符合预期的读数，再核对嘉立创里指定图页的接线和日志。
 
-|  | 独立 MCP | 嘉立创图页 MCP |
-| --- | --- | --- |
-| 适用场景 | 固定用例回归、固件对比、自动排查首次偏差 | 检查当前工程的位号、绑定、接线与主控状态 |
-| 运行条件 | Node.js 24、CircuitIR 电路、固件和引擎资源 | Python 3.10+、嘉立创专业版和已启用的插件 |
-| 第一步 | `cosim_capabilities` 查询能力，`cosim_validate` 预检 | `cosim_sessions` 和 `cosim_status` 确定窗口、工程和图框 |
-| 执行与观察 | `cosim_verify` 运行用例，`cosim_report` 读取报告。用 `cosim_debug_step` 单步 | `cosim_bindings` 核查接线，`cosim_preflight` 预检，`cosim_result` 读取结果，`cosim_page_debug` 调试 |
-| 时间参数 | `cosim_debug_advance` 的 `timeUs` 是目标绝对时刻 | `cosim_advance` 的 `us` 是本次推进的相对增量 |
+| 想做什么 | 让 AI 怎么查 |
+| --- | --- |
+| 复现一份实验 | 用 `cosim_capabilities` 确认能力，`cosim_validate` 核对资源，`cosim_verify` 运行用例，`cosim_report` 读证据 |
+| 查程序为什么没点亮灯 | 用 `cosim_debug_start` 打开调试会话，保留 `sessionId`。单步执行 `cosim_debug_step`，用 `cosim_debug_inspect` 查看寄存器、引脚和电流，结束时 `cosim_debug_stop` |
+| 检查当前工程 | 用 `cosim_sessions`、`cosim_status` 确认窗口和图框，`cosim_bindings` 查网络，`cosim_preflight` 预检，`cosim_result` 读取结果 |
+| 对照图页与固件 | 若顶部正在运行，只观察结果。停机后用 `cosim_start` 启动验收，`cosim_input` 改输入，`cosim_page_debug` 检查支持调试的主控，最后 `cosim_stop` |
 
 <details>
-<summary><strong>展开查看 MCP 客户端配置与调试会话顺序</strong></summary>
+<summary><strong>展开查看 Prelude MCP 配置和权限</strong></summary>
 
-以下配置适用于支持 TOML 的客户端。把仓库和资源路径改成本机绝对路径。可仅保留需要的一节。
+使用 `main` 分支源码、Node.js 24.14+ 的 24.x 和 Python 3.10+。把路径换成本机实际路径，资源目录放已准备好的引擎和固件。MCP 工具随源码提供，安装插件不会自动配置客户端。
 
 ```toml
 [mcp_servers.prelude]
 command = "node"
-args = ["D:/Prelude/src/tools/cosim-mcp/server.mjs", "--resources", "D:/Prelude/src/lab/debug-engines"]
-
-[mcp_servers.prelude_page]
-command = "python"
-args = ["D:/Prelude/src/tools/eda-cosim-mcp/server.py", "--stdio"]
+args = ["D:/Prelude/src/tools/cosim-mcp/server.mjs", "--eda", "--resources", "D:/Prelude/src/lab/debug-engines"]
 ```
 
-- **独立调试**　用 `cosim_debug_start` 传入电路与清单，保存返回的 `sessionId`。用 `cosim_debug_inspect` 检查当前核，`cosim_debug_input` 修改输入，`cosim_debug_advance` 推进到指定时刻，再读引脚和电流。完成后调用 `cosim_debug_stop`。
-- **图页验收**　先读 `hostActive`。若顶部正在运行，只观察状态与结果。要独立推进该页，先停止顶部运行，再用 `cosim_start`、`cosim_input`、`cosim_advance`、`cosim_result` 和 `cosim_stop`。转换、放置或应用映射会写图，先核对工程副本和操作范围。
+启用 `--eda` 后，同一连接可发现 28 个工具。操作图页还需要嘉立创专业版及已启用的插件。转换、放置和应用映射会改图，仅在获准的副本上操作。只复测本地用例时可去掉 `--eda`，无需启动桌面程序。
+
+`cosim_debug_advance` 的 `timeUs` 是目标绝对时刻，`cosim_advance` 的 `us` 是图页本次推进的增量。不要混用会话标识。
 
 </details>
 
@@ -281,7 +278,7 @@ args = ["D:/Prelude/src/tools/eda-cosim-mcp/server.py", "--stdio"]
 
 > 先确认当前工程、图框和 U1 的固件，保持接线不变。若顶部正在运行，只读取状态。否则在同一次独立验收中，依次把 SHT31 调到 30、29、28 °C。每次等固件输出新读数，记录 LED 支路电流，核对亮、亮、灭。指出第一次不符的时刻和证据，最后停止你创建的会话。
 
-[两种 MCP 的上手步骤](docs/manual/headless.md) · [独立调试示例](src/tools/debug/README.md) · [图页 MCP 工具与参数](src/tools/eda-cosim-mcp/README.md)
+[Prelude MCP 上手步骤](docs/manual/headless.md) · [调试示例](src/tools/debug/README.md) · [图页工具与参数](src/tools/eda-cosim-mcp/README.md)
 
 ## 参与开发
 
@@ -289,7 +286,7 @@ Prelude 采用[三层架构](docs/architecture.md)。想加一颗传感器、换
 
 | 层次 | 职责 | 代码入口 |
 | --- | --- | --- |
-| 宿主与接入 | 读取图纸、处理交互、装配会话，把结果交给人或工具 | [EDA 扩展](src/extension/README.md) · [CLI 装配器](src/cli/assembly.mjs) · [独立 MCP](src/tools/cosim-mcp/) · [图页 MCP](src/tools/eda-cosim-mcp/) |
+| 宿主与接入 | 读取图纸、处理交互、装配会话，把结果交给人或工具 | [EDA 扩展](src/extension/README.md) · [CLI 装配器](src/cli/assembly.mjs) · [Prelude MCP](src/tools/cosim-mcp/) |
 | 共享仿真核心 | 表达器件和网络、校验绑定、推进时钟、采集信号与验收 | [注册表](src/core/registry/) · [电路](src/core/circuit/) · [运行时](src/core/runtime/) · [测量](src/core/measurement/) · [验收](src/verification/) |
 | 可替换组件 | 实现指令执行、引脚响应、板外器件和电路求解 | [主控接口](src/kernel/port.ts) · [器件目录](src/core/devices/catalogue.ts) · [器件 SDK](src/sensor-sdk/) · [求解器接口](src/core/solver/solver.ts) |
 
@@ -311,6 +308,22 @@ npm --prefix docs/manual run build
 ```
 
 基础检查还需要 Bash 和 Python 3.12。构建完整插件需要另行准备固定版本的引擎、ROM 和示例固件，按[资源清单](src/REBUILD-INPUTS.sha256)核对摘要。Git 维护源码与示例工程，安装包和校验文件按版本通过 Releases 管理。
+
+### 如何判断新固件或传感器通过了验收
+
+在 PR 的 **Checks** 中打开 **Firmware and sensors**。CI 会从源码构建仿真引擎和固件，按登记用例跑正常电路，再逐次断开一根信号线。维护者可以下载 `prelude-acceptance`，在 `report.json` 里核对本次提交的固件、型号和首次偏差。在本地装好 [Arm GCC 和 Rust 等依赖](docs/acceptance.md)后，从仓库根目录运行同一条命令。
+
+```bash
+bash tools/accept.sh
+```
+
+| 示例 | 正常电路 | 断线后应该发现什么 |
+| --- | --- | --- |
+| [F103 四灯](src/examples/f103/sensor-buses/acceptance.json) | 16 步检查灯电流与传感器读数 | 断开 LX1 的 SDA 后，250 ms 时 D1 从约 3.51 mA 降至 0 |
+| [F429 外部中断](src/examples/f429/generator/acceptance.json) | 5 步检查 PH2 电平和中断计数 | 断开 FG1 的 OUT 后，200 µs 时应有的第一个中断没有发生 |
+| [F429 多总线](src/examples/f429/sensor-buses/acceptance.json) | 19 步检查 I²C、单线、SPI 和 Flash | 逐个断开 BH1750、BMP280、DHT11、L3GD20 和 W25Q32JV 的信号线，核对各自的首个异常读数 |
+
+**通过条件**　正常步骤全部命中、每次断线都在预期位置失败、会话已停止、受检查的器件登记没有遗漏。缺固件、缺观测、断线仍通过都会使检查失败。新增固件请附 `acceptance.json` 和构建脚本。只跑已有示例无法证明新固件有效。[怎样登记用例和审核报告](docs/acceptance.md)
 
 **想参加但还不写代码？** 可以[报告故障](https://github.com/rfRedfeng/Prelude/issues/new?template=bug.yml)、[提出实验或教程建议](https://github.com/rfRedfeng/Prelude/issues/new?template=feature.yml)，或给已有用例补上断线、错址和边界输入。请使用脱敏的最小电路，保留软件版本和复现步骤。
 

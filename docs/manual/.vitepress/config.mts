@@ -37,7 +37,7 @@ export default defineConfig({
         { text: '器件、屏幕与测量', link: '/measure' },
         { text: 'V01 信号发生器', link: '/generator' },
         { text: '传感器与 SPI Flash', link: '/sensor-buses' },
-        { text: 'CLI 和两种 MCP', link: '/headless' },
+        { text: 'CLI 与 Prelude MCP', link: '/headless' },
       ] },
       { text: '开发者指南', items: [
         { text: '接入共享组件', link: '/developer' },

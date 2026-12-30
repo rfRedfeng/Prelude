@@ -1,8 +1,8 @@
 # Prelude · 整机仿真与指令调试
 
-想在嘉立创 EDA 里搭建温控灯，请先看[安装与操作](#在嘉立创-eda-里操作)。想验证自己的固件，先用下列示例核对模型、接线与计时。独立 MCP 和插件共用调试接口，无需在固件内加入调试代码。试用独立 MCP 时无需安装插件。
+想在嘉立创 EDA 里搭建温控灯，请先看[安装与操作](#在嘉立创-eda-里操作)。想验证自己的固件，先用下列示例核对模型、接线与计时。Prelude MCP 和插件共用调试接口，无需在固件内加入调试代码。只复测本地用例时无需安装插件。
 
-[上游整机与 CubeMX、ESP-IDF 示例](上游整机.md)　·　[常规调试型号](型号清单.md)　·　[接入 MCP](#给-ai-客户端接入独立-mcp)
+[上游整机与 CubeMX、ESP-IDF 示例](上游整机.md)　·　[常规调试型号](型号清单.md)　·　[接入 MCP](#配置-prelude-mcp)
 
 | 选择模型 | 示例参数 | 验证范围 |
 | --- | --- | --- |
@@ -94,7 +94,7 @@ node tools/debug/demo.mjs s31
 ### 安装与回退
 
 1. 使用独立 Windows 用户配置，保存工程副本并备好原安装包。参考环境为嘉立创 EDA 专业版 4.1.128，扩展清单声明 `^4.1.0`。插件共用扩展 ID `da6f02cde1cd4384abe56140588973b1`，导入会替换同 ID 扩展。
-2. 打开「高级 → 扩展管理器 → 导入」，选择 `Prelude-v1.0.0.eext`，核对「Prelude 1.0.0」，启用并重启客户端。打开 SimulIDE 仿真页，从「高级 → 嵌入式仿真」进入。在扩展管理器的「配置」中勾选「显示在顶部菜单」后，可从顶部直接进入。本包的电路 JSON 供独立 MCP 读取，不能作为 EDA 工程导入。
+2. 打开「高级 → 扩展管理器 → 导入」，选择 `Prelude-v1.0.0.eext`，核对「Prelude 1.0.0」，启用并重启客户端。打开 SimulIDE 仿真页，从「高级 → 嵌入式仿真」进入。在扩展管理器的「配置」中勾选「显示在顶部菜单」后，可从顶部直接进入。本包的电路 JSON 供Prelude MCP 读取，不能作为 EDA 工程导入。
 3. 要回退时停止仿真、结束调试，重新导入原安装包并重启。保留工程副本和固件源文件，避免依赖当前机器上的缓存。
 
 ### 从空白页搭建温控灯
@@ -140,15 +140,9 @@ node tools/debug/demo.mjs s31
 | STM32F411CE 通用 GPIO 调试转接 | PA0 接开关，PA5 驱动灯 | `f411ce.bin` |
 | ESP32-C6 调试转接 | IO4 接开关，IO5 驱动灯，IO2 输出短脉冲 | `c6-gpio.bin` |
 
-## 给 AI 客户端接入独立 MCP
+## 配置 Prelude MCP
 
-在客户端中配置本地 stdio 服务。将示例路径改成仓库的实际路径，确保客户端能启动 Node.js 24。无需开放网络端口。每条连接只持有一个暂停的调试会话。
-
-```toml
-[mcp_servers.prelude_debug]
-command = "node"
-args = ["D:/Prelude/src/tools/cosim-mcp/server.mjs", "--resources", "D:/Prelude/src/lab/debug-engines"]
-```
+按[操作手册](../../../docs/manual/headless.md#配置-prelude-mcp)连接，`--resources` 指向已构建的 `src/lab/debug-engines` 绝对路径。每条连接只持有一个暂停的固件调试会话。
 
 进入同一 MCP 连接后，读取 `lab/debug-engines/s3.json` 和 `s3.assets.json`，把解析出的两个对象分别作为 `circuit` 和 `assets` 传入 `cosim_debug_start`。资源目录由启动者指定，工具参数只接受资源标识和摘要。返回 `sessionId` 和 `controllers`，从中取实际 UID、核数、PC 对齐要求、RAM 区间及能力。调试接口接受十进制整数地址。可以参考 `tools/debug/demo.mjs` 的完整调用。
 
@@ -166,7 +160,7 @@ args = ["D:/Prelude/src/tools/cosim-mcp/server.mjs", "--resources", "D:/Prelude/
 
 ## 从 MCP 操作当前 EDA 图页
 
-Python 3.10 以上使用 `python tools/eda-cosim-mcp/server.py --stdio`。客户端可执行文件不在默认目录时设置 `LCEDA_PRO_EXE`。可先用 `python tools/eda-cosim-mcp/server.py --list` 在离线状态核对工具。图页调试依赖装有对应插件的专业版和官方桥接能力。
+在上述配置中保留 `--eda`，准备 Python 3.10+。客户端可执行文件不在默认目录时设置 `LCEDA_PRO_EXE`。可先用 `python tools/eda-cosim-mcp/server.py --list` 在离线状态核对工具。图页调试依赖装有对应插件的专业版和官方桥接能力。
 
 1. 依次用 `cosim_sessions`、`cosim_status` 查出 session、frame、主控 uid，确认 `capabilities.pageDebug` 和该主控的 `debug`。核对图页和固件后用 `cosim_start` 启动独立会话。先停止顶部运行和手动调试。
 2. 发送 `cosim_page_debug`，参数为 `{"session":"S","frame":"F","uid":"U","op":"inspect","core":0}`。将标识换成实际值。可传 `address` 读取 16 字节。将 op 换成 `step` 单步，或用 `runToPC` 和整数地址在 1000 步内查找停点。
@@ -174,7 +168,7 @@ Python 3.10 以上使用 `python tools/eda-cosim-mcp/server.py --stdio`。客户
 
 ## 换固件与引擎
 
-- 使用与芯片、启动方式和已支持外设相匹配的固件。C3、S3 的独立 MCP 可直接使用从地址 0 烧录的合并 BIN。F103 与 F429 使用各自主 Flash 镜像。复制一份配置，修改 `firmware[].asset` 和对应的 `resources[].id`、`sha256`，保留目标和引擎匹配。可用 PowerShell 的 `Get-FileHash -Algorithm SHA256`，将摘要转为小写。新固件先结束旧会话再创建实例。
+- 使用与芯片、启动方式和已支持外设相匹配的固件。调试 C3、S3 时可直接使用从地址 0 烧录的合并 BIN。F103 与 F429 使用各自主 Flash 镜像。复制一份配置，修改 `firmware[].asset` 和对应的 `resources[].id`、`sha256`，保留目标和引擎匹配。可用 PowerShell 的 `Get-FileHash -Algorithm SHA256`，将摘要转为小写。新固件先结束旧会话再创建实例。
 - 调试接口读取引擎现有状态。STM32 整机复用上游 stm32-emu，ESP 使用相应型号的 esp32sim。统一调度器通过引脚与电路交换电平，调试层按 `kernel/port.ts` 的 `ProcessorDebug` 提供只读快照、指令边界、计数和地址规则。没有安全读取能力时不暴露对应操作。调试操作不写处理器内存，不读任意外设地址，不需要在固件中插桩。
 - 当前提供指令级仿真，未提供源码级断点、任意寄存器写入、完整外设仿真和实物 JTAG。S3 两核共享内存与仿真时间。引擎功能计时不能当作实物周期或功耗测量。模型未覆盖的固件可能在启动或外设初始化阶段停住。
 
@@ -186,7 +180,7 @@ Python 3.10 以上使用 `python tools/eda-cosim-mcp/server.py --stdio`。客户
 - **重编常规引擎**。在完整开发环境执行 `bash tools/debug/build.sh`，重建 C3、S3、F103 及常规调试引擎、242 份 STM32 GPIO 程序和 ESP 启动示例。准备 Rust 1.101.0、wasm32-unknown-unknown 目标、GNU Arm Embedded 工具链、esp-rom-elfs 20260528 目录（可设 `ESP_ROM_DIR`）、`lab/c3-core/core.tar.gz` 和 `lab/stm32-f1/hal/core.tgz`。P4 rev3 启动示例可复用随包文件，或执行 `bash tests/upstream/esp/build.sh p4rev3-hello` 生成。F429 专用模型复用课堂内核。
 - **重编 STM32 上游整机**。按 `tests/upstream/alternate/README.md` 准备固定归档 `lab/upstream/alternate/stm32.tgz`，备好 Rust 的离线依赖、wasm32-unknown-unknown 目标与 wasm-bindgen 0.2.126（可设 `WASM_BINDGEN` 指定可执行文件）。在已安装扩展构建依赖的环境运行 `python3 kernel/machine/build.py`。若还需刷新演示清单，先按 ESP-IDF 说明生成八项本地测试数据，再执行 `node tools/debug/machines.mjs`。该命令会更新 `lab/debug-engines/` 中的示例。
 
-独立 MCP 测试使用真实 stdio 进程。离线界面与模拟宿主测试不能替代 Windows 原生客户端验收。本指南的命令行结果不涵盖原生客户端或实物板卡，客户端实测范围以对应版本的验收记录为准。第三方材料与外发限制见[许可说明](../../../licenses/README.md)。
+Prelude MCP 测试使用真实 stdio 进程。离线界面与模拟宿主测试不能替代 Windows 原生客户端验收。本指南的命令行结果不涵盖原生客户端或实物板卡，客户端实测范围以对应版本的验收记录为准。第三方材料与外发限制见[许可说明](../../../licenses/README.md)。
 
 ## 从源码复验
 

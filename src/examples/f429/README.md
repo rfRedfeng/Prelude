@@ -43,7 +43,7 @@ node cli/cosim.mjs verify --resources "$lab" --assets "$lab/normal.assets.json" 
   --circuit examples/f429/circuit.json --case examples/f429/course.case.json
 ```
 
-替换为 `one-output.assets.json` 或 `corrupt.assets.json`，应返回退出码 1。检查 `firstDifference` 和 `evidence.samples`。修改测试副本中的一个端子后，把 `--circuit` 指向副本，保持固件与判据不变。[完整的复测测试](../../tests/f429/assembly.test.mjs)同时验证了 CLI 和独立 MCP 的原始证据。
+替换为 `one-output.assets.json` 或 `corrupt.assets.json`，应返回退出码 1。检查 `firstDifference` 和 `evidence.samples`。修改测试副本中的一个端子后，把 `--circuit` 指向副本，保持固件与判据不变。[完整的复测测试](../../tests/f429/assembly.test.mjs)同时验证了 CLI 和Prelude MCP 的原始证据。
 
 ## 把实验换成自己的电路
 

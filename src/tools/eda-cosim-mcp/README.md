@@ -1,6 +1,6 @@
-# Prelude 图页 MCP
+# Prelude MCP 图页工具
 
-这个可选工具让外部 Agent 通过嘉立创专业版的官方 MCP 调用已安装的 Prelude 插件。需要支持该接口的插件和 Python 3.10+，无需 pip、常驻服务或网络端口。正常在 EDA 内操作插件时无需运行本工具。
+图页适配器让外部 Agent 通过嘉立创专业版的官方 MCP 调用已安装的 Prelude 插件。需要支持该接口的插件和 Python 3.10+，无需 pip、常驻服务或网络端口。正常在 EDA 内操作插件时无需运行本工具。
 
 `initialize` 返回的 `serverInfo.version` 与同一源码版本的 Prelude 插件同步。该值表示本地适配器的版本，不代表当前客户端已安装的版本。`protocolVersion` 仍按 MCP 协议协商。
 
@@ -42,21 +42,9 @@ python3 -B server.py cosim_preflight '{"session":"S","frame":"F"}'
 python3 -B run_case.py --session S --project P --frame F --case ../../examples/acceptance/thermal-lab.json
 ```
 
-## 用作 stdio 服务
+## 客户端接入
 
-将项目的实际绝对路径填入 MCP 客户端配置。下面使用 WSL，原生 Windows 可将命令改为 `python` 并使用 Windows 路径。
-
-```json
-{
-  "mcpServers": {
-    "eda-cosim": {
-      "command": "python3",
-      "args": ["-B", "/path/to/EDA-Cosim/tools/eda-cosim-mcp/server.py"],
-      "env": {"LCEDA_PRO_EXE": "/mnt/d/Program Files/lceda-pro/lceda-pro.exe"}
-    }
-  }
-}
-```
+按[操作手册](../../../docs/manual/headless.md#配置-prelude-mcp)配置 Prelude MCP，使用 `--eda` 启用本目录的图页适配器。
 
 默认在 D 盘的 `Program Files/lceda-pro` 寻找客户端，安装在其他位置时设置 `LCEDA_PRO_EXE`。只有实际调用工具时才会启动官方 stdio 子进程。同一个 MCP 连接按顺序复用该进程。桥接层只暴露固定命令，调用者无法提交脚本或指定其他扩展。
 

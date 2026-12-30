@@ -7,4 +7,4 @@
 - [处理器装配](src/processor-packages.ts)和[器件适配](src/registry.ts)消费共享组件。窗口在 `iframe/`，不负责推进时钟。
 - [构建资源](config/runtime.ts)按摘要核对输入。[打包](build/packaged.ts)校验随附的引擎与许可。安装前备份同 ID 的原版。
 
-本目录的 npm 包版本属于 SDK。Prelude 产品版本见 [extension.json](extension.json)，由[版本工具](../tools/version.py)同步 CLI 和两个 MCP。
+本目录的 npm 包版本属于 SDK。Prelude 产品版本见 [extension.json](extension.json)，由[版本工具](../tools/version.py)同步 CLI 和Prelude MCP。

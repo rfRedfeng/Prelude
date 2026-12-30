@@ -4,7 +4,7 @@
 
 ## 维护者流程
 
-1. 在发行分支运行 `python3 src/tools/version.py` 核对扩展、CLI 和两个 MCP 的版本。发布新版本时，按变更选择 `patch`、`minor` 或 `major`，只递增一次。同步 [CHANGELOG](../CHANGELOG.md)。扩展 SDK 的 npm 版本独立维护。
+1. 在发行分支运行 `python3 src/tools/version.py` 核对扩展、CLI 和Prelude MCP 的版本。发布新版本时，按变更选择 `patch`、`minor` 或 `major`，只递增一次。同步 [CHANGELOG](../CHANGELOG.md)。扩展 SDK 的 npm 版本独立维护。
 2. 按[构建说明](../src/README.md)在同一提交重建 EEXT，确认测试结果和跳过原因。运行 `python3 tools/release.py` 校验包内版本、引擎摘要、图标和许可文件。目录已存在时脚本拒绝覆盖。
 3. 核对来源、对应源码、打包资源和[分发条件](../licenses/README.md)。模拟测试、原生安装和实物验证分开记录。检查干净客户端上的安装、图页转换、三个示例和回退。
 4. 合并到 `main` 后从干净检出运行 `python3 src/tools/version.py tag` 创建本地附注标签。推送选定标签后，[工作流](../.github/workflows/release.yml)运行源码检查，核对标签与四处产品版本，只创建 Release 草稿。

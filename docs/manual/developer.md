@@ -1,6 +1,6 @@
 # 开发者指南
 
-组件及求解逻辑放在共享代码中。嘉立创的库、窗口、文件和菜单由插件适配。命令行和独立 MCP 共用独立装配器。当前两种装配器调用同一套底层时钟和求解器，各自负责入口所需的映射和会话生命周期。
+组件及求解逻辑放在共享代码中。嘉立创的库、窗口、文件和菜单由插件适配。命令行和 Prelude MCP 的本地验收共用独立装配器。当前两种装配器调用同一套底层时钟和求解器，各自负责入口所需的映射和会话生命周期。
 
 [模型登记](chips.md)区分器件型号、实际脚位、固件目标和执行后端。开发前可在仓库根目录运行 `node src/cli/cosim.mjs capabilities` 查看已装配的器件、引擎与实验目标。变更后执行 `node src/tools/prelude/targets.mjs --write` 同步芯片表，STM32 实体封装另用 `node src/tools/prelude/stm32.mjs --write`。从 `src/` 运行 `node --test --test-isolation=none tests/registry/*.test.mjs` 验证共享装配。
 
@@ -26,6 +26,12 @@
 5. 用同一份固件、拓扑和仿真时刻对照两端的读数。断开一根线或改错地址，核对故障证据。验证两颗器件不共享状态。
 
 开发屏幕时由组件解释控制命令、生成帧，插件和无头观察消费同一份帧。开发主动仪器时由调度器推进输出边沿，再由节点求解器计算带载电压和电流。示波器和验收器读同一份采样。
+
+### 用 CI 验证登记
+
+在仓库根目录运行 `bash tools/check.sh` 检查登记和接口，再用 `bash tools/accept.sh` 编译固件并执行正常与断线用例。准备 Node.js 24.14+ 的 24.x、Python 3.12、Arm GNU 工具链、curl 和 Rust 的 `wasm32-unknown-unknown` 目标。首次构建需联网下载固定版本的处理器源码。
+
+参考 `src/examples/f429/sensor-buses/acceptance.json`。新建用例时在同目录提供 `build.sh`、`circuit.json` 与 `check.case.json`。在 PR 检查中打开 `Firmware and sensors`，核对 `prelude-acceptance` 报告中自己的固件绑定、断线后第一次偏差和 `missing` 列表。完整登记规则见仓库 `docs/acceptance.md`。
 
 ## 从原图接入商城器件
 

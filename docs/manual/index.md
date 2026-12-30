@@ -39,5 +39,5 @@ features:
 | --- | --- |
 | 学生第一次上手 | [温控灯教程](quickstart.md) → [接仪器并核对读数](measure.md) |
 | 验证自己的程序 | [查芯片](chips.md) → [核对原图脚号](conversion.md) → [加载固件](firmware.md) → [看日志与单步](debug.md) |
-| 在 CI 或 AI 中复测 | [命令行、独立 MCP 与图页 MCP](headless.md) |
+| 在 CI 或 AI 中复测 | [命令行与 Prelude MCP](headless.md) |
 | 新增器件或编写文档 | [开发者指南](developer.md) · [器件开发计划](roadmap.md) · [文档站维护](publishing.md) |

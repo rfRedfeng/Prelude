@@ -1,8 +1,13 @@
 # 版本记录
 
+## main · 尚未发布
+
+- [Prelude MCP](docs/manual/headless.md) 在一个连接内支持用例验收、指令调试与获授权的图页操作。
+- [固件与传感器 CI](docs/acceptance.md) 从源码编译 F103、F429，核对正常运行、单引脚断线和共享器件登记覆盖。
+
 ## Prelude 1.0.0 · 2026-12-30
 
-- 仿真与调试统一到一个 `Prelude-v1.0.0.eext`。插件、CLI 及两个 MCP 共用产品版本。
+- 仿真与调试统一到一个 `Prelude-v1.0.0.eext`。插件、CLI 及 Prelude MCP 共用产品版本。
 - 合并多芯片调试、上游整机适配、ESP 镜像装配与 Flash 存储，保留按主控实例加载和独立仪器操作。
 - CLI 和插件共用器件清单。独立宿主可按需注入处理器、模型与求解器。
 - 增加 Prelude 图标、三段实录、贡献模板、源码 CI 和版本标签对应的 Release 草稿。

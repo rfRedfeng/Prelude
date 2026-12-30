@@ -1,6 +1,6 @@
-# CLI、独立 MCP 与图页 MCP
+# CLI 与 Prelude MCP
 
-CLI 和独立 MCP 都可以读取 CircuitIR、固件资源清单和测试用例。嘉立创图页 MCP 用于读取和验收桌面端指定的仿真页。
+在命令行复现电路后，可以让 AI 在同一个 Prelude MCP 连接中运行用例、定位固件偏差和核对指定图页。
 
 ## 按键灯教程
 
@@ -29,15 +29,21 @@ node cli/cosim.mjs verify \
 | `fail` | 实际观测与已声明判据不符，查 `firstDifference` |
 | `unverified` | 支持能力或观测不足，查缺失项与原始证据 |
 
-## 独立 MCP
+## 配置 Prelude MCP
 
-在支持 stdio MCP 的客户端设置 Node.js 命令，将资源目录换成本机绝对路径。
+使用 `main` 分支的源码。把以下配置加入支持 TOML 和 stdio 的客户端，将仓库和资源路径改为本机绝对路径。若以前分别配置过相关工具，保留下面这一项即可。源代码不附带本地调试镜像。
 
 ```toml
-[mcp_servers.cosim]
+[mcp_servers.prelude]
 command = "node"
-args = ["/opt/prelude/src/tools/cosim-mcp/server.mjs", "--resources", "/opt/cosim-resources"]
+args = ["D:/Prelude/src/tools/cosim-mcp/server.mjs", "--eda", "--resources", "D:/Prelude/src/lab/debug-engines"]
 ```
+
+- 使用 Node.js 24.14+ 的 24.x。`--resources` 指向与固件清单匹配的资源目录。按键灯示例可改为含有 `button.bin` 与 `stm32f103.wasm` 的目录。
+- `--eda` 授予图页访问能力。需 Python 3.10+，解释器位置可用 `PRELUDE_PYTHON` 指定。使用图页前启用嘉立创专业版中的 Prelude，客户端安装在非默认位置时设置 `LCEDA_PRO_EXE`。
+- 重启连接，通过 `tools/list` 可看到 28 个工具。仅做本地验证时去掉 `--eda`，无需 Python，客户端无法通过请求自行开启图页权限。
+
+### 自动验收和调试固件
 
 先用 `cosim_capabilities` 确认装配，`cosim_validate` 预检，再用 `cosim_verify` 仿真并得到运行 ID。通过 `cosim_report` 取完整证据。只改一根线或一份固件后，可以传 `previousRunId` 重跑相同判据。
 
@@ -52,15 +58,9 @@ node src/tools/debug/demo.mjs c6-gpio
 
 第一条运行 F103C8 的 CubeMX 温控程序。30、29、28 °C 时，PA5 所接 D1 电流约为 3.514、3.514、0 mA。第二条运行 ESP32-C6 的 ESP-IDF 开关灯程序，开关闭合后 IO4 变高，IO5 驱动的 LED 亮起。
 
-## 嘉立创图页 MCP
+### 检查当前图页
 
-需要嘉立创专业版及已启用的 Prelude。用 Python 3.10+，将以下路径替换为本机绝对路径。客户端程序位置有变化时设置 `LCEDA_PRO_EXE`。先执行 `python3 src/tools/eda-cosim-mcp/server.py --list` 可离线查看 17 个工具的参数。
-
-```toml
-[mcp_servers.prelude_page]
-command = "python"
-args = ["D:/Prelude/src/tools/eda-cosim-mcp/server.py", "--stdio"]
-```
+继续使用上面的连接。读取工程数据前确认分享范围。图页操作超时后先检查工程状态，避免重复写入。
 
 1. `cosim_sessions` → `cosim_status` 定位窗口、工程和图框。用 `cosim_bindings` 核对实例与网络，`cosim_preflight` 预检。转换、放置或应用映射会写图，只在获准的工程副本上使用。
 2. 如果 `hostActive` 为真，仿真由顶部控制。查看 `hostClock.us` 和 `cosim_result`，需要单步时先停止顶部会话。

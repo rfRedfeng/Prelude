@@ -14,7 +14,7 @@
 
 ## 在独立求解里复现
 
-CircuitIR 与用例位于仓库的 `src/examples/f429/generator/`。使用 CLI 或独立 MCP 发送 FG1 的参数，输入名为 `mode`、`lowV`、`highV`、`frequencyHz`、`dutyPercent`、`pulseUs`、`outputOhms`。模式值为 `off`、`dc`、`pwm`、`pulse`。运行单次脉冲时提交 `trigger: true`。每步先施加输入，再推进仿真时间。
+CircuitIR 与用例位于仓库的 `src/examples/f429/generator/`。使用 CLI 或Prelude MCP 发送 FG1 的参数，输入名为 `mode`、`lowV`、`highV`、`frequencyHz`、`dutyPercent`、`pulseUs`、`outputOhms`。模式值为 `off`、`dc`、`pwm`、`pulse`。运行单次脉冲时提交 `trigger: true`。每步先施加输入，再推进仿真时间。
 
 ## 复核范围
 

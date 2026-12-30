@@ -1,8 +1,6 @@
-# AI 用独立 MCP 复测电路
+# Prelude MCP 工具参考
 
-[本机服务](../../../src/tools/cosim-mcp/server.mjs)用 Node.js 24 运行，标准输入输出传输逐行 JSON-RPC。它和[命令行](../cli/README.md)共用预检、执行器和[验收判据](../verification/README.md)。启动和仿真均可离线，无需嘉立创客户端、图页或工程标识。
-
-控制桌面端指定工程时请用[图页 MCP](../../../src/tools/eda-cosim-mcp/README.md)。两种入口的配置和时钟区别见[操作手册](../../manual/headless.md)。
+按[操作手册](../../manual/headless.md)配置一个[本机服务](../../../src/tools/cosim-mcp/server.mjs)，使用 stdio 传输逐行 JSON-RPC。固件复测与[命令行](../cli/README.md)共用预检、执行器和[验收判据](../verification/README.md)。启用 `--eda` 后，还可在同一连接中调用[图页工具](../../../src/tools/eda-cosim-mcp/README.md)。
 
 ## 接入与复现
 
@@ -16,13 +14,7 @@ F429 模型已在同一装配器中注册。按[课堂说明](../../../src/examp
 node --test --test-isolation=none tests/mcp/stdio.test.mjs
 ```
 
-工程师为客户端选择专用资源目录，只放已核准的固件和引擎。按键示例需要 `button.bin` 与 `stm32f103.wasm`。温控示例还要准备 `hal.bin`。支持 TOML 配置的 MCP 客户端如 Codex 可使用以下配置，将两处示例路径换成实际绝对路径。客户端进程应能找到 Node.js 24。
-
-```toml
-[mcp_servers.cosim]
-command = "node"
-args = ["/opt/prelude/src/tools/cosim-mcp/server.mjs", "--resources", "/opt/cosim-resources"]
-```
+工程师为客户端选择专用资源目录，只放已核准的固件和引擎。按键示例需要 `button.bin` 与 `stm32f103.wasm`。温控示例还要准备 `hal.bin`。启动参数及授权见[配置说明](../../manual/headless.md#配置-prelude-mcp)。
 
 开发时可直接运行 `node tools/cosim-mcp/server.mjs`，默认使用仓库内的 `lab/stm32-f1` 及其 `hal` 子目录。启动后等待客户端发送 `initialize`、`notifications/initialized`、`tools/list` 和 `tools/call`。示例请求如下。
 
@@ -58,6 +50,6 @@ args = ["/opt/prelude/src/tools/cosim-mcp/server.mjs", "--resources", "/opt/cosi
 
 ## 使用边界
 
-- 参数只接收数据。资源使用清单内的文件名与 SHA-256。工具无目录选择、写图、任意脚本、实机串口或联网操作。报告含固件输出，接入 AI 前确认允许共享的内容。
+- 参数只接收数据。资源使用清单内的文件名与 SHA-256。本地验收工具不写图。启用图页工具后，转换、放置与应用映射会修改工程。报告含固件输出，接入 AI 前确认允许共享的内容。
 - 每个进程仅在内存中保留最近 16 份报告。跨进程、过期或未知 ID 返回 `unknown_run`。需长期留证可用 CLI 的 `--out` 独立复跑。
 - 单条请求最多 1 MiB，报告最多 4 MiB。电路最多 128 个元件、4 个主控和 64 份资源。用例最多 64 步，每步最多 64 个输入和 64 条检查，仿真合计最多 5 秒。每步沿用 CLI 的默认事件预算，当前为 200 万。MCP 在推进时还会检查 15 秒墙钟预算。
