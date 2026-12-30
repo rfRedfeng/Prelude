@@ -1,8 +1,8 @@
-# EDA-Cosim MCP
+# Prelude 图页 MCP
 
-这个可选工具让外部 Agent 通过嘉立创专业版的官方 MCP 调用已安装的 EDA-Cosim 本地集成版。需要支持该接口的插件和 Python 3.10+，无需 pip、常驻服务或网络端口。正常在 EDA 内操作插件时无需运行本工具。
+这个可选工具让外部 Agent 通过嘉立创专业版的官方 MCP 调用已安装的 Prelude 插件。需要支持该接口的插件和 Python 3.10+，无需 pip、常驻服务或网络端口。正常在 EDA 内操作插件时无需运行本工具。
 
-`initialize` 返回的 `serverInfo.version` 与同一源码版本的 EDA-Cosim 插件同步，从 `0.0.0` 开始。该值表示本地适配器的版本，不代表当前客户端已安装的版本。`protocolVersion` 仍按 MCP 协议协商。
+`initialize` 返回的 `serverInfo.version` 与同一源码版本的 Prelude 插件同步。该值表示本地适配器的版本，不代表当前客户端已安装的版本。`protocolVersion` 仍按 MCP 协议协商。
 
 ## 接口和时钟
 
@@ -18,7 +18,7 @@
 | 主控调试 | `cosim_page_debug` |
 | 分段电压采集 | `cosim_capture`、`cosim_samples` |
 
-`running` 仅指独立验收，`hostActive` 表示顶部会话。0.9.0 在匹配的活动页返回 `hostClock.phase` 和 `hostClock.us`。阶段为 `inactive`、`starting`、`running`、`paused` 或 `stalled`。用两次读数确认时间是否前进。顶部已运行时可用 `cosim_input` 按位号调整传感器的温湿度，用 `cosim_result` 读取 `clock:native` 的结果。等待固件完成新的一次测量。此时不能用 `cosim_advance` 推进，也不接受修改电阻或开关。独立验收则为 `clock:independent`，不代表客户端原生 ERC 已通过或灯体动画已展示。
+`running` 仅指独立验收，`hostActive` 表示顶部会话。在匹配的活动页返回 `hostClock.phase` 和 `hostClock.us`。阶段为 `inactive`、`starting`、`running`、`paused` 或 `stalled`。用两次读数确认时间是否前进。顶部已运行时可用 `cosim_input` 按位号调整传感器的温湿度，用 `cosim_result` 读取 `clock:native` 的结果。等待固件完成新的一次测量。此时不能用 `cosim_advance` 推进，也不接受修改电阻或开关。独立验收则为 `clock:independent`，不代表客户端原生 ERC 已通过或灯体动画已展示。
 
 ## 图页调试
 

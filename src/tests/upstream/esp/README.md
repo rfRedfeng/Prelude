@@ -1,6 +1,6 @@
 # ESP-IDF 开关、LED 与计时验证
 
-在调试开发包根目录打开终端。只运行已有工程需要 Node.js 24，实测 24.14.0。命令启动本地 MCP 标准输入输出子进程，无需安装 npm 依赖或远程服务。
+准备好下述本地资源，在仓库的 `src/` 目录打开终端。只运行已有工程需要 Node.js 24，实测 24.14.0。命令启动本地 MCP 标准输入输出子进程，无需安装 npm 依赖或远程服务。
 
 ```sh
 node --test --test-isolation=none --test-name-pattern="^c6 ·" tests/upstream/esp/gpio.test.mjs
@@ -33,7 +33,7 @@ node --test --test-isolation=none --test-name-pattern="^c6 ·" tests/upstream/es
 - 独立内核测试记录 IO2 的上升沿、下降沿，并显示两个边沿之间的计时步数。它检验固件连续两次 GPIO 写入都能被引擎上报。
 - C6 额外交换 IO5 与 IO2 的接线。此时闭合开关仍能在串口读到高电平，LED 只收到短脉冲，最终电流回到零。
 
-交付包中的电路、资源清单和固件位于 `lab/debug-engines/`，同一示例分别以 `c6-gpio.json`、`c6-gpio.assets.json`、`c6-gpio.bin` 命名。可把前两个 JSON 的内容分别用于 `cosim_debug_start` 的 `circuit` 与 `assets`，MCP 服务的资源目录指向同一文件夹。调试工具的常规演示 `node tools/debug/demo.mjs c6` 运行 Hello world。
+本地电路、资源清单和固件位于 `lab/debug-engines/`，同一示例分别以 `c6-gpio.json`、`c6-gpio.assets.json`、`c6-gpio.bin` 命名。可把前两个 JSON 的内容分别用于 `cosim_debug_start` 的 `circuit` 与 `assets`，MCP 服务的资源目录指向同一文件夹。调试工具的常规演示 `node tools/debug/demo.mjs c6` 运行 Hello world。
 
 ## 修改并重编
 

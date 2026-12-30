@@ -2,6 +2,8 @@
 
 [本机服务](../../../src/tools/cosim-mcp/server.mjs)用 Node.js 24 运行，标准输入输出传输逐行 JSON-RPC。它和[命令行](../cli/README.md)共用预检、执行器和[验收判据](../verification/README.md)。启动和仿真均可离线，无需嘉立创客户端、图页或工程标识。
 
+控制桌面端指定工程时请用[图页 MCP](../../../src/tools/eda-cosim-mcp/README.md)。两种入口的配置和时钟区别见[操作手册](../../manual/headless.md)。
+
 ## 接入与复现
 
 需要调试固件时，先看[多芯片调试教程](../../../src/tools/debug/README.md)。以 `--resources lab/debug-engines` 启动，查询 `cosim_capabilities` 中的 `experimental` 获取扩展型号。用 `cosim_debug_start` 加载相应电路与清单，再用 `cosim_debug_inspect`、`cosim_debug_step`、`cosim_debug_run_to`、`cosim_debug_input` 和 `cosim_debug_advance` 检查程序，用 `cosim_debug_stop` 释放会话。调试资源、旧版验收资源需分别匹配各自清单的摘要。
@@ -19,7 +21,7 @@ node --test --test-isolation=none tests/mcp/stdio.test.mjs
 ```toml
 [mcp_servers.cosim]
 command = "node"
-args = ["/opt/eda-cosim/tools/cosim-mcp/server.mjs", "--resources", "/opt/cosim-resources"]
+args = ["/opt/prelude/src/tools/cosim-mcp/server.mjs", "--resources", "/opt/cosim-resources"]
 ```
 
 开发时可直接运行 `node tools/cosim-mcp/server.mjs`，默认使用仓库内的 `lab/stm32-f1` 及其 `hal` 子目录。启动后等待客户端发送 `initialize`、`notifications/initialized`、`tools/list` 和 `tools/call`。示例请求如下。

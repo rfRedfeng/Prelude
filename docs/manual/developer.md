@@ -2,6 +2,8 @@
 
 组件及求解逻辑放在共享代码中。嘉立创的库、窗口、文件和菜单由插件适配。命令行和独立 MCP 共用独立装配器。当前两种装配器调用同一套底层时钟和求解器，各自负责入口所需的映射和会话生命周期。
 
+[模型登记](chips.md)区分器件型号、实际脚位、固件目标和执行后端。开发前可在仓库根目录运行 `node src/cli/cosim.mjs capabilities` 查看已装配的器件、引擎与实验目标。变更后执行 `node src/tools/prelude/targets.mjs --write` 同步芯片表，STM32 实体封装另用 `node src/tools/prelude/stm32.mjs --write`。从 `src/` 运行 `node --test --test-isolation=none tests/registry/*.test.mjs` 验证共享装配。
+
 ## 主要目录
 
 | 目录 | 职责 |

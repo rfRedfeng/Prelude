@@ -29,12 +29,15 @@ export default defineConfig({
         { text: '安装与第一个实验', link: '/quickstart' },
       ] },
       { text: '使用手册', items: [
+        { text: '芯片清单与登记制', link: '/chips' },
+        { text: '固件编译与加载', link: '/firmware' },
+        { text: '日志与指令调试', link: '/debug' },
         { text: '转换原理图与绑定器件', link: '/conversion' },
         { text: 'STM32 选型与固件', link: '/stm32' },
         { text: '器件、屏幕与测量', link: '/measure' },
         { text: 'V01 信号发生器', link: '/generator' },
         { text: '传感器与 SPI Flash', link: '/sensor-buses' },
-        { text: '独立求解与 AI 验收', link: '/headless' },
+        { text: 'CLI 和两种 MCP', link: '/headless' },
       ] },
       { text: '开发者指南', items: [
         { text: '接入共享组件', link: '/developer' },

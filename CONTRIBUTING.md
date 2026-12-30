@@ -21,7 +21,7 @@ npm --prefix docs/manual ci --ignore-scripts
 npm --prefix docs/manual run build
 ```
 
-基础检查需要 Bash、Node.js 24.14+ 的 24.x 和 Python 3.12。修改 STM32 登记后，在根目录执行 `node src/tools/prelude/stm32.mjs --write` 同步手册。新增器件时给出正常接线、断线或错址、两个实例相互隔离的测试。注明验证发生在独立求解、模拟宿主、原生客户端还是实板。
+基础检查需要 Bash、Node.js 24.14+ 的 24.x 和 Python 3.12。修改 STM32 登记后，在根目录执行 `node src/tools/prelude/stm32.mjs --write` 同步实体封装表。变更主控或引擎登记后，运行 `node src/tools/prelude/targets.mjs --write` 更新[芯片清单](docs/manual/chips.md)。新增器件时给出正常接线、断线或错址、两个实例相互隔离的测试。注明验证发生在独立求解、模拟宿主、原生客户端还是实板。
 
 ## 维护者
 

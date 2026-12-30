@@ -33,3 +33,12 @@ node_modules
 !examples/*/Prelude-*.epro2
 *.tsbuildinfo
 .DS_Store
+
+# Keep submission kits and release media local
+*投稿素材*
+*投稿文案*
+B站投稿.md
+*.mp4
+*.mov
+*.mp3
+*.wav
