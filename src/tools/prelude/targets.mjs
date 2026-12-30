@@ -25,3 +25,18 @@ if (!block.test(source)) throw Error('缺少芯片清单占位符');
 const output = source.replace(block, rows.join('\n'));
 if (process.argv.includes('--write')) writeFileSync(path, output);
 else if (source !== output) throw Error('请运行 node src/tools/prelude/targets.mjs --write 同步型号清单');
+
+// The expandable list on the repository front page shares the same source.
+const front = new URL('../../../README.md', import.meta.url);
+const readme = readFileSync(front, 'utf8');
+const packages = devices.filter(d => d.lcsc && d.mpn?.startsWith('STM32')).map(d => d.mpn).sort();
+const families = Map.groupBy(packages, mpn => mpn.slice(5, 9));
+const summary = ['<!-- packages:start -->', '', '| 系列 | 完整型号 |', '| --- | --- |'];
+for (const [family, names] of families)
+  summary.push('| ' + family + ' | ' + names.join('、') + ' |');
+summary.push('', '<!-- packages:end -->');
+const list = /<!-- packages:start -->[\s\S]*?<!-- packages:end -->/;
+if (!list.test(readme) || !packages.length) throw Error('缺少首页型号表或封装登记');
+const next = readme.replace(list, summary.join('\n'));
+if (process.argv.includes('--write')) writeFileSync(front, next);
+else if (readme !== next) throw Error('请运行 node src/tools/prelude/targets.mjs --write 同步首页型号');
