@@ -37,17 +37,34 @@ export interface PinDevice {
 	stop?: () => void;
 }
 
+// The scheduling rate stays fixed even when firmware switches a clock source.
+export interface ClockSnapshot {
+	ticksPerUs: number;
+	ticks: number;
+	timeUs: number;
+	hclkHz?: number;
+}
+
+// Optional interface implemented by a processor, independent of firmware format.
+// All snapshots are side-effect-free. Shared RAM belongs to the chip; PC,
+// registers and executed instructions belong to the selected core (default 0).
+export interface ProcessorDebug {
+	readonly coreCount?: number;
+	readonly pcAlignment?: number;
+	readonly ram?: { start: number; length: number };
+	state?(core?: number): 'ready' | 'waiting' | 'reset' | 'held';
+	registers(core?: number): Record<string, number>;
+	peek(address: number): number;
+	nextInstruction(core?: number): number;
+	retired(core?: number): number;
+	pc?(core?: number): number;
+	accesses?(core?: number): readonly { kind: 'read' | 'write'; address: number; bytes: number; value: number }[];
+}
+
 export interface TimedChip extends PinPort {
 	pinConfiguration?: (terminal: number) => PinConfiguration | undefined;
 	// Non-destructive debugger views, in the processor's own clock domain.
-	readonly debug?: {
-		registers(): Record<string, number>;
-		peek(address: number): number;
-		nextInstruction(): number;
-		retired(): number;
-		pc?(): number;
-		accesses?(): readonly { kind: 'read' | 'write'; address: number; bytes: number; value: number }[];
-	};
+	readonly debug?: ProcessorDebug;
 	setInput?: (name: string, value: unknown) => boolean;
 	run: (absoluteCycle: number) => number;
 	// Optional fast path for same-frequency MCUs. Advance exactly one cycle.
@@ -57,6 +74,8 @@ export interface TimedChip extends PinPort {
 	uart: () => string;
 	// An engine with no UART may return an empty string as a compatibility stub.
 	readonly uartObserved?: boolean;
+	// A detached copy of the device's entire flash, taken before free().
+	flashSnapshot?: () => Uint8Array | undefined;
 	free: () => void;
 	// A GPIO-only implementation can omit all three peripheral hooks.
 	readonly next?: number;

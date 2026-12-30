@@ -4,6 +4,8 @@ import type { NativePage } from './native.ts';
 import type { Observation } from './observation.ts';
 import type { Simulation } from './session.ts';
 import type { RuntimeConfig } from './timed-runtime.ts';
+import { advanceInstructions, inspectClock, inspectCore, readRam } from '../../core/runtime/debug.ts';
+import { WireEngine } from './signals/engine.ts';
 import { adjustLoad } from './adjustments.ts';
 import { defaults } from './circuit.ts';
 import { targets } from './firmware.ts';
@@ -121,6 +123,49 @@ export class Acceptance {
 			throw new Error('传感器字段或输入范围无效');
 		const inputs = sensor.inputs.map(i => i === field ? { ...i, value } : i);
 		sensor.environment.configure(sim.cpu.cycles() / sim.cpu.cycles_per_us(), inputs);
+	}
+
+	async debug(uid: string, op: 'inspect' | 'step' | 'runToPC', core = 0, address?: number) {
+		const { run, sim } = this.ready();
+		const engine = sim.engine;
+		const cpu = sim.processors?.find(p => p.binding.part.uid === uid)?.cpu;
+		const debug = cpu?.debug;
+		if (!cpu || !debug || !(engine instanceof WireEngine))
+			throw Error('请指定已加载调试内核的主控 UID');
+		if (!['inspect', 'step', 'runToPC'].includes(op) || (op === 'step' && address !== undefined))
+			throw Error('无效的调试操作或参数');
+		if (op === 'runToPC' && (!debug.pc || typeof address !== 'number' || !Number.isSafeInteger(address)
+			|| address < 0 || address > 0xffffffff || address % (debug.pcAlignment ?? 1)))
+			throw Error('指令地址无效或未对齐');
+		// Reject invalid parameters before taking the clock or closing a valid session.
+		const before = inspectCore(debug, core);
+		const memory = op === 'inspect' && address !== undefined ? readRam(debug, address, 16) : undefined;
+		run.advancing = true;
+		let progress;
+		try {
+			await this.verify(run);
+			const start = cpu.cycles();
+			if (op !== 'inspect') {
+				const target = address === undefined ? undefined : { address, maxSteps: 1000 };
+				progress = advanceInstructions(cpu, until => {
+					engine.runUntil(sim, until);
+					if (cpu.fault) throw Error(cpu.fault);
+				}, target, core);
+				this.history?.sample(sim);
+				await this.verify(run);
+			}
+			run.advancedUs = (cpu.cycles() - start) / cpu.cycles_per_us();
+		}
+		catch (error) {
+			if (this.run === run) this.stop();
+			throw error;
+		}
+		finally { run.advancing = false; }
+		const snapshot = progress ? inspectCore(debug, core) : before;
+		return { ...this.result(), debug: {
+			uid, coreCount: debug.coreCount ?? 1, pcAlignment: debug.pcAlignment ?? 1, ram: debug.ram,
+			...snapshot, clock: inspectClock(cpu, snapshot.registers), memory, progress,
+		} };
 	}
 
 	async advance(us: number) {

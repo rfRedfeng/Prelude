@@ -6,8 +6,8 @@ import { stm32Parts } from './stm32.ts';
 
 // Both hosts assemble the same packages. A build can omit a whole backend,
 // but can never advertise a physical part without its exact target.
-export function installSTM32(env: ModelEnvironment, { f1 = true, f4 = true } = {}) {
-	if (f1) installF103(env);
+export function installSTM32(env: ModelEnvironment, { f1 = true, f4 = true, debugging = false } = {}) {
+	if (f1) installF103(env, debugging);
 	if (f4) installF429(env);
 	const errorInterrupts = new Map<string, number[]>();
 	const devices = env.registry.entries('device');

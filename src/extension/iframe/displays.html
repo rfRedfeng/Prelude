@@ -4,53 +4,33 @@
 <title>仿真显示屏</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#252b32;color:#edf4fb;font:12px "Microsoft YaHei UI",sans-serif;color-scheme:dark}
-main:empty::before{content:'等待仿真采样';display:block;padding:8px;color:#b4c2d0}
-section{padding:0 8px 8px}
-header{display:flex;align-items:center;gap:8px;height:22px;white-space:nowrap}
-strong{overflow:hidden;text-overflow:ellipsis}
-small{margin-left:auto;color:#b4c2d0;font-size:11px}
-small[data-active=true]{color:#72e2b5}
-canvas{display:block;width:100%;height:auto;image-rendering:pixelated;box-shadow:0 0 0 1px #03090f}
+body{margin:0;padding:0 8px 8px;background:#252b32;color:#b4c2d0;font:11px "Microsoft YaHei UI",sans-serif;color-scheme:dark}
+header{display:flex;align-items:center;justify-content:space-between;gap:6px;height:22px;white-space:nowrap}
+output{overflow:hidden;text-overflow:ellipsis}
+output[data-active=true]{color:#72e2b5}
+span{font-family:Consolas,monospace}
+canvas:not([hidden]){display:block;width:100%;height:auto;image-rendering:pixelated;box-shadow:0 0 0 1px #03090f}
 canvas[data-kind=lcd]{image-rendering:auto}
 </style>
-<main></main>
-<template>
- <section>
-  <header><strong></strong><small></small></header>
-  <canvas role="img"></canvas>
- </section>
-</template>
+<header><output>等待仿真采样</output><span></span></header>
+<canvas role="img" hidden></canvas>
 <script src="../iframe/display-pixels.js"></script>
 <script>
+const slot=0;
 const bus=eda.sys_MessageBus;
-const main=document.querySelector('main');
-const template=document.querySelector('template').content.firstElementChild;
-const screens=new Map();
-function render({frames}){
- const current=new Set(frames.map(frame=>frame.uid));
- for(const [id,node] of screens){
-  if(current.has(id))continue;
-  node.remove();
-  screens.delete(id);
- }
- frames.forEach((frame,i)=>{
-  let node=screens.get(frame.uid);
-  if(!node){
-   node=template.cloneNode(true);
-   screens.set(frame.uid,node);
-  }
-  if(main.children[i]!==node)main.insertBefore(node,main.children[i]||null);
-  node.querySelector('strong').textContent=frame.ref+' · '+frame.kind.toUpperCase();
-  const status=node.querySelector('small');
-  status.dataset.active=String(!!frame.writes&&frame.on);
-  status.textContent=displayStatus(frame);
-  drawDisplayPixels(node.querySelector('canvas'),frame);
- });
+const canvas=document.querySelector('canvas');
+const state=document.querySelector('output');
+const dimensions=document.querySelector('span');
+function render(frame){
+ state.dataset.active=String(!!frame.writes&&frame.on);
+ state.textContent=displayStatus(frame);
+ dimensions.textContent=frame.width+' × '+frame.height;
+ drawDisplayPixels(canvas,frame);
+ canvas.hidden=false;
 }
-const sub=bus.subscribe('esp-cosim-displays-v1',render);
+const sub=bus.subscribe(`esp-cosim-display-v2-${slot}`,render);
 window.addEventListener('pagehide',()=>sub.cancel(),{once:true});
 // Request a replay after subscribing, even when the first frame was static.
-bus.publish('esp-cosim-displays-ready-v1','ready');
+bus.publish(`esp-cosim-display-ready-v2-${slot}`,'ready');
 </script>
 </html>

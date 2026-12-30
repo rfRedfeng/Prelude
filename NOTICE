@@ -1,0 +1,11 @@
+Prelude
+Copyright 2026 Maplen. / rfRedfeng and Prelude contributors
+
+Prelude is an independent project. It includes adapted JLCEDA / EasyEDA
+Professional Extension API Development Toolkit code. The build and packaging
+logic, extension entry point and runtime integration have been modified.
+See src/extension/LICENSE and licenses/README.md for third-party notices.
+
+The optional integrated extension is a modified build based on EasyEDA
+Simulation with SimulIDE 1.10.1. Its distribution terms differ from the
+Apache-2.0 terms of the original Prelude source code.

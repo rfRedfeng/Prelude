@@ -1,0 +1,32 @@
+{
+  "stock": {
+    "chip": "stm32f103c8",
+    "hz": 8000000,
+    "sha256": "9d47f39c7c279d840b37ed7e6587cd9fa48bf651aafba329123bb36754c31fe7"
+  },
+  "led": {
+    "chip": "stm32f103c8",
+    "hz": 8000000,
+    "sha256": "1d9583c23bdce8455f84e9e4ccb4c4b19a790254b2f493737f2c1211689f26e3"
+  },
+  "uart": {
+    "chip": "stm32f103c8",
+    "hz": 8000000,
+    "sha256": "27fffa4f0680dafe7cb3687270bfa46168964ffee195f6738761b6ebce0faba9"
+  },
+  "dma": {
+    "chip": "stm32f103c8",
+    "hz": 8000000,
+    "sha256": "babb0d96ab53adf7b39e551ee43f5b30a4fcafd14f77740899a2adf4ba023379"
+  },
+  "tim3": {
+    "chip": "stm32f103c8",
+    "hz": 8000000,
+    "sha256": "f29f4ce5fdf96414a97c2594681c16e1d3f0f046ad56620a7f91feb54e66f0cc"
+  },
+  "f411ve": {
+    "chip": "stm32f411",
+    "hz": 16000000,
+    "sha256": "9cdd538531cddc6cd187b23bde3063a52b3a17ae57582145925c453fd042a022"
+  }
+}

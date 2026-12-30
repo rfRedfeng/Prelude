@@ -1,4 +1,7 @@
 import { describeProcessor } from '../core/api/index.ts';
+import { machines } from '../kernel/machine/st.ts';
+import { stModels } from '../kernel/families/st.ts';
+import { espModels } from '../kernel/families/esp.ts';
 import { createHost } from './assembly.mjs';
 import { experiment, fail, validateSteps } from './input.mjs';
 
@@ -17,17 +20,22 @@ export function capabilities({ models, solver, errorInterrupts } = createHost())
     return entry;
   });
   return { version: 1, offline: true, solver: { id: solver.id, version: solver.version },
-    devices, engines: [...engines.values()] };
+    devices, engines: [...engines.values()],
+    experimental: {
+      stm32Machine: { targets: Object.keys(machines).map(key => key + '.soc'), scope: '上游整机、GPIO、HCLK、主核单步与 SRAM' },
+      stm32: { targets: stModels.map(m => m.id), scope: 'CPU、内部 SRAM、GPIO A/B/C 子集' },
+      esp32: { targets: espModels.map(m => m.id), scope: 'ROM 启动、寄存器、内部 RAM、UART0 控制台' },
+    } };
 }
 
 export async function validate(data, { root } = {}) {
-  const { app } = createHost();
+  const { app } = createHost(data);
   return app.validate(experiment(data, root));
 }
 
 // Keep the step executor shared by CLI and verification hosts. It returns
 // observations only; asserting product behaviour belongs to the verifier.
-export async function execute(data, { root, budget, sessionOptions, host = createHost() } = {}) {
+export async function execute(data, { root, budget, sessionOptions, host = createHost(data) } = {}) {
   const steps = validateSteps(data.case);
   const { app } = host;
   const session = await app.createSession(experiment(data, root), sessionOptions);

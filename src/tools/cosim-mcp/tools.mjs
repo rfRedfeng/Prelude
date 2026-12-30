@@ -1,6 +1,7 @@
 import { capabilities, diagnostic, validate } from '../../cli/index.mjs';
 import { isAssetId } from '../../core/registry/resources.ts';
 import { verify } from '../../verification/index.mjs';
+import { createDebugger, debugCatalog } from './debug.mjs';
 import { compare } from './retest.mjs';
 
 const experiment = {
@@ -19,6 +20,7 @@ export const catalog = [
     ...experiment, case: { type: 'object', description: '新用例用 version: 2，含 name、steps，只按所列判据验收，policy 可省略或为 explicit。旧 v1 可写 policy 为 explicit，省略时保留旧温控保护规则。每步有 us、可选 inputs 与 checks。按 kind 和 uid 选 pin（io，field 为 volts 或 ma，正值流出）、branch（多支路指定 path，field 为 drop、ma 或 mw），用 equals 或 min 和可选 max。也可选 port、current（旧 LED）、reads、interrupts、register（name）、memory（address 与 bytes）、uart（equals）。display 用 equals 核对 field，pixel 给零基 x、y 和布尔值，line 给零基 row 和含空格的完整行，on 或 backlight 给布尔值。' },
     previousRunId: id,
   }, ['circuit', 'assets', 'case']),
+  ...debugCatalog(tool, experiment),
   tool('cosim_report', '按运行 ID 读取完整报告，含逐步判据和原始观测。', { runId: id }),
 ];
 
@@ -46,7 +48,10 @@ function check(name, args) {
   requireInput(required.every(k => Object.hasOwn(args, k)), '缺少工具参数');
   for (const [k, v] of Object.entries(args)) {
     requireInput(Object.hasOwn(properties, k), '未知工具参数');
-    requireInput(properties[k].type === 'object' ? object(v) : typeof v === 'string' && v, '无效参数 ' + k);
+    const spec = properties[k];
+    if (spec.type === 'integer')
+      requireInput(Number.isSafeInteger(v) && v >= spec.minimum && v <= spec.maximum, '无效整数参数 ' + k);
+    else requireInput(spec.type === 'object' ? object(v) : typeof v === 'string' && v, '无效参数 ' + k);
   }
   bounded(args);
   if (args.circuit) {
@@ -76,14 +81,16 @@ function result(value, isError = false) {
 // Each stdio connection owns its history. No filenames, output paths or resource
 // roots are taken from a tool argument. No operation writes to an input object.
 export function createTools({ root } = {}) {
+  const debug = createDebugger(root);
   const history = new Map();
   function read(runId) {
     requireInput(history.has(runId), '本进程没有这次运行或报告已过期', 'unknown_run');
     return history.get(runId);
   }
-  return async function call(name, args) {
+  async function call(name, args) {
     try {
       check(name, args);
+      if (name.startsWith('cosim_debug_')) return result(await debug.call(name, args));
       if (name === 'cosim_capabilities') return result(capabilities());
       if (name === 'cosim_report') return result(read(args.runId).report);
       if (name === 'cosim_validate') return result(await validate(args, { root }));
@@ -103,5 +110,6 @@ export function createTools({ root } = {}) {
     } catch (error) {
       return result({ error: diagnostic(error) }, true);
     }
-  };
+  }
+  return Object.assign(call, { close: debug.close });
 }

@@ -1,3 +1,4 @@
+// Prelude: extend the SDK archive builder for simulation panels and shared resources.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';

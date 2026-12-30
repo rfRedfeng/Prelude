@@ -6,7 +6,7 @@ export const topic = 'esp-cosim-control-v51';
 
 // The engine entry lives for the window. Menu callbacks can have a separate
 // JS context. Decide only once at START, retaining the choice through STOP.
-export function activateEngine(status?: string, hasLabSession?: () => boolean) {
+export function activateEngine(status?: string, hasLabSession?: (direct: boolean) => boolean | Promise<boolean>) {
 	if (!original || status !== 'onStartupFinished')
 		return;
 	const stock = original;

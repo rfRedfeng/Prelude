@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "catalogVersion": "0.1.0-research.1",
+  "status": "research-only",
+  "profiles": [
+    {
+      "profileId": "espressif.c3-wroom-02-n4.rev1",
+      "supplier": "LCSC",
+      "supplierPart": "C2934560",
+      "manufacturer": "Espressif",
+      "manufacturerAliases": ["ESPRESSIF(乐鑫)"],
+      "mpn": "ESP32-C3-WROOM-02-N4",
+      "footprintName": "BULETM-SMD_ESPRESSIF_ESP32-C3-WROOM-02-N4-4MB",
+      "supplierFootprint": "SMD,20x18mm",
+      "symbolPins": {
+        "1": "3V3", "2": "EN", "3": "IO4", "4": "IO5", "5": "IO6", "6": "IO7",
+        "7": "IO8", "8": "IO9", "9": "GND", "10": "IO10", "11": "RXD", "12": "TXD",
+        "13": "IO18", "14": "IO19", "15": "IO3", "16": "IO2", "17": "IO1", "18": "IO0", "19": "EP"
+      },
+      "padMultiplicityOverrides": {"19": 9},
+      "kind": "mcu",
+      "target": "esp32c3",
+      "supportedGpioByPin": {"4": 5, "5": 6, "6": 7},
+      "datasheet": "https://documentation.espressif.com/esp32-c3-wroom-02_datasheet_en.pdf#page=10"
+    },
+    {
+      "profileId": "sensirion.sht31-dis-b2.5ks.rev1",
+      "supplier": "LCSC",
+      "supplierPart": "C80862",
+      "manufacturer": "Sensirion",
+      "manufacturerAliases": ["Sensirion(瑞士盛思锐)"],
+      "mpn": "SHT31-DIS-B2.5kS",
+      "footprintName": "DFN-8_L2.5-W2.5-P0.50-BL-EP",
+      "supplierFootprint": "DFN-8-EP(2.5x2.5)",
+      "symbolPins": {
+        "1": "SDA", "2": "ADDR", "3": "ALERT", "4": "SCL", "5": "VDD",
+        "6": "NRESET", "7": "R", "8": "VSS", "9": "EPAD"
+      },
+      "padMultiplicityOverrides": {},
+      "kind": "peripheral",
+      "modelRef": "espressif.sht31@1.2.0",
+      "portToPin": {"SDA": "1", "SCL": "4"},
+      "address": {"pin": "2", "lowReference": "8", "highReference": "5", "low": 68, "high": 69},
+      "datasheet": "https://admin.sensirion.com/media/documents/213E6A3B/63A5A569/Datasheet_SHT3x_DIS.pdf#page=8"
+    }
+  ],
+  "models": [
+    {
+      "id": "espressif.sht31@1.2.0",
+      "source": "https://github.com/espressif/esp-emulator/tree/v1.2.0/examples/parts/sht31",
+      "engine": "esp-emu@1.2.0",
+      "runtime": "esp-part-wasm",
+      "abi": 1,
+      "file": "sht31.wasm",
+      "bytes": 97461,
+      "sha256": "b1f4a6ef721268c8d3de248ee7cf4546917f603d8620a58cc40c6325656a4552",
+      "requiredPorts": ["SDA", "SCL"],
+      "bus": "i2c",
+      "allowedAddressesForPilot": [68],
+      "coverage": ["single-shot", "status", "soft-reset"],
+      "pilotEvidence": ["registration", "demo-temperature", "demo-rewire-recovery"],
+      "openChecks": ["schematic-binding", "user-firmware", "redistribution-review"]
+    }
+  ]
+}

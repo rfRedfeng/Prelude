@@ -20,8 +20,10 @@ import { debugEnabled } from './debug.ts';
 import { Draft } from './draft.ts';
 import { EditorTicker } from './editor-ticker.ts';
 import { integrated, topic } from './engine-router.ts';
-import { completeImages, FirmwareBank, selectProcessor } from './firmware-bank.ts';
+import { FlashUnavailable } from './flash-store.ts';
+import { completeImages, FirmwareBank, localFlash, selectProcessor } from './firmware-bank.ts';
 import { asset, imageFor, isImageCommand } from './firmware-files.ts';
+import { withBuildReceipt } from './firmware-import.ts';
 import { FirmwareStopped } from './firmware-log.ts';
 import { targets } from './firmware.ts';
 import { createLegacyRuntime } from './legacy-runtime.ts';
@@ -30,6 +32,7 @@ import { MqttPanel } from './mqtt-panel.ts';
 import { edaMqttTransport, edaTcpMqttTransport } from './mqtt/transport.ts';
 import { applyBindings, captureSource, transferPage } from './native.ts';
 import { Observation } from './observation.ts';
+import { rememberPair } from './paired-resume.ts';
 import { PanelChannel } from './panel-channel.ts';
 import { runInterval } from './port-session.ts';
 import { definition } from './registry.ts';
@@ -50,7 +53,7 @@ const info = (text: string, title = '嵌入式仿真') => eda.sys_Dialog.showInf
 const errorText = (e: unknown) => e instanceof Error ? e.message : String(e);
 const selected = () => eda.sch_SelectControl.getAllSelectedPrimitives_PrimitiveId();
 type Page = Awaited<ReturnType<typeof readPage>>;
-export type Command = 'map' | 'stage' | 'transfer' | 'convert' | ImageCommand | 'analyzer' | 'meter' | 'step' | 'trace' | 'stop' | 'unload' | 'clock';
+export type Command = 'map' | 'stage' | 'transfer' | 'convert' | (ImageCommand & string) | 'analyzer' | 'meter' | 'step' | 'trace' | 'stop' | 'unload' | 'clock';
 
 // Menu actions may run in separate extension contexts. Only the active page owns
 // the clock and image. Serialize rendering, refresh and disposal in that context.
@@ -64,7 +67,8 @@ export class Controller {
 	control: ISYS_MessageBusTask;
 	sim?: Simulation;
 	prepared?: Board;
-	private firmware = new FirmwareBank();
+	private storage = localFlash();
+	private firmware = new FirmwareBank(this.storage, tell);
 	private mqtt = new MqttPanel();
 	private com = new ComPanel();
 	private get image() {
@@ -113,8 +117,8 @@ export class Controller {
 		open: uid => this.monitor(uid),
 		asset,
 		thermal: part => imageFor('thermalDemo', part),
-		bind: (part, image) => {
-			this.firmware.bind(part, image);
+		bind: async (part, image) => {
+			await this.firmware.program(part, image);
 			if (image)
 				this.history.record(`${part.ref} 绑定镜像 · ${image.name}`);
 			this.sendReadings();
@@ -126,6 +130,7 @@ export class Controller {
 		prepared: this.prepared,
 		image: this.image,
 		images: this.firmware.images,
+		flashFaults: this.firmware.faults,
 		sim: this.sim ?? this.remote.current,
 		acceptance: this.remote.running,
 		busy: this.disposed || this.transferring || this.waitingForUpdate,
@@ -176,7 +181,7 @@ export class Controller {
 				}
 				if (command.type === 'rpc')
 					return this.request(command.q);
-				if (['resize', 'poll', 'segment', 'vcd', 'csv', 'export', 'debugMemory', 'watch'].includes(command.type))
+				if (['resize', 'poll', 'segment', 'vcd', 'csv', 'export', 'debugMemory', 'watch', 'pinWatch', 'logWindow', 'logResize'].includes(command.type))
 					return this.panels.receive(command);
 				if (integrated && command.type === 'engine') {
 					const view = this.native;
@@ -232,13 +237,19 @@ export class Controller {
 							|| (!isImageCommand(command.action) && command.action !== 'unload' && command.action !== 'map')) {
 							return tell('目标主控已变化，请重新打开器件');
 						}
-						return this.execute(command.action, true, command.uid);
+						const run = () => this.execute(command.action, true, command.uid);
+						if (typeof command.action !== 'object') return run();
+						const previous = this.firmware.images.get(command.uid);
+						return withBuildReceipt(command.action, run, () => {
+							const bound = this.firmware.images.get(command.uid);
+							return !!bound && bound !== previous;
+						});
 					}
 					if (command.type === 'transport') {
 						if (integrated && ['debugStart', 'debugStop', 'instruction', 'runToPC'].includes(command.action)) {
 							if (!owns || !Number.isInteger(command.slot) || !command.uid || this.waitingForUpdate || this.transferring)
 								return tell('请在当前图页的主控面板中调试');
-							try { await this.debugTransport(command.action, command.uid, command.address); }
+							try { await this.debugTransport(command.action, command.uid, command.address, command.core); }
 							finally { this.sendReadings(); }
 							return;
 						}
@@ -368,12 +379,12 @@ export class Controller {
 		});
 	}
 
-	private syncDirect(view: NativePage) {
+	private async syncDirect(view: NativePage) {
 		const selected = this.history.selected;
 		this.history.bind(view.board, view.board, true);
 		if (selected)
 			this.history.select(selected);
-		this.firmware.prepare(view.board);
+		await this.firmware.restore(view.board, view.map);
 		this.prepared = view.board;
 		for (const p of view.board.sensors) {
 			if (!this.settings.has(p.uid))
@@ -388,10 +399,20 @@ export class Controller {
 	}
 
 	async attachLab(view: NativePage) {
-		if (this.native || !view.map.direct || this.page)
-			throw new Error('当前会话不能挂载独立教学图');
+		if (this.native || this.page)
+			throw new Error('当前会话不能挂载已保存的仿真图');
 		this.native = view;
-		this.syncDirect(view);
+		if (view.map.direct) {
+			await this.syncDirect(view);
+		}
+		else {
+			this.history.bind(view.source, view.board);
+			await this.firmware.restore(view.board, view.map);
+			this.prepared = view.board;
+			for (const p of view.board.sensors)
+				this.settings.set(p.uid, definition(p.profile).inputs.map(i => ({ ...i, value: i.initial })));
+		}
+		await view.ensure();
 		this.panels.slots = [view.board.mcu.uid];
 		this.listen();
 		this.schedule();
@@ -402,7 +423,7 @@ export class Controller {
 		this.wiringEdited = true;
 		await view.rebuild();
 		if (view.map.direct)
-			this.syncDirect(view);
+			await this.syncDirect(view);
 		this.history.syncInstruments(view.instruments);
 		await this.panels.retireInstruments(view);
 		this.prepared = view.board;
@@ -611,7 +632,7 @@ export class Controller {
 					throw new Error('未收到仿真网表');
 				await view.start(data.netlist);
 				if (view.map.direct)
-					this.syncDirect(view);
+					await this.syncDirect(view);
 				const first = completeImages(view.board, this.firmware.images);
 				this.wiringEdited = false;
 				if (revision !== this.hostRevision)
@@ -736,6 +757,7 @@ export class Controller {
 	async halt() {
 		this.debugOwner = undefined;
 		this.com.disconnect();
+		await this.firmware.checkpoint(this.remote.current);
 		this.remote.stop();
 		this.prepared = undefined;
 		if (this.native && this.sim && !this.sim.engine && await this.native.active()) {
@@ -747,6 +769,7 @@ export class Controller {
 		if (this.sim)
 			this.history.finish(this.sim, this.image?.name ?? '');
 		if (this.sim?.engine) {
+			await this.firmware.checkpoint(this.sim);
 			this.mqtt.finish(this.sim);
 			this.sim.engine.stop();
 			try {
@@ -817,7 +840,7 @@ export class Controller {
 		const board = this.native.board;
 		solve(board, new Set(), 0, 0);
 		if (command === 'convert') {
-			this.firmware.prepare(board);
+			await this.firmware.restore(board, this.native.map);
 			this.prepared = board;
 			const refs = board.controllers.filter(c => !this.firmware.images.has(c.part.uid)).map(c => c.part.ref);
 			if (refs.length)
@@ -829,7 +852,7 @@ export class Controller {
 		const mcu = selectProcessor(board, { uid });
 		let image: Image | undefined;
 		try {
-			image = await imageFor(command, mcu);
+			image = await imageFor(command, mcu, this.firmware.images.get(mcu.uid));
 		}
 		catch (e) {
 			return info(errorText(e), '无法导入固件');
@@ -844,7 +867,14 @@ export class Controller {
 			throw new Error('读图期间页面变化，请重新转换');
 		if (this.native?.board !== board)
 			return tell('主控绑定已变化，请重新选择固件');
-		this.firmware.bind(mcu, image);
+		try {
+			await this.firmware.program(mcu, image);
+		}
+		catch (e) {
+			this.prepared = board;
+			this.sendReadings();
+			return info(errorText(e), '无法写入仿真 Flash');
+		}
 		this.history.record(`${mcu.ref} 绑定镜像 · ${image.name}`);
 		this.prepared = board;
 		this.sendReadings();
@@ -858,7 +888,7 @@ export class Controller {
 		if (missing.length)
 			return tell(`${mcu.ref} 已绑定 · 请为 ${missing.map(c => c.part.ref).join('、')} 导入固件`);
 		const tip = integrated ? '点击顶部 ▶ 同时启动电路和固件' : this.standalone ? (board.leds.length ? '可从控制条独立启动。要同步图上灯体，请先点顶部开始、暂停，再从控制条启动' : '请点控制条「开始联算」') : '点顶部 ▶ 开始仿真';
-		return tell(`${image.name} 已绑定 · ${tip}`);
+		return tell(`${image.name} 已绑定 · ${image.summary ? image.summary + ' · ' : ''}${tip}`);
 	}
 
 	async boot(image: Image, plan?: Plan) {
@@ -925,7 +955,7 @@ export class Controller {
 		this.history.record('联算结束 · 保留镜像与日志');
 	}
 
-	private async debugTransport(action: 'debugStart' | 'debugStop' | 'instruction' | 'runToPC', uid: string, address?: number) {
+	private async debugTransport(action: 'debugStart' | 'debugStop' | 'instruction' | 'runToPC', uid: string, address?: number, core = 0) {
 		const view = this.native!;
 		const eligible = () => view.board.controllers.length === 1 && view.board.mcu.uid === uid
 			&& debugEnabled(view.board.mcu.profile);
@@ -965,21 +995,24 @@ export class Controller {
 			}
 			return;
 		}
-		if (action === 'runToPC' && (typeof address !== 'number' || !Number.isSafeInteger(address) || address < 0 || address > 0xffffffff || address % 2))
-			return tell('请填写有效的偶数指令地址');
 		const sim = this.sim;
 		if (!this.paused || !view.paused || !view.connected || !(sim?.engine instanceof WireEngine)
 			|| (!this.hostActive && this.debugOwner !== uid))
 			return tell('请先启动调试或在顶部暂停仿真');
+		const debug = sim.engine.cpu.debug;
+		if (!debug || !Number.isSafeInteger(core) || core < 0 || core >= (debug.coreCount ?? 1))
+			return tell('无效的处理器核编号');
+		if (action === 'runToPC' && (typeof address !== 'number' || !Number.isSafeInteger(address) || address < 0 || address > 0xffffffff || address % (debug.pcAlignment ?? 1)))
+			return tell('指令地址无效或未对齐');
 		try {
 			const goal = action === 'runToPC' ? address : undefined;
-			const step = sim.engine.debugAdvance(sim, view.forwardMeters, goal);
+			const step = sim.engine.debugAdvance(sim, view.forwardMeters, goal, core);
 			if (step.steps) {
 				this.ticker.progress();
 				this.history.sample(sim);
 				await view.renderOutputs(sim, step.packet);
 			}
-			if (goal !== undefined && goal !== step.pc) tell('已达 1000 步上限，未到达目标地址');
+			if (goal !== undefined && !step.reached) tell('已达 1000 步上限，未到达目标地址');
 			else if (goal === undefined && !step.executed) tell('已推进至下一个时钟边界，本步未执行指令');
 		}
 		catch (error) {
@@ -1047,6 +1080,16 @@ export class Controller {
 			this.listen();
 		this.waitingForUpdate = false;
 		await this.native.render();
+		if (this.storage && transferred.raw) {
+			try {
+				await rememberPair(transferred, this.storage);
+			}
+			catch (error) {
+				if (error instanceof FlashUnavailable)
+					this.firmware.noteUnavailable();
+				else tell('无法在本机保存配对信息，重开后需从原图更新');
+			}
+		}
 		await this.load('convert');
 	}
 
@@ -1056,10 +1099,12 @@ export class Controller {
 
 	async runCommand(q: Request) {
 		try {
+			if (q.method === 'stop' && q.params.frame === this.native?.map.frame)
+				await this.firmware.checkpoint(this.remote.current);
 			return await this.remote.execute(q);
 		}
 		finally {
-			if (['input', 'start', 'advance', 'stop'].includes(q.method))
+			if (['input', 'start', 'advance', 'page_debug', 'stop'].includes(q.method))
 				this.sendReadings();
 		}
 	}
@@ -1093,6 +1138,8 @@ export class Controller {
 
 	private async configure(owner?: string) {
 		const view = this.draft ?? this.native;
+		if (view && !this.page)
+			return tell('要修改器件绑定，请先在原图更新到仿真页');
 		if (!view?.raw || this.hostActive || this.native?.connected || this.sim || !await view.active())
 			return tell('请先停止仿真，回到已转换的仿真页');
 		if (owner)
@@ -1126,7 +1173,7 @@ export class Controller {
 		}, active, view instanceof Draft ? undefined : view.map.bindings);
 	}
 
-	async execute(command: Command, interactive = true, uid?: string) {
+	async execute(command: Command | ImageCommand, interactive = true, uid?: string) {
 		if (integrated && !uid && (isImageCommand(command) || command === 'unload'))
 			return tell('请双击要操作的主控');
 		if (this.remote.running && command !== 'stop')
@@ -1196,14 +1243,17 @@ export class Controller {
 		if (command === 'clock' && this.standalone)
 			return this.clock();
 		if (command === 'unload') {
-			if (this.native?.connected)
+			if (this.native?.connected || this.hostActive)
 				return tell('请先停止仿真');
 			const board = this.sim?.board ?? this.prepared;
 			if (board) {
 				if (!uid && board.controllers.length > 1)
 					return tell('请双击要卸载固件的主控');
 				await this.halt();
-				this.firmware.bind(selectProcessor(board, { uid }));
+				try {
+					await this.firmware.program(selectProcessor(board, { uid }));
+				}
+				catch (e) { await info(errorText(e), '无法清除仿真 Flash'); }
 				this.prepared = board;
 				this.sendReadings();
 			}

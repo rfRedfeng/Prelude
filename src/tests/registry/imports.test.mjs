@@ -9,7 +9,7 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 // Include erased type dependencies. A passing runtime smoke test alone cannot detect them.
 test('核心和芯片包的依赖闭包不包含插件、CLI、验收逻辑和宿主模块', () => {
   const queue = new Set(['kernel/sdk.ts', 'kernel/port.ts']);
-  for (const dir of ['core', 'kernel/stm32f1', 'kernel/stm32f4', 'kernel/esp']) {
+  for (const dir of ['core', 'kernel']) {
     if (!existsSync(join(root, dir))) continue;
     for (const item of readdirSync(join(root, dir), { recursive: true })) {
       if (item.endsWith('.ts')) queue.add(join(dir, item));

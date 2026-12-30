@@ -8,15 +8,18 @@ const correct = 'core/circuit/examples/button.json', wrong = 'examples/verificat
 const assets = 'examples/headless/button.assets.json', scenario = 'examples/verification/button.case.json';
 const data = { circuit: json(correct), assets: json(assets), case: json(scenario) };
 
-test('独立目录的四个工具不依赖旧工具或项目标识，按资源清单预检', async t => {
+test('独立目录的验收和调试工具不依赖旧工具或项目标识，按资源清单预检', async t => {
   const { call, send } = await connect(t);
   const { tools } = (await send('tools/list')).result;
   const old = json('examples/baseline/mcp-tools.json').tools.map(tool => tool.name);
-  assert.deepEqual(tools.map(t => t.name), ['cosim_capabilities', 'cosim_validate', 'cosim_verify', 'cosim_report']);
+  assert.deepEqual(tools.map(t => t.name), ['cosim_capabilities', 'cosim_validate', 'cosim_verify',
+    'cosim_debug_start', 'cosim_debug_inspect', 'cosim_debug_step', 'cosim_debug_run_to',
+    'cosim_debug_advance', 'cosim_debug_input', 'cosim_debug_stop', 'cosim_report']);
   for (const tool of tools) {
     assert.ok(!old.includes(tool.name));
     assert.equal(tool.inputSchema.additionalProperties, false);
-    assert.ok(!tool.inputSchema.required.some(k => /session|project|frame/i.test(k)));
+    assert.ok(!tool.inputSchema.required.some(k => /project|frame/i.test(k)));
+    assert.equal(tool.inputSchema.required.includes('sessionId'), tool.name.startsWith('cosim_debug_') && tool.name !== 'cosim_debug_start');
   }
   const caps = await call('cosim_capabilities');
   assert.ok(caps.offline && caps.devices.some(d => d.target === 'stm32f103c8'));

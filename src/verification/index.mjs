@@ -18,7 +18,7 @@ export async function verify(input, { root, budget, sessionOptions, origin = 'ap
   const scenario = data.case;
   const run = plan(scenario);
   validateSteps(run);
-  const host = createHost();
+  const host = createHost(data);
   const receipt = {
     version: 1, origin, runId: randomUUID(), name: scenario.name,
     caseVersion: scenario.version, policy: policyFor(scenario),

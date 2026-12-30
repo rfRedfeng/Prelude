@@ -131,6 +131,9 @@ export class F429 implements TimedChip {
 	}
 
 	readonly debug = {
+		pcAlignment: 2,
+		ram: { start: 0x20000000, length: 0x30000 },
+		state: () => this.active().sleeping() ? 'waiting' as const : 'ready' as const,
 		pc: () => this.active().reg(15) >>> 0,
 		accesses: () => this.transfers.map(op => ({ ...op })),
 		registers: () => {

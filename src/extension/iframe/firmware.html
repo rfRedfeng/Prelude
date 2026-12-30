@@ -41,7 +41,32 @@ svg{color:var(--blue);flex-shrink:0}
 #exampleInfo{margin-top:6px;color:#a5d6ff;font-size:11px;line-height:1.6;overflow-wrap:anywhere}
 #fields{margin-bottom:5px}
 #chipRow{min-width:0}
-#selectFile button{min-width:0}
+#selectFile button{min-width:0;padding-inline:4px}
+#selectFile #build{flex:1.3}
+#selectFile.folder #local{flex:1}
+#build{background:#1377d1;border-color:#248beb;color:white;font-weight:600}
+#selectFile.folder #local{background:#36414d;border-color:#526070}
+#firmwareSummary{color:#72e2b5;font-size:11px;margin:-3px 0 6px;line-height:1.45;overflow-wrap:anywhere}
+#flash{margin-top:5px;padding-top:4px;font-size:11px}
+#flash summary{color:#9dd1ff}
+#flashControls{min-width:0;border:none;padding:0;margin:0}
+#flashCurrent{color:var(--green);white-space:nowrap;text-overflow:ellipsis;overflow:hidden;margin-top:3px}
+#flashHint{display:block;margin:3px 0;color:var(--muted);overflow-wrap:anywhere}
+#flashRows{max-height:min(36vh,215px);overflow:auto;scrollbar-width:thin;padding:0}
+.flashRow{display:grid;grid-template-columns:15px minmax(0,1fr) auto 78px 20px;gap:4px;align-items:center}
+.flashRow input[type=checkbox]{margin:0}
+.flashAddress{font:12px Consolas,monospace;height:25px;width:100%;color:inherit;background:#1b2026;border:1px solid #545e69;border-radius:4px;padding:3px}
+.flashFile{text-align:left;overflow:hidden;text-overflow:ellipsis;min-width:0;padding:3px 5px}
+.flashRow:has(:checked) .flashFile{border-color:#539ed8;color:#b1dcff}
+.flashClear{padding:2px 0;background:none;border-color:transparent;color:#bcc8d4;font-size:14px}
+#flashActions{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding-top:5px}
+#flashWrite{margin-left:auto;background:#1377d1;border-color:#248beb;color:white;font-weight:600}
+#flashMessage{display:block;overflow-wrap:anywhere;color:#ffca76}
+#flashMessage[data-ok=true]{color:var(--green)}
+#flashMessage:empty{display:none}
+body:not(.controller) #flash{display:none}
+.controller header:has(#flash[open]:not([hidden])) :is(#steps,#targetRow,#file,#tip,#firmwareSummary,#exampleInfo){display:none}
+.controller header:has(#flash[open]:not([hidden])){overflow:auto;max-height:calc(100vh - 82px);scrollbar-width:thin}
 #selectFile #local{flex:1.3}
 #choose button{min-width:0;padding:4px 2px}
 #local{background:#1377d1;border-color:#248beb;color:white;font-weight:600}
@@ -94,19 +119,46 @@ footer button{font-size:11px;padding:3px 7px}
 #device .path{color:#95d0ff}
 nav{gap:1px;padding:0 6px}
 nav button{padding:8px 1px;flex:1 0 auto}
-#firmware{display:flex;flex-direction:column;gap:7px}
-#firmware label{font-size:11px}
+#firmware{display:flex;flex-direction:column;gap:6px}
+#firmware label{font-size:11px;cursor:pointer;white-space:nowrap}
+#firmware label input{margin:0 2px 0 0}
+#logWindow{font-size:11px;padding:2px 6px;color:#a5d6ff;border-color:#446783;background:#23384a}
+#logCount{flex-shrink:0;max-width:74%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#logTitle{margin-right:auto}
+#logFooter{display:flex;flex-direction:column;gap:inherit}
+#logControls button{font-size:11px;padding:3px 6px}
+#logNote{line-height:1.4;overflow-wrap:anywhere}
 #firmware select,#firmware input[type=search]{font:inherit;border:1px solid #545e69;border-radius:4px;background:#1b2026;color:inherit;padding:4px;min-width:0}
 #firmware input[type=search]{flex:1}
-#idfRows{font:11px/1.6 Consolas,"Microsoft YaHei",monospace;overflow-wrap:anywhere}
+#idfRows{min-height:108px;font:12px/1.55 Consolas,"Microsoft YaHei",monospace;overflow-wrap:anywhere;border-radius:4px}
 #idfRows span{display:block;padding:2px 0}
 #idfRows [data-level=I]{color:#8be4be}
 #idfRows [data-level=W]{color:#ffcb70}
 #idfRows [data-level=E]{color:#ff8f8f}
 #idfRows [data-level=D]{color:#8ecbff}
 #idfRows [data-level=V]{color:#a9b5c3}
+body.logOnly :is(header,nav,footer,#logWindow),body.logOnly main>section:not(#firmware){display:none!important}
+body.logOnly #firmware{gap:9px;padding:12px 14px}
+body.logOnly #logNote{padding-right:18px}
+body.logOnly #idfRows{font-size:13px;padding:10px 12px}
+@media(min-width:570px){
+ body.logOnly #logFooter{flex-direction:row-reverse;align-items:center;justify-content:space-between;padding-right:14px}
+ body.logOnly #logControls button{font-size:12px;padding:4px 12px}
+ body.logOnly #logNote{padding:0}
+}
+@media(max-height:520px){
+ .controller:has(#firmware:not([hidden])) header :is(#steps,#targetRow,#tip,#exampleInfo,#file,#firmwareSummary){display:none}
+}
+@media(max-height:410px){
+ .controller:has(#firmware:not([hidden])) header :is(#selectFile,#flash,#choose,#transport){display:none}
+}
 #io small,#routes small{display:block;overflow-wrap:anywhere}#routes{margin-bottom:8px}#routes b{color:#95d0ff}#io td:first-child{max-width:155px;overflow-wrap:anywhere}#idfFile{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 body:not(.controller) :is(nav,#file,#steps,#exampleInfo,header .controls,footer button),body:not(.controller) main>section[role=tabpanel],body.controller #instance,body:not(.analyzer) #scope,body.analyzer #instance{display:none!important}
+.pinRemove{flex:none;font-size:14px;padding:0 3px;color:#bfcedd;border-color:transparent;background:transparent;line-height:17px}
+.pinRemove:hover{color:#fff;background:#505e6a}
+#pinsHint{display:block;margin:6px 0 10px}
+.pad .pinActions{display:flex;align-items:center;gap:3px;margin-left:auto}
+.pad>.pinTop{flex-wrap:wrap;gap:2px}
 #pads,.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:8px}
 .pad,.card{padding:7px 8px;border-radius:5px;background:#1b222b;border-left:3px solid #596570;font-variant-numeric:tabular-nums}
 .pad.high{border-color:var(--green)}.pad.low{border-color:var(--blue)}
@@ -190,7 +242,7 @@ body.sensor #instance{padding:7px 9px}
  .controller footer .muted br{display:none}
  .controller footer time{margin-left:4px}
  .controller #firmware{gap:3px}
- .controller #idfRows,.controller #uart{min-height:68px}
+ .controller #uart{min-height:68px}
 }
 @media(max-width:315px){.controller #file,.controller #local,.controller #choose,.controller .controls{font-size:11px}.controller .pad{padding:4px 5px}}
 @media(max-height:345px){.controller #steps{display:none}}
@@ -215,6 +267,7 @@ nav{overflow-x:auto;scrollbar-width:thin}
 #debugPins{display:grid;gap:4px;grid-template-columns:repeat(auto-fit,minmax(108px,1fr))}
 #debug .pad{padding:4px 6px}
 #debug .regGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:3px}
+#debug .regGrid.wide{grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr))}
 #debug .regGrid>span,#debugPeripherals>span{display:flex;gap:4px;justify-content:space-between;overflow-wrap:anywhere;padding:3px 5px;background:#1b222b;color:var(--muted);font:11px/1.45 Consolas,monospace}
 #debug .regGrid b,#debugPeripherals b{color:var(--fg);font-weight:400}
 #debug .regGrid .delta b,#debugPeripherals .delta b{color:#ffd48b}
@@ -232,7 +285,19 @@ nav{overflow-x:auto;scrollbar-width:thin}
  <ol id="steps" aria-label="固件仿真步骤" hidden><li><b>1</b>导入固件</li><li><b>2</b>顶部 ▶ 开始</li><li><b>3</b>观察结果</li></ol>
  <div class="row controls" id="targetRow" hidden><span class="muted" id="originChip"></span><button id="map" disabled>更换主控 / 引脚</button></div>
  <div id="file">等待仿真会话</div>
- <div class="row controls" id="selectFile"><button id="local" disabled>导入合并 .bin</button><button id="examples" aria-controls="choose" aria-expanded="false">示例固件 ▾</button></div>
+ <div id="firmwareSummary" hidden></div>
+ <input id="buildFiles" type="file" webkitdirectory multiple hidden>
+ <div class="row controls" id="selectFile"><button id="build" hidden disabled title="选择编译目录，按烧录清单自动加载所需文件">选 build 目录</button><button id="local" disabled>导入固件</button><button id="examples" aria-controls="choose" aria-expanded="false">示例固件 ▾</button></div>
+ <details id="flash" hidden>
+  <summary id="flashToggle">按地址烧录</summary>
+  <fieldset id="flashControls" disabled>
+   <div id="flashCurrent" hidden></div>
+   <small id="flashHint"></small>
+   <div id="flashRows"></div>
+   <div id="flashActions"><button id="flashAdd">＋ 添加行</button><button id="flashWrite" disabled>写入仿真 Flash</button></div>
+   <output id="flashMessage" role="status"></output>
+  </fieldset>
+ </details>
  <div class="row controls" id="choose" hidden></div>
  <div id="exampleInfo" hidden></div>
  <div id="transport" class="controls" hidden><button id="openClock">联算控制条</button><button id="wave">波形</button></div>
@@ -282,10 +347,11 @@ nav{overflow-x:auto;scrollbar-width:thin}
  <div id="controlsDC" class="row between"><span>供电 · 直流模型</span><input type="number" id="vdd" aria-label="供电电压" min="3" max="3.6" step="0.05" required> V <button id="setV">应用</button></div>
  <div id="fields" class="row between"><h3>GPIO 引脚</h3><small id="pinPhase"></small></div>
  <div class="measureTools">
-  <select id="pinsFilter" aria-label="筛选引脚"></select>
+  <select id="pinsFilter" aria-label="添加观察引脚"></select>
   <select id="pinsPick" aria-label="添加器件监视" title="按位号加入监视，显示该器件的支路或输入"></select>
  </div>
  <div id="pinsWatch" aria-label="已监视的器件"></div>
+ <small id="pinsHint"></small>
  <div id="pads"></div>
  <small>电流方向以主控为准。双击图上器件查看详情，或选择「监视器件」对照读数。</small>
  <details><summary id="connectionTitle">引脚与接线</summary>
@@ -301,6 +367,7 @@ nav{overflow-x:auto;scrollbar-width:thin}
  </div>
  <small id="debugState" role="status"></small>
  <div id="debugLive" hidden>
+  <label id="debugCoreRow" hidden>处理器核 <select id="debugCore"></select></label>
   <div class="line"><b id="debugPC"></b><small id="debugCount"></small></div>
   <div id="debugMode"></div>
   <div id="debugAccess" hidden></div>
@@ -312,7 +379,7 @@ nav{overflow-x:auto;scrollbar-width:thin}
   </div>
   <div id="debugError" role="alert"></div>
  <div class="measureTools">
-  <select id="debugFilter" aria-label="筛选引脚"></select>
+  <select id="debugFilter" aria-label="添加观察引脚"></select>
   <select id="debugPick" aria-label="添加器件监视" title="按位号加入监视，显示该器件的支路或输入"></select>
  </div>
  <div id="debugWatch" aria-label="已监视的器件"></div>
@@ -338,16 +405,17 @@ nav{overflow-x:auto;scrollbar-width:thin}
  <div id="flow"></div><details><summary>收发字节 · ✓ 应答，N 未应答</summary><div id="scopeFrames"></div></details>
 </section>
 <section id="firmware" role="tabpanel" hidden>
- <div class="row between"><h3 id="logTitle">固件日志</h3><label><input type="checkbox" id="idfFollow" checked> 跟随末尾</label></div>
- <small id="idfFile"></small>
+ <div class="row"><h3 id="logTitle">固件日志</h3><label><input type="checkbox" id="idfFollow" checked> 跟随末尾</label><button id="logWindow" title="在独立窗口中查看该主控的固件日志">独立窗口</button></div>
+ <div class="row between"><small id="idfFile"></small><small id="logCount"></small></div>
  <div class="row">
   <select id="level" aria-label="日志级别"><option value="">全部级别</option><option value="E">E 错误</option><option value="W">W 警告</option><option value="I">I 信息</option><option value="D">D 调试</option><option value="V">V 详细</option></select>
   <input type="search" id="filter" aria-label="搜索日志" placeholder="搜索 TAG 或内容">
  </div>
- <pre id="idfRows" tabindex="0"></pre>
- <small id="logCount"></small>
- <div class="row controls"><button id="txt" disabled>导出 TXT</button><button id="jsonl" disabled>导出 JSONL</button></div>
- <small>导出全部保留记录。JSONL 含串口、接线及总线，分享前请检查敏感信息。</small>
+ <pre id="idfRows" aria-label="固件日志内容" tabindex="0"></pre>
+ <div id="logFooter">
+  <div id="logControls" class="row controls"><button id="txt" disabled>导出 TXT</button><button id="jsonl" disabled>导出 JSONL</button></div>
+  <small id="logNote">导出全部保留记录。JSONL 含串口、接线及总线，分享前请检查敏感信息。</small>
+ </div>
 </section>
 <section id="serial" role="tabpanel" hidden>
  <div class="row between"><h3 id="uartTitle">串口输出</h3><label><input type="checkbox" id="follow" checked> 跟随末尾</label></div>
@@ -363,11 +431,18 @@ nav{overflow-x:auto;scrollbar-width:thin}
 <script src="../iframe/display-pixels.js"></script>
 <script>
 const slot=0;
+const logOnly=false;
 const $ = id => document.getElementById(id);
 const tabs = document.querySelectorAll('[role=tab]');
 const bus = eda.sys_MessageBus;
 const command = name => bus.publish('esp-cosim-control-v51',typeof name==='object'?{...name,slot}:name);
-installGrip((width,height)=>command({type:'resize',width,height}),false);
+installGrip((width,height)=>command({type:logOnly?'logResize':'resize',width,height}),logOnly);
+if(logOnly){
+ document.body.className='controller logOnly';
+ $('firmware').hidden=false;
+ $('firmware').removeAttribute('role');
+ $('idfRows').textContent='等待固件日志…';
+}
 function el(tag, text, className='') {
  const node=document.createElement(tag);
  node.textContent=text;
@@ -389,12 +464,14 @@ function filterFirmware(){
   return entry;
  }));
  if(!lines.length)rows.textContent=idf.lines.length?'没有符合筛选条件的日志。':structuredLog?'尚未收到 ESP-IDF 文本日志。普通打印请看「串口」。':'尚未收到固件串口输出。';
- $('logCount').textContent=lines.length+' / '+idf.lines.length+' 条'+(structuredLog?' · 固件时间'+(idf.dropped?' · 已移除较早的 '+idf.dropped+' 条':' · 最多 512 条'):' · 串口文本');
+ $('logCount').textContent=$('logCount').title=lines.length+' / '+idf.lines.length+' 条'+(structuredLog?' · 固件时间'+(idf.dropped?' · 已移除较早的 '+idf.dropped+' 条':' · 最多 512 条'):' · 串口文本');
  rows.scrollTop=top;
  scrollFirmware();
 }
 $('filter').oninput=$('level').onchange=filterFirmware;
 $('idfFollow').onchange=scrollFirmware;
+window.addEventListener('resize',scrollFirmware);
+$('logWindow').onclick=()=>{if(!logOnly&&ownerUid)command({type:'logWindow',uid:ownerUid})};
 let currentRun='';
 for(const format of ['txt','jsonl']){
  $(format).onclick=()=>command({type:'export',format,startedAt:currentRun});
@@ -402,7 +479,8 @@ for(const format of ['txt','jsonl']){
 function renderFirmware(s){
  currentRun=s.startedAt;
  $('txt').disabled=$('jsonl').disabled=!currentRun;
- $('idfFile').textContent=s.previous?'上次运行 · '+s.previous.file:s.file||'未绑定固件';
+ const file=s.previous?'上次运行 · '+s.previous.file:s.file||'未绑定固件';
+ $('idfFile').textContent=$('idfFile').title=(logOnly&&s.ref?s.ref+' · ':'')+file;
  structuredLog=s.logFormat==='esp_log';
  $('logTitle').textContent=structuredLog?'ESP_LOG':'固件输出';
  $('level').hidden=!structuredLog;
@@ -446,14 +524,208 @@ let phase='empty',seen=Date.now(),last='',busy=false;
 const pinName=(s,io)=>s.terminalNames?.[io]??('IO'+io);
 let ownerUid;
 function showExamples(open){
+ if(open)$('flash').open=false;
  $('choose').hidden=!open;
  $('examples').setAttribute('aria-expanded',String(open));
  $('examples').textContent=open?'收起示例 ▴':'示例固件 ▾';
  $('exampleInfo').hidden=open||!$('exampleInfo').textContent;
 }
 $('examples').onclick=()=>showExamples($('choose').hidden);
+// File handles stay inside the chooser. Expose only firmware candidates
+// from this explicit selection and release them when assembly finishes.
+let buildSpec, buildOwner, dismissBuild;
+const pick=$('buildFiles');
+$('build').onclick=()=>{
+ if(!buildSpec||!ownerUid||dismissBuild)return;
+ buildOwner=ownerUid;
+ pick.value='';
+ pick.click();
+};
+pick.onchange=()=>{
+ if(!pick.files.length||!buildSpec||buildOwner!==ownerUid||$('build').disabled){
+  pick.value='';
+  return;
+ }
+ const sources=[],files=[];
+ for(const file of pick.files){
+  const path=file.webkitRelativePath||file.name;
+  const name=path.slice(path.indexOf('/')+1);
+  if(!buildSpec.manifests.includes(file.name)&&!buildSpec.extensions.some(ext=>name.toLowerCase().endsWith(ext)))continue;
+  files.push({name,size:file.size});
+  sources.push(file);
+ }
+ pick.value='';
+ sendBuild(files,sources,false);
+};
+function sendBuild(files,sources,flash){
+ const build=slot+'-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
+ const topic='esp-cosim-build-'+build;
+ const sub=bus.subscribe(topic,async request=>{
+  if(request.done){finish(request.ok);return;}
+  const {index,offset,length}=request;
+  const source=sources[index];
+  if(!source||!Number.isInteger(index)||!Number.isSafeInteger(offset)||offset<0||
+     !Number.isInteger(length)||length<=0||length>65536||offset+length>source.size)return;
+  let bytes;
+  try{bytes=Array.from(new Uint8Array(await source.slice(offset,offset+length).arrayBuffer()));}
+  catch{bytes=null;}
+  if(dismissBuild===finish)bus.publish(topic+'-reply',{index,offset,bytes});
+ });
+ const timeout=setTimeout(finish,120000);
+ function finish(ok){
+  if(dismissBuild!==finish)return;
+  clearTimeout(timeout);
+  sub.cancel();
+  sources.length=0;
+  dismissBuild=undefined;
+  $('build').textContent='选 build 目录';
+  $('flashWrite').textContent='写入仿真 Flash';
+  if(flash){
+   if(ok){
+    for(const check of rows.querySelectorAll('input:checked')){
+     const row=check.parentElement,button=row.querySelector('.flashFile');
+     check.checked=false;
+     row.querySelector('input[type=file]').value='';
+     button.textContent='选择'+row.dataset.label;
+     button.title='选择或更换'+row.dataset.label;
+    }
+    flashMessage('已写入仿真 Flash，已清除本次选择。',true);
+   }else flashMessage('未写入，请核对文件与地址后重试。');
+   refreshFlash();
+  }
+  command('snapshot');
+ }
+ dismissBuild=finish;
+ showExamples(false);
+ $(flash?'flashWrite':'build').textContent=flash?'正在写入…':'正在读取…';
+ $('flashControls').disabled=$('examples').disabled=$('build').disabled=$('local').disabled=true;
+ command({type:'firmware',uid:ownerUid,action:flash?{build,files,flash:true}:{build,files}});
+}
+
+// Default offsets come from the active processor. The host validates the
+// selected images against its own current Flash before replacing anything.
+const manual=$('flash'),rows=$('flashRows');
+let flashOwner='',flashLocked=true;
+function flashMessage(text='',ok=false){
+ $('flashMessage').textContent=text;
+ $('flashMessage').dataset.ok=String(ok);
+}
+function refreshFlash(){
+ $('flashControls').disabled=flashLocked||!!dismissBuild;
+ $('flashWrite').disabled=!rows.querySelector('input:checked');
+}
+function clearFlash(){
+ buildOwner=undefined;
+ pick.value='';
+ dismissBuild?.();
+ flashOwner='';
+ flashLocked=true;
+ manual.hidden=true;
+ manual.open=false;
+ $('flashCurrent').textContent=$('flashCurrent').title='';
+ rows.replaceChildren();
+ flashMessage();
+ refreshFlash();
+}
+function flashRow({label,offset}){
+ const row=el('div','','flashRow');
+ row.dataset.label=label;
+ const check=el('input'),source=el('input'),choose=el('button','选择'+label,'flashFile');
+ const address=el('input','','flashAddress'),clear=el('button','×','flashClear');
+ check.type='checkbox';
+ check.setAttribute('aria-label','写入'+label);
+ source.type='file';
+ source.accept=buildSpec.extensions.join(',');
+ source.hidden=true;
+ choose.title='选择或更换'+label;
+ choose.onclick=()=>source.click();
+ source.onchange=()=>{
+  if(!row.isConnected||source.matches(':disabled'))return;
+  const file=source.files[0];
+  if(!file)return;
+  choose.textContent=file.name;
+  choose.title=label+' · '+file.name+' · 点击更换';
+  check.checked=true;
+  flashMessage();
+  refreshFlash();
+ };
+ address.type='text';
+ address.setAttribute('aria-label',label+'十六进制地址');
+ address.autocomplete='off';
+ address.spellcheck=false;
+ address.placeholder='0x…';
+ if(offset!=null)address.value='0x'+offset.toString(16).toUpperCase();
+ clear.title='移除此行';
+ clear.setAttribute('aria-label','移除'+label);
+ clear.onclick=()=>{row.remove();flashMessage();refreshFlash()};
+ row.append(check,choose,source,el('span','@','muted'),address,clear);
+ rows.append(row);
+ return address;
+}
+function showFlash(s,locked){
+ const defaults=buildSpec?.flash;
+ const enabled=defaults?.length>0;
+ const key=enabled?JSON.stringify([ownerUid,buildSpec.target,s.boardChip,defaults]):'';
+ if(key!==flashOwner){
+  clearFlash();
+  flashOwner=key;
+  if(enabled)defaults.forEach(flashRow);
+ }
+ flashLocked=locked||!enabled;
+ manual.hidden=!enabled||s.phase==='running'||s.phase==='paused';
+ if(!enabled)return;
+ const current=$('flashCurrent');
+ current.hidden=!s.file;
+ current.textContent=s.file?'当前 · '+s.file:'';
+ current.title=[s.file,s.firmwareSummary].filter(Boolean).join(' · ');
+ $('flashHint').textContent=(s.file?'只勾应用即可更新，保留原引导和分区表。':'首次选择引导程序、分区表和应用，或只在 0x0 选择合并镜像。')+'地址按十六进制填写，仅写入仿真。';
+ refreshFlash();
+}
+manual.ontoggle=()=>{if(manual.open)showExamples(false)};
+rows.oninput=()=>{flashMessage();refreshFlash()};
+$('flashAdd').onclick=()=>{
+ flashMessage();
+ flashRow({label:'文件'}).focus();
+};
+$('flashWrite').onclick=()=>{
+ if(flashLocked||dismissBuild||manual.hidden||!manual.open)return;
+ const files=[],sources=[];
+ for(const row of rows.children){
+  if(!row.querySelector('input[type=checkbox]').checked)continue;
+  const file=row.querySelector('input[type=file]').files[0];
+  if(!file||!file.size||!buildSpec.extensions.some(ext=>file.name.toLowerCase().endsWith(ext)))
+   return flashMessage('请为每个勾选行选择有效的 .bin 文件。');
+  const address=row.querySelector('.flashAddress'),value=address.value.trim();
+  const offset=Number.parseInt(value,16);
+  if(!/^(?:0x)?[0-9a-f]+$/i.test(value)||!Number.isSafeInteger(offset)){
+   address.focus();
+   return flashMessage('请填写十六进制地址，如 0x10000。');
+  }
+  if(files.some(f=>offset<f.offset+f.size&&f.offset<offset+file.size)){
+   address.focus();
+   return flashMessage('勾选的文件地址范围重叠，请核对起始地址。');
+  }
+  address.value='0x'+offset.toString(16).toUpperCase();
+  files.push({name:file.name,size:file.size,offset});
+  sources.push(file);
+ }
+ if(files.length)sendBuild(files,sources,true);
+};
 const controls=['map','local','step','unload'];
+let eraseKey='',erasePending='',eraseTimer;
+function cancelErase(){
+ clearTimeout(eraseTimer);
+ erasePending='';
+ $('unload').textContent=eraseKey?'清除 Flash':'卸载固件';
+}
 for(const id of controls) $(id).onclick=()=>{
+ if(id==='unload'&&eraseKey&&erasePending!==eraseKey){
+  erasePending=eraseKey;
+  $('unload').textContent='确认清除？';
+  eraseTimer=setTimeout(cancelErase,4000);
+  return;
+ }
+ cancelErase();
  if(id==='map')return command({type:'firmware',uid:ownerUid,action:id});
  showExamples(false);
  busy=true;
@@ -936,9 +1208,21 @@ function guide(s){
  $('file').textContent=s.file||s.firmwareHint||'请导入与当前主控匹配的固件';
  $('file').classList.toggle('hint',!s.file);
  $('file').title=$('file').textContent;
- $('local').textContent=s.file?'更换固件':s.imageLabel||'导入合并 .bin';
- $('local').disabled=$('examples').disabled=locked;
- $('unload').disabled=!s.file||locked;
+ buildSpec=s.firmwareBuild;
+ showFlash(s,locked||running);
+ $('build').hidden=!buildSpec||!('webkitdirectory' in pick);
+ $('build').disabled=locked||!!dismissBuild;
+ $('selectFile').classList.toggle('folder',!$('build').hidden);
+ $('local').textContent=s.file?'更换固件':s.imageLabel||'导入固件';
+ $('local').title=buildSpec?'可选择单个合并包，或同时选择引导程序、分区表和应用程序':'';
+ $('local').disabled=$('examples').disabled=locked||!!dismissBuild;
+ $('firmwareSummary').hidden=!s.firmwareSummary&&!s.flashFault;
+ $('firmwareSummary').textContent=s.flashFault?'本机 Flash 校验失败，请先清除，再导入完整固件。':s.firmwareSummary||'';
+ $('firmwareSummary').style.color=s.flashFault?'#ffca76':'';
+ const key=s.flashSaved||s.flashFault?JSON.stringify([s.mcuUid,s.file,s.firmwareSummary]):'';
+ if(key!==eraseKey||locked){eraseKey=key;cancelErase();}
+ $('unload').title=key?'删除这颗主控在本机保存的固件和数据，其他主控不受影响':'卸载当前会话的固件';
+ $('unload').disabled=(!s.file&&!s.flashFault)||locked;
  if(!s.integrated)return;
  if(blocked){
   const refs=s.emptyValues.slice(0,4).join('、')+(s.emptyValues.length>4?' 等 '+s.emptyValues.length+' 个器件':'');
@@ -973,20 +1257,28 @@ function configuration(p){
  return [({input:'输入',output:'输出',analog:'模拟',alternate:'复用'})[c.mode],c.function,
   ({'open-drain':'开漏','push-pull':'推挽'})[c.type]].filter(Boolean).join(' · ');
 }
-function pinCard(s,p,sampled){
+function pinCard(s,p,sampled,remove){
  const terminal=s.connections?.pins.find(q=>q.io===p.io);
  const net=s.direct&&terminal?.peers?.length?terminal.peers.map(q=>q.ref+'.'+q.pad+' '+q.role).join(' / '):terminal?.net;
  const level=sampled?p.high:null;
  const pad=el('div','','pad'+(level==null?'':level?' high':' low'));
- const top=el('div','','row between');
+ const top=el('div','','row between pinTop');
  const state=p.quality==='floating'?'浮空':p.quality==='transition'?'过渡区':level==null?'—':level?'高':'低';
  const drive=p.drive==null?'未驱动':p.drive?'拉高':'拉低';
- top.append(el('strong',pinName(s,p.io)+(sampled?' · '+drive:'')),el('span',sampled?state:'—','pinLevel'+(level?' on':'')));
+ const actions=el('div','','pinActions');
+ const del=el('button','×','pinRemove');
+ del.title='移除 '+pinName(s,p.io);
+ del.setAttribute('aria-label',del.title);
+ del.onclick=remove;
+ actions.append(el('span',p.unmapped?'未映射':!p.connected?'未接':sampled?state:'—','pinLevel'+(level?' on':'')),del);
+ top.append(el('strong',pinName(s,p.io)+(sampled&&p.drive!=null?' · '+drive:'')),actions);
  pad.append(top);
  if(sampled){
   if(configuration(p))pad.append(el('small',configuration(p)));
-  pad.append(el('small',unit(p.volts,'V'),'pinReadout'),el('small',pinCurrent(p),'pinReadout'));
- }else pad.append(el('small',net||(p.connected?'—':'未接'),'pinNet'));
+  if(p.connected)pad.append(el('small',unit(p.volts,'V'),'pinReadout'),el('small',pinCurrent(p),'pinReadout'));
+  else if(!configuration(p)&&p.drive==null&&!p.unmapped)pad.append(el('small','无外接网络'));
+ }else if(p.connected)pad.append(el('small',net||'已接线','pinNet'));
+ if(p.unmapped)pad.append(el('small','未映射到原图引脚'));
  pad.title=[net,sampled&&p.mode,sampled&&p.quality==='transition'&&'电压位于高低门限之间',sampled&&p.quality==='floating'&&'对地没有确定电压，请检查接线或上下拉'].filter(Boolean).join(' · ');
  return pad;
 }
@@ -1020,15 +1312,32 @@ function watchValues(s,d){
 }
 const fieldsByDevice=new Map();
 const lastMeasurements=new WeakMap();
-let selectedIo='',panelOwner,latest;
+let selectedPins=[],panelOwner,latest;
 function showMeasurements(s,sampled){
  latest={s,sampled};
- if(panelOwner!==s.mcuUid){
-  panelOwner=s.mcuUid;
+ const owner=JSON.stringify([s.mcuUid,s.profile,s.firmwareBuild?.target]);
+ if(panelOwner!==owner){
+  panelOwner=owner;
   fieldsByDevice.clear();
-  selectedIo='';
+  selectedPins=[];
  }
- if(!s.pins.some(p=>String(p.io)===selectedIo))selectedIo='';
+ // A GPIO exists because the model declares it. Wiring and firmware only
+ // determine the reading. Neither source decides what the user wants to see.
+ const available=Object.keys(s.terminalNames||{}).map(Number).filter(Number.isSafeInteger).sort((a,b)=>a-b);
+ const readings=new Map([...(s.pins||[]),...(s.unconnected||[])].map(p=>[p.io,p]));
+ const unmapped=new Set(s.unmappedPins||[]);
+ const wired=available.filter(io=>readings.get(io)?.connected);
+ selectedPins=(s.pinWatch??selectedPins).filter(io=>available.includes(io));
+ function observe(pins){
+  selectedPins=[...new Set(pins)];
+  command({type:'pinWatch',uid:s.mcuUid,pins:selectedPins});
+  showMeasurements({...latest.s,pinWatch:selectedPins},latest.sampled);
+ }
+ $('fields').hidden=!available.length;
+ $('pinsHint').hidden=selectedPins.length>0;
+ $('pinsHint').textContent=available.length
+  ?'当前模型可观察 '+available.length+' 个 GPIO，已接线 '+wired.length+' 个'+(unmapped.size?'，未映射 '+unmapped.size+' 个':'')+'。点「＋ 添加引脚」选择，可多选。'
+  :'当前模型没有声明可观察的 GPIO。';
  const choices=s.devices.filter(d=>d.category!=='mcu');
  const watched=Object.hasOwn(s.watches||{},s.mcuUid)?s.watches[s.mcuUid]:[];
  for(const uid of fieldsByDevice.keys())if(!watched.includes(uid))fieldsByDevice.delete(uid);
@@ -1036,7 +1345,7 @@ function showMeasurements(s,sampled){
  for(const [scope,grid] of [['pins','pads'],['debug','debugPins']]){
   if($(scope).hidden||scope==='debug'&&$('debugLive').hidden)continue;
   const menu=$(scope+'Filter'),pick=$(scope+'Pick'),list=$(scope+'Watch');
-  const options=s.pins.map(p=>[pinName(s,p.io),String(p.io)]);
+  const options=available.filter(io=>!selectedPins.includes(io)).map(io=>[pinName(s,io)+(unmapped.has(io)?' · 未映射':wired.includes(io)?' · 已接线':' · 未接'),String(io)]);
   const refresh=(control,entries)=>{
    const key=JSON.stringify(entries);
    if(key!==lastMeasurements.get(control)){
@@ -1044,12 +1353,19 @@ function showMeasurements(s,sampled){
     lastMeasurements.set(control,key);
    }
   };
-  refresh(menu,[['全部引脚',''],...options]);
-  menu.hidden=!options.length;
-  menu.value=selectedIo;
+  refresh(menu,[['＋ 添加引脚 · '+selectedPins.length+'/'+available.length,''],
+   ['添加全部 GPIO（'+available.length+'）','all'],
+   ...(wired.length?[['添加已接线（'+wired.length+'）','wired']]:[]),
+   ...(selectedPins.length?[['清空观察列表','clear']]:[]),...options]);
+  menu.hidden=!available.length;
+  menu.value='';
   menu.onchange=()=>{
-   selectedIo=menu.value;
-   showMeasurements(latest.s,latest.sampled);
+   const value=menu.value;
+   menu.value='';
+   if(value==='clear')observe([]);
+   else if(value==='all')observe(available);
+   else if(value==='wired')observe([...selectedPins,...wired]);
+   else if(value&&available.includes(Number(value)))observe([...selectedPins,Number(value)]);
   };
   const setWatch=targets=>command({type:'watch',uid:s.mcuUid,targets});
   pick.hidden=!remaining.length;
@@ -1060,11 +1376,26 @@ function showMeasurements(s,sampled){
    pick.value='';
    if(remaining.some(d=>d.uid===uid))setWatch([...watched,uid]);
   };
-  const pins=s.pins.filter(p=>!selectedIo||String(p.io)===selectedIo);
-  const key=JSON.stringify([sampled,pins,options,s.connections?.pins,s.direct]);
+  const pins=selectedPins.map(io=>({io,connected:false,...readings.get(io),unmapped:unmapped.has(io)}));
+  const key=JSON.stringify([owner,sampled,pins,s.terminalNames,s.connections?.pins,s.direct]);
   const target=$(grid);
   if(key!==lastMeasurements.get(target)){
-   target.replaceChildren(...pins.map(p=>pinCard(s,p,sampled)));
+   const cards=pins.map(p=>pinCard(s,p,sampled,()=>observe(selectedPins.filter(io=>io!==p.io))));
+   // Keep the remove button under the pointer even as live values change.
+   if(target.dataset.ids!==JSON.stringify([owner,selectedPins])){
+    target.dataset.ids=JSON.stringify([owner,selectedPins]);
+    target.replaceChildren(...cards);
+   }else cards.forEach((card,i)=>{
+    const old=target.children[i];
+    old.className=card.className;
+    old.title=card.title;
+    const prev=old.firstElementChild,next=card.firstElementChild;
+    prev.firstElementChild.textContent=next.firstElementChild.textContent;
+    prev.querySelector('.pinLevel').replaceWith(next.querySelector('.pinLevel'));
+    prev.querySelector('.pinRemove').onclick=next.querySelector('.pinRemove').onclick;
+    while(old.children.length>1)old.lastElementChild.remove();
+    old.append(...Array.from(card.children).slice(1));
+   });
    lastMeasurements.set(target,key);
   }
   const devices=watched.map(uid=>choices.find(d=>d.uid===uid)).filter(Boolean);
@@ -1137,6 +1468,7 @@ $('debugTarget').oninput=()=>{$('debugPoints').value='';};
 function debugCommand(action){
  if(!debugOwner||ownerUid!==debugOwner||busy)return;
  const request={type:'transport',uid:ownerUid,action};
+ if(!$('debugCoreRow').hidden&&(action==='instruction'||action==='runToPC'))request.core=Number($('debugCore').value);
  $('debugError').textContent='';
  if(action==='runToPC'||action==='debugMemory'){
   const field=action==='debugMemory'?$('debugAddress'):$('debugTarget');
@@ -1147,7 +1479,7 @@ function debugCommand(action){
   }
   const address=parseInt(field.value.trim(),16);
   if(action==='debugMemory')return command({type:action,uid:ownerUid,address});
-  if(address%2){
+  if(address%(latest?.s.debug?.pcAlignment??2)){
    $('debugError').textContent='请输入偶数指令地址。';
    field.focus();
    return;
@@ -1178,10 +1510,17 @@ function debugRegisters(){
   if(debugPrevious&&n!==debugPrevious[name])cell.className='delta';
   (peripheral?others:core).push(cell);
  }
+ $('debugRegisters').classList.toggle('wide',Object.keys(debugCurrent).some(k=>!k.includes('.')&&k.length>7));
  $('debugRegisters').replaceChildren(...core);
  $('debugPeripherals').replaceChildren(...others);
 }
 $('debugGroup').onchange=debugRegisters;
+$('debugCore').onchange=()=>{
+ debugCurrent=debugSample=undefined;
+ $('debugError').textContent='';
+ $('debugTarget').value='';
+ if(latest)showDebug(latest.s);
+};
 function showDebug(s){
  const enabled=!!s.debugEnabled,local=enabled&&s.paused&&!s.hostActive&&!s.acceptance;
  $('debugTab').hidden=!enabled;
@@ -1190,7 +1529,13 @@ function showDebug(s){
   debugOwner=debugSample=debugPrevious=debugCurrent=debugPointsKey=debugMemoryAt=undefined;
   return;
  }
- const data=s.paused&&!s.acceptance&&!s.debugEdited?s.debug:undefined;
+ const snapshot=s.paused&&!s.acceptance&&!s.debugEdited?s.debug:undefined;
+ const cores=snapshot?.cores||[];
+ const selector=$('debugCore');
+ $('debugCoreRow').hidden=cores.length<2;
+ if(debugOwner!==ownerUid||selector.options.length!==cores.length)
+  selector.replaceChildren(...cores.map(c=>new Option('核 '+c.core,String(c.core))));
+ const data=cores.length?{...snapshot,...cores[Number(selector.value)]}:snapshot;
  const points=s.debugPoints||[];
  const pointKey=JSON.stringify([ownerUid,s.file,points]);
  if(pointKey!==debugPointsKey){
@@ -1219,7 +1564,8 @@ function showDebug(s){
   !s.file?'请先在上方导入当前主控的固件。':s.phase==='running'?'在顶部暂停，即可查看寄存器和执行单条指令。':
   ready?'使用本页接线和当前固件，从第一条指令前暂停。':data?'':'请检查图页和固件，或停止当前仿真。';
  if(!data)return;
- const key=[s.startedAt,s.file,data.us,data.retired,data.pc].join(':');
+ $('debugAddress').placeholder=data.ram?'0x'+debugHex(data.ram.start):'十六进制地址';
+ const key=[s.startedAt,s.file,data.core,data.us,data.retired,data.pc].join(':');
  if(debugSample!==key){
   debugPrevious=debugCurrent;
   debugCurrent=data.registers;
@@ -1233,7 +1579,9 @@ function showDebug(s){
   $('debugCount').textContent='已执行 '+data.retired+' 条';
   const regs=data.registers;
   const nzcv=Number.isInteger(regs.xPSR)?' · NZCV '+(regs.xPSR>>>28).toString(2).padStart(4,'0'):'';
-  $('debugMode').textContent=(regs.IPSR?'异常 '+regs.IPSR:'线程模式')+nzcv+' · '+data.us.toFixed(4)+' µs';
+  const mode=Number.isInteger(regs.IPSR)?(regs.IPSR?'异常 '+regs.IPSR:'线程模式')+nzcv:data.architecture;
+  const state={held:'尚未释放',reset:'复位中',waiting:'等待唤醒',ready:'就绪'}[data.state];
+  $('debugMode').textContent=[mode,state,data.us.toFixed(4)+' µs'].filter(Boolean).join(' · ');
   const access=data.accesses.map(a=>(a.kind==='read'?'读':'写')+' 0x'+debugHex(a.address)+' · '+a.bytes+' B · 0x'+debugHex(a.value));
   $('debugAccess').hidden=!access.length;
   $('debugAccess').textContent=access.join('　');
@@ -1254,9 +1602,22 @@ function showDebug(s){
 let lastV;
 function render(s) {
  const selected=s.panels[slot];
- if(!selected)return;
+ if(selected!==ownerUid){
+  if(!logOnly)clearFlash();
+  $('filter').value=$('level').value='';
+  $('idfFollow').checked=true;
+  renderFirmware({});
+ }
  ownerUid=selected;
  const own=s.controllers?.find(c=>c.uid===selected);
+ const source=s.controllers?own:selected&&selected===s.mcuUid?s:undefined;
+ if(source&&!s.compact&&!$('firmware').hidden)renderFirmware({...source,startedAt:s.startedAt});
+ if(logOnly){
+  seen=Date.now();
+  phase=s.phase;
+  return;
+ }
+ if(!selected)return;
  const device=s.sensors?.find(c=>c.uid===selected);
  if(device)s={...s,sensor:device,variation:s.variations?.[selected]};
  if(own){
@@ -1291,10 +1652,8 @@ function render(s) {
  if(lastV!==s.vdd){lastV=s.vdd;$('vdd').value=s.vdd;}
  $('setV').onclick=()=>{if($('vdd').reportValidity())command({type:'electrical',uid:selected,value:$('vdd').valueAsNumber})};
  if(!s.compact&&(!$('history').hidden||!$('serial').hidden))renderHistory(s);
- if(!s.compact&&!$('firmware').hidden)renderFirmware(s);
  showMeasurements(s,sampled);
  $('pinPhase').textContent=sampled?(s.paused?'暂停时刻':'当前采样'):'启动后显示电平';
- $('fields').hidden=!s.pins.length;
  $('events').parentElement.hidden=s.standalone;
  $('transport').hidden=!s.standalone||s.integrated;
  $('openClock').hidden=!!s.integrated;
@@ -1312,13 +1671,15 @@ function render(s) {
  $('step').disabled=phase!=='paused';
  $('step').textContent=s.debugEnabled?'按时间采样':s.standalone?'单步 '+(s.stepUs??10)+' µs':'单步';
  if(!$('pins').hidden){
- const key=JSON.stringify([sampled,s.pins,s.connections,s.warnings,s.trace]);
+ const key=JSON.stringify([s.mcuUid,s.terminalNames,sampled,s.pins,s.connections,s.warnings,s.trace]);
  if (last!==key) {
   last=key;
-  $('io').replaceChildren(...s.pins.map(p=>{
+  const connected=s.pins.filter(p=>p.connected&&Object.hasOwn(s.terminalNames||{},p.io));
+  $('connectionTitle').parentElement.hidden=!connected.length;
+  $('io').replaceChildren(...connected.map(p=>{
    const row=el('tr','');
    const pad=s.connections?.pins.find(q=>q.io===p.io);
-   const cell=el('td',pinName(s,p.io)+(pad?' · '+pad.ref+'.'+pad.pad:'')+(p.connected?'':' · 未接'));
+   const cell=el('td',pinName(s,p.io)+(pad?' · '+pad.ref+'.'+pad.pad:''));
    if(pad?.net)cell.append(el('small',pad.net));
    if(pad?.peers.length)cell.append(el('small',pad.peers.map(q=>q.ref+'.'+q.pad+' '+q.role).join(' / ')));
    row.append(cell,el('td',!sampled?'—':configuration(p)||(p.drive==null?'未驱动':p.mode)),el('td',!sampled||p.high==null?'—':p.high?'高 · 1':'低 · 0',sampled&&p.high?'on':''));
@@ -1342,11 +1703,12 @@ function poll() {
  if(Date.now()-seen>2800&&!busy) {
   $('status').textContent='未连接';
   $('tip').textContent='数据已停止更新。请回到仿真图双击器件。工程副本可从原图更新。';
+  $('flashControls').disabled=$('build').disabled=true;
   for(const id of [...controls,'examples','openClock','wave','debugStart','instruction','debugStop','debugRead','debugRun']) $(id).disabled=true;
  }
 }
 const timer=setInterval(()=>{if(phase==='running'||Date.now()-seen>1000)poll();},400);
-window.addEventListener('pagehide',()=>{clearInterval(timer);subscription.cancel()},{once:true});
+window.addEventListener('pagehide',()=>{clearInterval(timer);subscription.cancel();clearFlash()},{once:true});
 command('snapshot');
 </script>
 </body>

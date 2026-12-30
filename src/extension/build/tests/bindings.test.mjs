@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
 import test from 'node:test';
 import { bindingState, compileBindings } from '../../src/bindings.ts';
 import { convert } from '../../src/board.ts';
-import { solve } from '../../src/circuit.ts';
+import { defaults, solve } from '../../src/circuit.ts';
+import { Observation } from '../../src/observation.ts';
 import { resistorReadings } from '../../src/readings.ts';
 import { fixture, part, symbols } from './fixture.mjs';
 
@@ -88,6 +90,53 @@ test('自绘主控与传感器按真实编号、坐标和网络绑定，省略�
 	const copy = convert(board.parts, components, [], { processor: mcu, thermometer: sht });
 	assert.deepEqual(copy.mcu.physical, board.mcu.physical);
 	assert.deepEqual(copy.sensors[0].nets, board.sensors[0].nets);
+});
+
+test('自绘 IC8 冷启动区分未映射 GPIO 和已映射空脚，保留内部端口观察', async (t) => {
+	// This virtual module is supplied by the integrated build.
+	const hooks = registerHooks({
+		resolve(id, context, next) {
+			if (id === 'simulide-original')
+				return { url: 'data:text/javascript,export default function(){}', shortCircuit: true };
+			return next(id, context);
+		},
+	});
+	const { PanelChannel } = await import('../../src/panel-channel.ts').finally(() => hooks.deregister());
+	const original = globalThis.eda;
+	t.after(() => {
+		globalThis.eda = original;
+	});
+	let sample;
+	globalThis.eda = { sys_MessageBus: { publish(_topic, data) {
+		sample = data;
+	} } };
+	const history = new Observation();
+	const state = { images: new Map(), variations: new Map(), settings: new Map(), electrical: defaults() };
+	const panel = new PanelChannel(history, () => state);
+	function refresh(board) {
+		state.prepared = board;
+		history.bind(board, board);
+		panel.slots = [board.mcu.uid];
+		panel.publish();
+	}
+	const choice = { ...bindings, thermometer: ignore };
+	refresh(compileBindings(custom(), choice));
+	assert.equal(Object.keys(sample.terminalNames).length, 13);
+	assert.deepEqual(sample.unmappedPins, [0, 1, 2, 3, 4, 7, 8, 9, 10, 18, 19]);
+	assert.deepEqual(sample.pins.map(p => p.io), [5, 6]);
+	panel.receive({ type: 'pinWatch', slot: 0, uid: 'processor', pins: [4, 5, 8] });
+	assert.deepEqual(sample.pinWatch, [4, 5, 8]);
+
+	// The original NC pad is now mapped to model pin 3 (IO4), still unwired.
+	const processor = { profile: mcu, pins: { ...bindings.processor.pins, 3: 'nc' } };
+	refresh(compileBindings(custom(), { ...choice, processor }));
+	assert.deepEqual(sample.unmappedPins, [0, 1, 2, 3, 7, 8, 9, 10, 18, 19]);
+	assert.deepEqual(sample.pins.map(p => p.io), [5, 6]);
+	assert.deepEqual(sample.pinWatch, [4, 5, 8]);
+	const raw = rawPage();
+	refresh(convert(raw.symbols, raw.components, raw.wires));
+	assert.deepEqual(sample.unmappedPins ?? [], []);
+	assert.deepEqual(sample.pinWatch, []);
 });
 
 test('缺脚、重复、错误选择和遗漏有线脚都不能静默恢复自动绑定', () => {

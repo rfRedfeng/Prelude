@@ -1,0 +1,58 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "SensorSim board.json",
+  "type": "object",
+  "required": ["parts"],
+  "additionalProperties": false,
+  "properties": {
+    "parts": {
+      "type": "object",
+      "description": "有行为模型的器件（wasm），键是实例名",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["module"],
+        "additionalProperties": false,
+        "properties": {
+          "module": { "type": "string", "description": "wasm 文件名，如 sht31.wasm" },
+          "pins": {
+            "type": "object",
+            "description": "器件引脚名 -> 芯片 GPIO 编号。键大小写敏感",
+            "additionalProperties": { "type": "integer", "minimum": 0, "maximum": 63 }
+          }
+        }
+      }
+    },
+    "devices": {
+      "type": "object",
+      "description": "无行为模型、只应答寄存器的器件（regfile）",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["type"],
+        "additionalProperties": true,
+        "properties": {
+          "type": { "enum": ["regfile"] },
+          "i2c": { "type": "integer", "description": "I2C 端口号" },
+          "spi": { "type": "integer", "description": "SPI 端口号" },
+          "addr": { "type": "string", "pattern": "^0x[0-9a-fA-F]{2}$" },
+          "width": { "type": "integer", "enum": [8, 16, 32] },
+          "fill": { "type": ["integer", "string"] },
+          "regs": { "type": "object" }
+        }
+      }
+    },
+    "wires": {
+      "type": "array",
+      "description": "内部环回等额外连线",
+      "items": {
+        "type": "object",
+        "required": ["type"],
+        "additionalProperties": true,
+        "properties": {
+          "type": { "type": "string" },
+          "tx": { "type": "integer" },
+          "rx": { "type": "integer" }
+        }
+      }
+    }
+  }
+}

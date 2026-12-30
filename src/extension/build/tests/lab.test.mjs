@@ -27,7 +27,10 @@ test('课堂页无会话时提示从本页加载固件，关联线号漏读时�
 	const before = globalThis.eda;
 	t.after(() => { globalThis.eda = before; });
 	globalThis.eda = {
-		sch_PrimitiveComponent: { getAll: () => [{ getState_OtherProperty: () => labC3.attributes('system') }] },
+		sch_PrimitiveComponent: { getAll: kind => [
+			...(kind ? [] : [{ getState_ComponentType: () => 'sheet', getState_PrimitiveId: () => 'frame-1' }]),
+			{ getState_ComponentType: () => 'part', getState_OtherProperty: () => labC3.attributes('system') },
+		] },
 		sch_PrimitiveWire: { getAll: () => [], getAllPrimitiveId: () => [], get: () => [] },
 		sch_PrimitiveAttribute: { getAll: () => [{ getState_Key: () => 'Relevance', getState_ParentPrimitiveId: () => 'missing' }] },
 	};

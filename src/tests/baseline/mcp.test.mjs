@@ -25,6 +25,9 @@ function compare(actual) {
   const before = catalog(expected);
   const after = catalog(actual);
   assert.equal(before.size, 16);
+  const extra = after.get('cosim_page_debug');
+  assert.deepEqual(extra.inputSchema.properties.op.enum, ['inspect', 'step', 'runToPC']);
+  after.delete('cosim_page_debug');
   assert.deepEqual([...after.keys()].sort(), [...before.keys()].sort());
   for (const [name, tool] of before) {
     assert.deepEqual(after.get(name), tool, `${name} 的说明或输入契约已变化，请核对 K01 快照`);
@@ -47,7 +50,7 @@ function run(flag, stdin = 'ignore') {
   return result.stdout;
 }
 
-test('K01 旧版嘉立创 MCP 的 --list 与 16 个工具的固定清单一致', () => {
+test('K01 嘉立创 MCP 保留原 16 个工具，仅新增图页调试', () => {
   compare(JSON.parse(run('--list')));
 });
 

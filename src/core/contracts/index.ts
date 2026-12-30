@@ -1,6 +1,6 @@
 // Pure data and typed boundaries shared by host assemblers and trusted model packages.
 import type { ProcessorEngine } from '../../kernel/port.ts';
-export type { AssetReader, PadDrive, PinDevice, PinPort, ProcessorEngine, TimedChip } from '../../kernel/port.ts';
+export type { AssetReader, ClockSnapshot, PadDrive, PinDevice, PinPort, ProcessorDebug, ProcessorEngine, TimedChip } from '../../kernel/port.ts';
 export { event } from '../../kernel/port.ts';
 
 export interface Definition {
@@ -15,6 +15,19 @@ export interface Definition {
 	bus: { kind: string; address?: number; mode?: number; order?: string; profile?: string; lowUs?: number; highUs?: number; baud?: number; format?: string };
 }
 
+// Hosts provide only files selected by the user. The processor package
+// owns file roles, address maps and validation, without filesystem access.
+export interface FirmwareFile { name: string; bytes: Uint8Array }
+export interface FirmwareImporter {
+	manifests: readonly string[];
+	required: (file: FirmwareFile) => readonly string[];
+	assemble: (files: readonly FirmwareFile[]) => FirmwareFile & { summary?: string };
+	flash?: {
+		defaults: readonly { label: string; offset: number }[];
+		write: (files: readonly (FirmwareFile & { offset: number })[], base?: Uint8Array) => FirmwareFile & { summary?: string };
+	};
+}
+
 export interface Target {
 	id: string;
 	label: string;
@@ -26,6 +39,7 @@ export interface Target {
 	hint: string;
 	supplyHint?: string;
 	imageLabel?: string;
+	importer?: FirmwareImporter;
 	power: number[];
 	ground: number[];
 	optionalGround?: number[];

@@ -60,9 +60,13 @@ export async function serve(input, output, options) {
     } else return error(id, -32601, 'Method not found');
     return { jsonrpc: '2.0', id, result };
   }
-  for await (const line of lines(input)) {
-    const response = await dispatch(line);
-    if (response && !output.write(JSON.stringify(response) + '\n')) await once(output, 'drain');
+  try {
+    for await (const line of lines(input)) {
+      const response = await dispatch(line);
+      if (response && !output.write(JSON.stringify(response) + '\n')) await once(output, 'drain');
+    }
+  } finally {
+    call.close();
   }
 }
 

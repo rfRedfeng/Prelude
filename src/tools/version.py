@@ -1,4 +1,4 @@
-"""Manage the EDA-Cosim product version and local annotated Git tags."""
+"""Manage the Prelude product version and local annotated Git tags."""
 import argparse
 import json
 from pathlib import Path
@@ -39,7 +39,7 @@ def main():
             parser.error("工作区有未提交内容，请确认要标记的改动已提交")
         # Never move an existing tag or publish to a remote.
         tag = f"v{current}"
-        subprocess.run(["git", "tag", "-a", tag, "-m", f"EDA-Cosim {tag}"], cwd=ROOT, check=True)
+        subprocess.run(["git", "tag", "-a", tag, "-m", f"Prelude {tag}"], cwd=ROOT, check=True)
         print(tag)
         return
     parts = [int(n) for n in current.split(".")]

@@ -101,6 +101,9 @@ pub fn run(n:u32)->u32 {
     with_cpu(|c,m| {
         let done=c.run(sys(),m,n);
         if c.fault.is_some() { return u32::MAX; }
+        // A sleeping CPU may consume the remainder without executing it.
+        #[cfg(cosim_debug)]
+        debug::record(done);
         if c.sleeping { n } else { done }
     })
 }
@@ -110,3 +113,6 @@ pub fn pc()->u32 { with_cpu(|c,_| c.regs.r[15]) }
 pub fn exception()->u32 { with_cpu(|c,_| c.ipsr | (c.regs.primask<<16)) }
 #[no_mangle]
 pub fn enter(irq:i32) { with_cpu(|c,m| c.take_exception(sys(),m,irq)); }
+
+#[cfg(cosim_debug)]
+mod debug;

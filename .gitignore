@@ -1,5 +1,4 @@
 # Local dependencies, binaries and machine-specific data
-node_modules/
 build-cache/
 __pycache__/
 *.pyc
@@ -24,3 +23,13 @@ docs/manual/.vitepress/dist/
 src/extension/dist/
 src/extension/build/dist/
 examples/*/firmware/build/
+node_modules
+*.vcd
+*.jsonl
+*.eprj3
+*.eprj2
+*.epro
+*.epro2
+!examples/*/Prelude-*.epro2
+*.tsbuildinfo
+.DS_Store

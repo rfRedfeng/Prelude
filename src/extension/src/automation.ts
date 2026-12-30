@@ -7,7 +7,7 @@ import { readPage } from './sheet.ts';
 
 export interface Request {
 	id: string;
-	method: 'status' | 'place_thermal' | 'convert' | 'bindings' | 'apply' | 'preflight' | 'firmware' | 'start' | 'advance' | 'input' | 'result' | 'stop' | 'open' | 'capture' | 'samples';
+	method: 'status' | 'place_thermal' | 'convert' | 'bindings' | 'apply' | 'preflight' | 'firmware' | 'start' | 'advance' | 'page_debug' | 'input' | 'result' | 'stop' | 'open' | 'capture' | 'samples';
 	params: {
 		frame?: string;
 		project?: string;
@@ -22,6 +22,9 @@ export interface Request {
 		remember?: string[];
 		ref?: string;
 		uid?: string;
+		op?: 'inspect' | 'step' | 'runToPC';
+		core?: number;
+		address?: number;
 		value?: number;
 		us?: number;
 		ms?: number;

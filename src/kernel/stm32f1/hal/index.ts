@@ -4,7 +4,7 @@ import { device, target } from '../target.ts';
 import { installF103Variants } from './variants.ts';
 import { halEngine } from './chip.ts';
 
-export function hardware(): ProcessorPackage {
+export function hardware(debugging = false): ProcessorPackage {
 	return {
 		device,
 		target: {
@@ -14,16 +14,17 @@ export function hardware(): ProcessorPackage {
 		},
 		backend: {
 			api: 1, timing: 'functional', engine: halEngine, assets: ['stm32f103.wasm'],
-			capabilities: ['gpio.input', 'gpio.push-pull', 'gpio.open-drain', 'gpio.pull', 'afio.i2c1', 'i2c1.master7.standard', 'irq.i2c1', 'systick'],
+			capabilities: ['gpio.input', 'gpio.push-pull', 'gpio.open-drain', 'gpio.pull', 'afio.i2c1', 'i2c1.master7.standard', 'irq.i2c1', 'systick',
+				...(debugging ? ['debug.registers', 'debug.sram', 'debug.step'] : [])],
 			limitations: ['每条指令一拍', '仅 HSI 8 MHz，无时钟分频', '未接入 DMA、嵌套中断、快速模式'],
 		},
 	};
 }
 
-export function installF103(env: ModelEnvironment = legacyEnvironment) {
-	const pkg = hardware();
+export function installF103(env: ModelEnvironment = legacyEnvironment, debugging = false) {
+	const pkg = hardware(debugging);
 	env.installProcessor(pkg);
-	installF103Variants(env, pkg);
+	installF103Variants(env, hardware());
 	// For replacing a controller in an existing circuit. The actual LQFP48
 	// profile above independently validates every power and boot strap.
 	const roles = ['VDD', 'NRST', 'GND', 'EP', ...target.terminals.keys()];

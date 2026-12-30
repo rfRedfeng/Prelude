@@ -9,6 +9,7 @@ import type { NativePage } from './native.ts';
 import type { Observation } from './observation.ts';
 import type { Simulation } from './session.ts';
 import type { readPage } from './sheet.ts';
+import { debugEnabled } from './debug.ts';
 import { Acceptance } from './acceptance.ts';
 import { authorizedSource, status, Upload } from './automation.ts';
 import { Draft } from './draft.ts';
@@ -38,7 +39,7 @@ export interface Workspace {
 	open: (uid: string) => Promise<boolean | undefined>;
 	thermal: (part: Part) => Promise<Image | undefined>;
 	asset: (name: string) => Promise<Uint8Array>;
-	bind: (part: Part, image?: Image) => void;
+	bind: (part: Part, image?: Image) => void | Promise<void>;
 }
 
 export class RemoteCoordinator {
@@ -71,7 +72,7 @@ export class RemoteCoordinator {
 		const board = ready && w.view && !(w.view instanceof Draft) ? w.view.board : undefined;
 		return {
 			...page,
-			capabilities: { preflight: true },
+			capabilities: { preflight: true, pageDebug: true },
 			source: ready ? w.page?.uuid : page.source,
 			ready,
 			running: this.running,
@@ -91,6 +92,7 @@ export class RemoteCoordinator {
 				target: targets.get(part.profile).id,
 				engine: targets.get(part.profile).engine,
 				architecture: targets.get(part.profile).architecture,
+				debug: debugEnabled(part.profile),
 				original: part.props['Manufacturer Part'] ?? null,
 				file: w.images.get(part.uid)?.name ?? null,
 			})),
@@ -105,7 +107,7 @@ export class RemoteCoordinator {
 		if (!p.example) {
 			const { next, image } = this.upload.chunk(p, mcu);
 			if (image)
-				w.bind(mcu, image);
+				await w.bind(mcu, image);
 			return { frame: p.frame, ref: mcu.ref, uid: mcu.uid, next, name: p.name };
 		}
 		if (p.example !== 'thermal' || p.hex != null)
@@ -114,7 +116,7 @@ export class RemoteCoordinator {
 		if (!image || !await view.active())
 			throw new Error('无法加载示例或图页已切换');
 		this.upload.clear();
-		w.bind(mcu, image);
+		await w.bind(mcu, image);
 		return { frame: p.frame, ref: mcu.ref, uid: mcu.uid, name: image.name, size: image.bytes.length, example: image.example };
 	}
 
@@ -217,6 +219,7 @@ export class RemoteCoordinator {
 				return this.acceptance.start(view, completeImages(view.board, w.images), w.asset, w.inputs, w.images, w);
 			case 'capture':
 			case 'samples': return this.instrument(w, view, q);
+			case 'page_debug': return this.acceptance.debug(p.uid!, p.op!, p.core, p.address);
 			case 'advance': return this.acceptance.advance(p.us!);
 			case 'input':
 				this.acceptance.set(p.ref!, p.name!, p.value!);

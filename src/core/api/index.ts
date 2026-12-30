@@ -6,7 +6,7 @@ import type { RuntimeSink } from '../runtime/engine.ts';
 import { assembleCircuit, CircuitError } from '../circuit/index.ts';
 import { isAssetId } from '../registry/resources.ts';
 import { bootProcessors, freeProcessors, validateImages } from '../runtime/boot.ts';
-import { advanceInstructions } from '../runtime/debug.ts';
+import { advanceInstructions, inspectClock, inspectCore, readRam } from '../runtime/debug.ts';
 import { Peripherals } from '../runtime/peripherals.ts';
 import { initialState, TimedEngine } from '../runtime/engine.ts';
 import { createNodalSolver } from '../solver/index.ts';
@@ -41,6 +41,12 @@ export interface DeviceContext {
 	board: RuntimeCircuit;
 	part: RuntimePart;
 	models: ModelEnvironment;
+}
+
+// Device reports are plain data. The desktop invoke sandbox may lack the
+// browser clone API. Detach nested fields even there, without touching globals.
+function deviceReading(value: Record<string, unknown>): Record<string, unknown> {
+	return typeof structuredClone === 'function' ? structuredClone(value) : JSON.parse(JSON.stringify(value));
 }
 
 export interface DeviceDriver {
@@ -196,16 +202,42 @@ export function createAssembler({ models, drivers = new Map<string, DeviceDriver
 			if (!Number.isSafeInteger(us)) throw Error('目标时刻或事件预算无效');
 			return advanceTicks(us * engine.clock.mhz, budget);
 		}
-		function stepInstruction(uid: string) {
+		function debugInfo() {
 			ready();
-			const chip = cpus.size === 1 ? cpus.get(uid) : undefined;
-			const { executed } = advanceInstructions(chip, advanceTicks);
-			return { timeUs: cpu.cycles() / engine.clock.mhz, executed, accesses: chip?.debug?.accesses?.() };
+			return board.controllers.map(({ part }) => {
+				const target = models.targets.get(part.profile);
+				const debug = cpus.get(part.uid)?.debug;
+				return {
+					uid: part.uid, target: target.id, architecture: target.architecture, engine: engines.get(part.uid),
+					debug: debug ? {
+						coreCount: debug.coreCount ?? 1, pcAlignment: debug.pcAlignment ?? 1,
+						ram: debug.ram && { ...debug.ram }, runToPC: !!debug.pc, accesses: !!debug.accesses,
+					} : null,
+				};
+			});
 		}
-		function runToPC(uid: string, address: number, maxSteps: number) {
+		function inspect(uid: string, core = 0, memory?: { address: number; length: number }) {
 			ready();
-			const chip = cpus.size === 1 ? cpus.get(uid) : undefined;
-			const result = advanceInstructions(chip, advanceTicks, { address, maxSteps });
+			const chip = cpus.get(uid);
+			const debug = chip?.debug;
+			if (!chip || !debug) throw Error('主控不存在或引擎未提供指令调试');
+			const snapshot = inspectCore(debug, core);
+			const clock = inspectClock(chip, snapshot.registers);
+			return {
+				uid, timeUs: clock.timeUs, ...snapshot, clock,
+				...(memory && { memory: readRam(debug, memory.address, memory.length) }),
+			};
+		}
+		function stepInstruction(uid: string, core = 0) {
+			ready();
+			const chip = cpus.get(uid);
+			const { executed } = advanceInstructions(chip, advanceTicks, undefined, core);
+			return { timeUs: cpu.cycles() / engine.clock.mhz, executed, accesses: chip?.debug?.accesses?.(core) };
+		}
+		function runToPC(uid: string, address: number, maxSteps: number, core = 0, budget?: Budget) {
+			ready();
+			const chip = cpus.get(uid);
+			const result = advanceInstructions(chip, end => advanceTicks(end, budget), { address, maxSteps }, core);
 			return { ...result, timeUs: cpu.cycles() / engine.clock.mhz };
 		}
 		function observe(memory: readonly { uid: string; address: number; bytes: number }[] = []) {
@@ -216,8 +248,7 @@ export function createAssembler({ models, drivers = new Map<string, DeviceDriver
 					throw Error('内存观测地址或长度无效');
 				const debug = cpus.get(uid)?.debug;
 				if (!debug) return { uid, address, bytes };
-				let value = 0;
-				for (let i = 0; i < bytes; i++) value += debug.peek(address + i) * (256 ** i);
+				const value = readRam(debug, address, bytes).bytes.reduceRight((n, byte) => 256 * n + byte, 0);
 				return { uid, address, bytes, value };
 			});
 			const controllers = engine.clock.processors.map(p => [p.binding.part.uid, {
@@ -238,12 +269,12 @@ export function createAssembler({ models, drivers = new Map<string, DeviceDriver
 				// signed P-to-N measurement. Never recompute it from the static IR.
 				loads: sink.state.loads.map((load, i) => withPower({ ...load, ref: board.resistors[i].ref, path: '1 → 2' })),
 				controllers: Object.fromEntries(controllers),
-				devices: Object.fromEntries([...adapters].map(([uid, adapter]) => [uid, structuredClone(adapter.observe?.() ?? {})])),
+				devices: Object.fromEntries([...adapters].map(([uid, adapter]) => [uid, deviceReading(adapter.observe?.() ?? {})])),
 				branches: engine.measurements().map(withPower), warnings: [...sink.state.warnings],
 				omitted: board.omitted?.map(item => item.uid) ?? [],
 			};
 		}
-		return { setInput, advanceTo, stepInstruction, runToPC, observe, stop, get stopped() { return stopped; } };
+		return { setInput, advanceTo, debugInfo, inspect, stepInstruction, runToPC, observe, stop, get stopped() { return stopped; } };
 	}
 	return { validate, createSession };
 }

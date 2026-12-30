@@ -1,5 +1,5 @@
 import type { Density } from '../../stm32.ts';
-import type { ProcessorEngine, TimedChip } from '../../port.ts';
+import type { ProcessorDebug, ProcessorEngine, TimedChip } from '../../port.ts';
 import { event } from '../../port.ts';
 import { FLASH, hasInstruction, target } from '../target.ts';
 import { F103Pins } from './pins.ts';
@@ -14,6 +14,10 @@ interface Core {
 	exception: () => number;
 	enter: (irq: number) => void;
 	pc: () => number;
+	debug_reg?: (i: number) => number;
+	debug_count?: () => number;
+	debug_state?: () => number;
+	debug_peek?: (address: number) => number;
 }
 const GPIOA = 0x40010800, MAPR = 0x40010004, APB2 = 0x40021018, APB1 = 0x4002101c;
 const I2C1 = 0x40005400;
@@ -25,6 +29,8 @@ export { ER as i2cErrorIrq };
 // electrical interface is PinPort. No access to the board, netlist or peers.
 export class F103 implements TimedChip {
 	private core?: Core;
+	debug?: ProcessorDebug;
+	private transfers?: { kind: 'read' | 'write'; address: number; bytes: number; value: number }[];
 	private readonly image: DataView;
 	private busFault?: Error;
 	readonly pins = new F103Pins();
@@ -62,7 +68,11 @@ export class F103 implements TimedChip {
 		// Rust borrow unwind normally before reporting a peripheral fault.
 		function access(a: number, n: number, v?: number) {
 			if (chip.busFault) return 0;
-			try { return chip.access(a >>> 0, n, v); }
+			try {
+				const result = chip.access(a >>> 0, n, v);
+				chip.transfers?.push({ kind: v === undefined ? 'read' : 'write', address: a >>> 0, bytes: n, value: (v ?? result) >>> 0 });
+				return result;
+			}
 			catch (error) {
 				chip.busFault = error instanceof Error ? error : Error(String(error));
 				return 0;
@@ -77,7 +87,46 @@ export class F103 implements TimedChip {
 		new Uint8Array(core.memory.buffer, core.buffer(), flash.length).set(flash);
 		if (density) core.boot_sized!(flash.length, density.target.limit, density.sram);
 		else core.boot(flash.length);
+		if (core.debug_reg && core.debug_count && core.debug_state && core.debug_peek)
+			chip.debug = chip.createDebug();
 		return chip;
+	}
+
+	private createDebug(): ProcessorDebug {
+		const active = () => {
+			if (!this.core) throw Error('实例已释放');
+			return this.core as Required<Core>;
+		};
+		const ram = { start: 0x20000000, length: 20 * 1024 };
+		const names = ['xPSR', 'CONTROL', 'MSP', 'PSP', 'PRIMASK'];
+		return {
+			pcAlignment: 2, ram,
+			pc: () => active().debug_reg(15) >>> 0,
+			retired: () => active().debug_count(),
+			nextInstruction: () => this.now + 1,
+			state: () => active().debug_state() ? 'waiting' : 'ready',
+			peek: address => {
+				if (!Number.isInteger(address) || address < ram.start || address >= ram.start + ram.length)
+					throw Error('仅可读取主 SRAM');
+				return active().debug_peek(address);
+			},
+			accesses: () => (this.transfers ?? []).map(op => ({ ...op })),
+			registers: () => {
+				const cpu = active();
+				const regs: Record<string, number> = {};
+				for (let i = 0; i <= 20; i++) regs[i < 16 ? 'R' + i : names[i - 16]] = cpu.debug_reg(i) >>> 0;
+				for (const [port, name] of ['GPIOA', 'GPIOB', 'GPIOC', 'GPIOD'].entries()) {
+					for (const [i, key] of ['CRL', 'CRH', 'IDR', 'ODR'].entries())
+						regs[name + '.' + key] = this.pins.read(port, 4 * i);
+				}
+				// Reading SR1 then SR2 via the guest bus would clear ADDR.
+				return { ...regs, PC: regs.R15, SP: regs.R13, LR: regs.R14, IPSR: cpu.exception() & 511,
+					'SCB.VTOR': this.value(VTOR), 'AFIO.MAPR': this.pins.mapr, 'RCC.APB1ENR': this.value(APB1),
+					'RCC.APB2ENR': this.value(APB2), 'SysTick.CTRL': this.value(SYSTICK), 'SysTick.LOAD': this.value(SYSTICK + 4),
+					'I2C1.CR1': this.bus.cr1, 'I2C1.CR2': this.bus.cr2, 'I2C1.SR1': this.bus.sr1,
+					'I2C1.SR2': this.bus.sr2, 'I2C1.CCR': this.bus.ccr, 'I2C1.TRISE': this.bus.rise };
+			},
+		};
 	}
 
 	private value(a: number) { return this.registers.get(a) ?? 0; }
@@ -177,7 +226,9 @@ export class F103 implements TimedChip {
 		if (until === this.now) return 0;
 		if (until < this.now || !Number.isSafeInteger(until)) throw Error('无效截止时间');
 		try {
+			this.transfers = undefined;
 			this.raise(cpu);
+			if (this.debug && until === this.now + 1) this.transfers = [];
 			const n = cpu.run(Math.min(until - this.now, 4096, this.next - this.now));
 			if (this.busFault) throw this.busFault;
 			if (n <= 0 || n > until - this.now) throw Error('指令异常或时钟越界');

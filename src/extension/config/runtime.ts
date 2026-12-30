@@ -1,6 +1,6 @@
 import type { Plugin } from 'esbuild';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
@@ -9,6 +9,10 @@ const base = fileURLToPath(new URL('../../lab/spice-mcu/', import.meta.url));
 const parts = resolve(process.env.COSIM_PART_DIR || resolve(base, '../single-package-experiment/up'));
 const kernel = process.env.COSIM_SIMULIDE_DIR && resolve(process.env.COSIM_SIMULIDE_DIR);
 const original = process.env.COSIM_SIMULIDE_ENTRY;
+const debugging = process.env.COSIM_DEBUG === '1';
+if (debugging && !original) throw Error('调试内核需要集成版');
+const diagnostics = resolve(base, '../debug-engines');
+const pins = debugging ? JSON.parse(readFileSync(new URL('../../kernel/debug-assets.json', import.meta.url), 'utf8')) : undefined;
 const f429 = process.env.COSIM_F429 === '1';
 const emu = resolve(process.env.ESP_EMU_DIR || resolve(base, 'emu'));
 const demo = resolve(process.env.COSIM_DEMO_BIN || resolve(base, 'leds.bin'));
@@ -17,6 +21,20 @@ function verified(path: string, hash: string) {
 	const bytes = readFileSync(path);
 	if (createHash('sha256').update(bytes).digest('hex') !== hash)
 		throw new Error(`资源校验失败 ${path}`);
+	return bytes;
+}
+
+// Prefer the snapshot-capable ESP build. Existing installation assets
+// remain usable for flashing even when the optional exporter isn't present.
+function espWasm(dir: string, name: string, originalHash: string, snapshotHash: string) {
+	const full = resolve(dir, '../esp-flash-core', name);
+	if (existsSync(full))
+		return verified(full, snapshotHash);
+	const source = resolve(dir, name);
+	const bytes = readFileSync(source);
+	const hash = createHash('sha256').update(bytes).digest('hex');
+	if (hash !== originalHash && hash !== snapshotHash)
+		throw new Error(`ESP 内核资源校验失败 ${name}`);
 	return bytes;
 }
 
@@ -51,7 +69,11 @@ function ordinaryEngine(source: string) {
 export const runtime: Plugin = {
 	name: 'embedded-esp',
 	setup(build) {
-		build.initialOptions.define = { ...build.initialOptions.define, COSIM_PIN_ENGINES: String(!!original), COSIM_F429: String(f429) };
+		build.initialOptions.define = { ...build.initialOptions.define, COSIM_PIN_ENGINES: String(!!original), COSIM_F429: String(f429), COSIM_DEBUG: String(debugging) };
+		if (!debugging) {
+			build.onResolve({ filter: /\/kernel\/families\/index\.ts$/ }, () => ({ path: 'disabled', namespace: 'debug-families' }));
+			build.onLoad({ filter: /.*/, namespace: 'debug-families' }, () => ({ contents: 'export const installFamilies = undefined' }));
+		}
 		if (f429 && !original)
 			throw new Error('F429 联测需要本地集成入口');
 		// With the course package disabled, don't resolve its dependency graph
@@ -93,18 +115,27 @@ export const runtime: Plugin = {
 			const dir = build.initialOptions.outdir!;
 			mkdirSync(dir, { recursive: true });
 			if (original) {
+				if (debugging) {
+					const assets: Record<string, string> = JSON.parse(readFileSync(new URL('../../kernel/families/assets.json', import.meta.url), 'utf8'));
+					Object.assign(assets, JSON.parse(readFileSync(new URL('../../kernel/machine/assets.json', import.meta.url), 'utf8')));
+					for (const name of ['STM32-EMU-LICENSE.txt', 'PAKO-LICENSE.txt'])
+						writeFileSync(resolve(dir, name), readFileSync(new URL('../../kernel/machine/' + name, import.meta.url)));
+					for (const [file, digest] of Object.entries(assets))
+						writeFileSync(resolve(dir, file), verified(resolve(diagnostics, file), digest));
+					writeFileSync(resolve(dir, 'ST-PIN-LICENSE.txt'), readFileSync(new URL('../../kernel/families/ST-PIN-LICENSE.txt', import.meta.url)));
+				}
 				const c3 = resolve(base, '../c3-core');
 				const uart = resolve(process.env.COSIM_UART_DIR || resolve(base, '../mqtt-thermal'));
 				writeFileSync(resolve(dir, 'mqtt-at.bin'), verified(resolve(uart, 'at.bin'), '0648157f6208a8246842f3649cf6e1cf3d8aa86abbcf30b8343568156520bbd2'));
 				writeFileSync(resolve(dir, 'mqtt-map.bin'), verified(resolve(uart, 'map.bin'), 'de0edf8e3d3eaaffb20d1c48cc73a04112ccdd9d9f732be7f75599f211b016d2'));
 				writeFileSync(resolve(dir, 'mqtt-text.bin'), verified(resolve(uart, 'text.bin'), 'afd95e1e8596419f335f3c720da17d93dbe5e39b21d28b5c5ddb89dced1c540a'));
 				writeFileSync(resolve(dir, 'thermal.bin'), verified(resolve(base, '../thermal-led/temperature-led-c3.bin'), 'ddea1d6b7f900463cd5049976aaa96253bf3e5c2df3baf07dcbb092bd3f1575d'));
-				writeFileSync(resolve(dir, 'c3.wasm'), verified(resolve(c3, 'c3.wasm'), '52da2e7249e2ec4819421f7d50e746d689b95651da955ae28a9f865dce0c43bd'));
+				writeFileSync(resolve(dir, 'c3.wasm'), debugging ? verified(resolve(diagnostics, 'c3.wasm'), pins['c3.wasm']) : espWasm(c3, 'c3.wasm', '52da2e7249e2ec4819421f7d50e746d689b95651da955ae28a9f865dce0c43bd', 'b9a63e6eab7b624cbc595f9a9da7172b4714af01a2368c0a89a0b50eb46e6027'));
 				writeFileSync(resolve(dir, 'c3.rom'), verified(resolve(c3, 'c3.rom'), '19ac22e08707df926fb0cf4c54795d4067b983fae8635f396ded173a6d78fc3c'));
 				writeFileSync(resolve(dir, 's3.rom'), verified(resolve(base, '../c3-core/s3.rom'), 'c0ce0f338d1de1bdc6efbef1591779a2a42c1ab7d759d3c6ae8ae63a7dd34cfd'));
-				writeFileSync(resolve(dir, 's3.wasm'), verified(resolve(base, '../c3-core/s3.wasm'), '4f6f543d13be46de49640ebe38f9596381b5ef4a1e0af705944e4c718446c2e3'));
+				writeFileSync(resolve(dir, 's3.wasm'), debugging ? verified(resolve(diagnostics, 's3.wasm'), pins['s3.wasm']) : espWasm(c3, 's3.wasm', '4f6f543d13be46de49640ebe38f9596381b5ef4a1e0af705944e4c718446c2e3', 'cbd1569c94151efb67f6110ffe2988f8655788cf2c657f83d32130657c0c4095'));
 				const stm = resolve(base, '../stm32-f1/hal');
-				writeFileSync(resolve(dir, 'stm32f103.wasm'), verified(resolve(stm, 'stm32f103.wasm'), '4128809519f1222b50fac80973dcbd79707e6080808d7ea0573168bc0dc93e69'));
+				writeFileSync(resolve(dir, 'stm32f103.wasm'), debugging ? verified(resolve(diagnostics, 'stm32f103.wasm'), pins['stm32f103.wasm']) : verified(resolve(stm, 'stm32f103.wasm'), '4128809519f1222b50fac80973dcbd79707e6080808d7ea0573168bc0dc93e69'));
 				writeFileSync(resolve(dir, 'stm32f1-density.wasm'), verified(resolve(stm, 'stm32f1-density.wasm'), '212dad94c5d504cf80c2f4f7a9243681f921acfaddfbd44b0ad906af5cc508b2'));
 				writeFileSync(resolve(dir, 'thermal-stm32f103.bin'), verified(resolve(stm, 'hal.bin'), '32fb95b9d182cc5e8fe8e3039c07c4bd01b10b77295a706a2bf4caa425556171'));
 				writeFileSync(resolve(dir, 'STM32-LICENSE'), verified(resolve(stm, 'STM32-LICENSE'), 'c8083e4da584b3b47dcccee6f07af76bdcac9b355cf356190abb7c9654519397'));
@@ -158,9 +189,22 @@ export const runtime: Plugin = {
 				writeFileSync(resolve(dir, 'SIM-LICENSE'), verified(resolve(kernel, 'SIM-LICENSE'), 'e9df4c4e4e64b8168a71c3c67668dcffabbe8fca11d4ac4a7d5482562cd1679c'));
 				writeFileSync(resolve(dir, 'SIM-NOTICE.txt'), 'Private lab build. Includes unmodified SimulIDE Wasm (AGPL-3.0), EasyEDA & JLC Technology Group. Source: https://github.com/easyeda/eext-simulation-with-simulide/tree/21e770e7198a491dd9719a148c9c96e61ac1e776/simulide_to_wasm\n');
 			}
-			const panel = readFileSync(new URL('../iframe/firmware.html', import.meta.url), 'utf8');
-			for (let slot = 1; slot < 16; slot++)
-				writeFileSync(resolve(dir, `panel-${slot}.html`), panel.replace('const slot=0;', `const slot=${slot};`));
+			// The desktop host loads isolated files, so encode each window's
+			// slot in its template just like the firmware inspector.
+			for (const [source, name] of [['firmware', 'panel'], ['displays', 'display']]) {
+				if (name === 'display' && !original) continue;
+				const template = readFileSync(new URL(`../iframe/${source}.html`, import.meta.url), 'utf8');
+				if (!template.includes('const slot=0;')) throw new Error(`缺少窗口编号模板 ${source}`);
+				if (name === 'panel') {
+					if (!template.includes('const logOnly=false;'))
+						throw new Error('缺少独立日志模板');
+					const log = template.replace('const logOnly=false;', 'const logOnly=true;');
+					for (let slot = 0; slot < 16; slot++)
+						writeFileSync(resolve(dir, `log-${slot}.html`), log.replace('const slot=0;', `const slot=${slot};`));
+				}
+				for (let slot = 1; slot < 16; slot++)
+					writeFileSync(resolve(dir, `${name}-${slot}.html`), template.replace('const slot=0;', `const slot=${slot};`));
+			}
 			if (original) {
 				for (const name of ['mqtt', 'com']) {
 					const template = readFileSync(new URL(`../iframe/${name}.html`, import.meta.url), 'utf8');

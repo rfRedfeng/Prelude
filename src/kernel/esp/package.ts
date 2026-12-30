@@ -1,8 +1,10 @@
 import type { ProcessorEngine, ProcessorPackage, Target } from '../../core/contracts/index.ts';
 import type { ModelEnvironment } from '../../core/registry/index.ts';
 import type { EspChip } from './c3-image.ts';
-import { checkImage, maxImage } from './c3-image.ts';
+import { checkImage, defaultTable, maxImage } from './c3-image.ts';
 import { EspProcessor } from './c3.ts';
+import { assembleEsp, writeEspFlash } from './flash-import.ts';
+import { parseEspManifest } from './flash-manifest.ts';
 import { c3Module, gpioTerminals, s3Adapter } from './profiles.ts';
 
 export { c3Module, s3Adapter };
@@ -16,7 +18,21 @@ function targetFor(chip: EspChip, engine: string): Target {
 		terminals: gpioTerminals(s3 ? s3Adapter : c3Module),
 		extensions: ['.bin'],
 		limit: maxImage,
-		hint: s3 ? 'ESP32-S3 · Xtensa LX7 · 从地址 0 启动的合并 .bin · 最大 16 MiB' : 'ESP32-C3 · 从地址 0 启动的合并 .bin · 最大 16 MiB',
+		imageLabel: '选择 .bin',
+		hint: `ESP32-${chip} · 选 ESP-IDF 的 build 目录，或选择合并 .bin、同时多选引导程序、分区表和应用。`,
+		importer: {
+			manifests: ['flasher_args.json', 'flash_args'],
+			required: file => parseEspManifest(file.name, file.bytes).files.map(f => f.name),
+			assemble: files => assembleEsp(chip, files),
+			flash: {
+				defaults: [
+					{ label: '引导程序', offset: 0 },
+					{ label: '分区表', offset: defaultTable },
+					{ label: '应用', offset: 0x10000 },
+				],
+				write: (files, base) => writeEspFlash(chip, files, base),
+			},
+		},
 		power: [1, 2],
 		ground: s3 ? [3] : [9, 19],
 		optionalGround: s3 ? [4] : undefined,
@@ -62,9 +78,16 @@ export function installEsp(models: ModelEnvironment) {
 
 // Legacy hosts register their existing board definitions and drivers separately.
 // Keep their shared engine ID for previously bound controller profiles.
-export function installEspTargets(models: ModelEnvironment, includeS3: boolean) {
+export function installEspTargets(models: ModelEnvironment, includeS3: boolean, debugging = false) {
 	const id = 'esp32sim';
-	models.processors.register(engineFor(id, includeS3 ? ['C3', 'S3'] : ['C3']));
+	const engine = engineFor(id, includeS3 ? ['C3', 'S3'] : ['C3']);
 	models.targets.register(c3Module.id, targetFor('C3', id));
 	if (includeS3) models.targets.register(s3Adapter.id, targetFor('S3', id));
+	if (!debugging) return models.processors.register(engine);
+	const backend = espPackage('C3').backend;
+	models.installBackend(c3Module.id, {
+		...backend, engine,
+		assets: [...backend.assets, ...(includeS3 ? espPackage('S3').backend.assets : [])],
+		capabilities: [...backend.capabilities, 'debug.registers', 'debug.sram', 'debug.step'],
+	});
 }

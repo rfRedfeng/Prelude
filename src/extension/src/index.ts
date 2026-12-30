@@ -1,3 +1,4 @@
+// Prelude: extension entry for EDA simulation pages and per-device controls.
 import type { Command } from './controller.ts';
 import './processor-packages.ts';
 import loadKernel from 'simulide-kernel';
@@ -35,7 +36,7 @@ async function dispatch(command: Command) {
 
 export function activate(status?: string) {
 	const lab = new LabSession();
-	if (!activateEngine(status, () => lab.ready))
+	if (!activateEngine(status, direct => lab.ensureReady(direct)))
 		return;
 	void activateInstrumentLibrary(status);
 	lab.install();

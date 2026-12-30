@@ -97,13 +97,13 @@ def adapt(file, src):
     return src
 
 
-def build():
+def build(out=OUT, source=None, output="stm32f429.wasm"):
     if not ARCHIVE.is_file() or hashlib.sha256(ARCHIVE.read_bytes()).hexdigest() != SHA256:
         raise ValueError("prepare the pinned core.tgz from kernel/stm32f1/hal/sources.py")
     rustc = os.getenv("RUSTC") or shutil.which("rustc") or next(
         (LAB / "c3-core/rustup/toolchains").glob("stable-*/bin/rustc"))
-    (OUT / "cpu").mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=OUT / "cpu") as directory, tarfile.open(ARCHIVE) as tar:
+    (out / "cpu").mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=out / "cpu") as directory, tarfile.open(ARCHIVE) as tar:
         stage = Path(directory)
         (stage / "cpu").mkdir()
         for entry in tar:
@@ -113,18 +113,22 @@ def build():
             if name in ("src/cpu/mod.rs", "src/cpu/thumb.rs", "src/cpu/mem.rs", "src/cpu/regs.rs"):
                 dest = stage / name[4:]
                 dest.write_text(adapt(dest.name, tar.extractfile(entry).read().decode()))
-        shutil.copyfile(HERE / "cpu.rs", stage / "main.rs")
+        if source is None:
+            shutil.copyfile(HERE / "cpu.rs", stage / "main.rs")
+        else:
+            (stage / "main.rs").write_text(source)
         variant = '--variants' in sys.argv
         if variant:
             subprocess.run(["patch", "--batch", "--fuzz=0", "main.rs", str(HERE / "density.patch")], cwd=stage, check=True)
-        wasm = 'stm32f4-density.wasm' if variant else 'stm32f429.wasm'
+        if variant:
+            output = 'stm32f4-density.wasm'
         subprocess.run([rustc, *(['--cfg', 'variants'] if variant else []), "--edition=2021", "--target=wasm32-unknown-unknown", "--crate-type=cdylib",
                         "-Copt-level=3", "-Cpanic=abort", "-Cstrip=symbols",
-                        "--remap-path-prefix", f"{stage}=src", "main.rs", "-o", wasm],
+                        "--remap-path-prefix", f"{stage}=src", "main.rs", "-o", output],
                        check=True, cwd=stage)
-        for name in ("STM32-LICENSE", wasm):
-            (stage / name).replace(OUT / name)
-            print(hashlib.sha256((OUT / name).read_bytes()).hexdigest(), name)
+        for name in ("STM32-LICENSE", output):
+            (stage / name).replace(out / name)
+            print(hashlib.sha256((out / name).read_bytes()).hexdigest(), name)
 
 
 if __name__ == "__main__":

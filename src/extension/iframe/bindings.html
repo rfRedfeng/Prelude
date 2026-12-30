@@ -107,6 +107,10 @@ footer button{padding:6px 12px}
  <article id="editor" hidden>
   <div class="row"><strong id="ref"></strong><h2 class="space" id="mpn"></h2><span id="originBadge" class="muted"></span><button id="undo" class="link">还原</button></div>
   <details id="metadata"><summary id="footprint"></summary><p id="reason"></p></details>
+  <div class="row" id="modelFilter" hidden>
+   <input class="space" id="modelQuery" type="search" placeholder="筛选模型，如 F411CE、ESP32-C6" aria-label="筛选模型">
+   <small id="modelCount" role="status"></small>
+  </div>
   <div class="row" id="modelRow">
    <label for="profile">仿真模型</label><select id="profile"></select>
    <label id="rememberLabel"><input id="remember" type="checkbox">记为同符号模板</label>
@@ -383,19 +387,34 @@ function render(){
  $('footprint').textContent=(row.footprint||'无封装信息')+' · '+row.pins.length+' 脚 · 查看识别依据';
  $('reason').textContent=row.reason||'没有自动匹配依据。';
  const picker=$('profile');
- picker.replaceChildren(new Option('未绑定 · 请选择模型',''),new Option('仅保留图形（电气开路）','ignore'));
- const groups=new Map();
- for(const item of state.models){
-  if(item.id==='ignore')continue;
-  let group=groups.get(item.category);
-  if(!group){
-   group=node('optgroup');group.label=categories[item.category]||item.category;
-   groups.set(item.category,group);picker.append(group);
+ const query=$('modelQuery');
+ $('modelFilter').hidden=state.models.length<40;
+ if(query.dataset.row!==row.uid || $('modelFilter').hidden)query.value='';
+ query.dataset.row=row.uid;
+ const populate=()=>{
+  const normalize=s=>s.toLowerCase().replace(/[\s_-]/g,'');
+  const term=normalize(query.value);
+  let matches=0;
+  picker.replaceChildren(new Option('未绑定 · 请选择模型',''),new Option('仅保留图形（电气开路）','ignore'));
+  const groups=new Map();
+  for(const item of state.models){
+   if(item.id==='ignore')continue;
+   if(term&&!normalize(item.label+' '+item.id).includes(term)){
+    if(item.id!==binding?.profile)continue;
+   }else matches++;
+   let group=groups.get(item.category);
+   if(!group){
+    group=node('optgroup');group.label=categories[item.category]||item.category;
+    groups.set(item.category,group);picker.append(group);
+   }
+   group.append(new Option(item.label,item.id));
   }
-  group.append(new Option(item.label,item.id));
- }
- if(info.error&&!model)picker.add(new Option('模型已失效 · '+binding.profile,binding.profile));
- picker.value=binding?.profile||'';
+  if(info.error&&!model)picker.add(new Option('模型已失效 · '+binding.profile,binding.profile));
+  picker.value=binding?.profile||'';
+  $('modelCount').textContent=term?'匹配 '+matches+' 个 · 保留当前选择':matches+' 个模型';
+ };
+ populate();
+ query.oninput=populate;
  const proposal=models.get(row.suggestion);
  $('proposal').hidden=!!model||!proposal||info.ignore;
  if(proposal){

@@ -79,7 +79,7 @@ if (process.env.COSIM_TEST_INTEGRATED && process.env.COSIM_TEST_MQTT_HOST === '1
 				},
 			};
 			const { version } = JSON.parse(readFileSync('extension.json'));
-			const zip = await JSZip.loadAsync(readFileSync(`build/dist/local-simulide-cosim_v${version}.eext`), { checkCRC32: true });
+			const zip = await JSZip.loadAsync(readFileSync(`build/dist/${process.env.COSIM_DEBUG === '1' ? 'debug/' : ''}local-simulide-cosim_v${version}.eext`), { checkCRC32: true });
 			const asset = name => zip.file(`dist/${name}`).async('uint8array');
 			const board = mqttThermal();
 			const binding = configureMqtt({ baud: 115200, config: { ...defaultMqttConfig(), url }, authorizedUrl: url, bridgeCode });

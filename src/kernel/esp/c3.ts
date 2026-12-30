@@ -1,5 +1,7 @@
+import type { EspDebugExports } from './debug.ts';
+import { espDebug } from './debug.ts';
 import type { EspChip } from './c3-image.ts';
-import type { PinConfiguration, TimedChip } from '../port.ts';
+import type { PinConfiguration, ProcessorDebug, TimedChip } from '../port.ts';
 import { checkImage } from './c3-image.ts';
 import { Master } from './i2c-master.ts';
 import { event } from '../port.ts';
@@ -13,10 +15,11 @@ export interface Registers {
 	finish: (status: number) => void;
 }
 
-interface Exports extends Registers {
+interface Exports extends Registers, Partial<EspDebugExports> {
 	memory: WebAssembly.Memory;
 	buffer: (size: number) => number;
 	load: (flashMiB: number) => number;
+	flash_image?: () => number;
 	now: () => number;
 	run: (target: number) => number;
 	tick_one?: () => number;
@@ -36,6 +39,7 @@ const uart1 = { tx: 64, config: 128, resetTx: 256, resetRx: 512 };
 export class EspProcessor implements TimedChip {
 	private platform: { mhz: number; sda: number };
 	readonly i2c: Master;
+	readonly debug?: ProcessorDebug;
 	private serial: UartWire;
 	private baud = 0;
 	private rxPin = -1;
@@ -57,6 +61,8 @@ export class EspProcessor implements TimedChip {
 		// currently being shifted out onto the physical TX pin(s).
 		this.serial = new UartWire(this.platform.mhz, 115200, byte => this.io.uart1_sample(byte), 1);
 		this.tickOne = io.tick_one;
+		if (io.debug_reg && io.debug_peek && io.debug_state && io.debug_count)
+			this.debug = espDebug(chip, () => this.io as EspDebugExports, () => this.cycles());
 	}
 
 	static async boot(chip: EspChip, wasm: Uint8Array, rom: Uint8Array, image: Uint8Array) {
@@ -205,6 +211,15 @@ export class EspProcessor implements TimedChip {
 	}
 
 	uart() { return this.take(this.io.console()); }
+	flashSnapshot() {
+		const io = this.exports;
+		if (!io?.flash_image) return;
+		const size = io.flash_image();
+		if (!size) return;
+		// The shared Wasm buffer is reused by console() and may grow on export.
+		const ptr = io.buffer(0);
+		return new Uint8Array(io.memory.buffer, ptr, size).slice();
+	}
 	cycles() { return this.io.now(); }
 	cycles_per_us() { return this.platform.mhz; }
 	// A stale editor callback may retain a stopped session. Any one Wasm

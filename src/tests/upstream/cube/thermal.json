@@ -1,0 +1,11 @@
+{
+  "chip": "stm32f103c8",
+  "hz": 8000000,
+  "sha256": "e4d76f683ace8e54fd711a8df30babf02e4d45d3ce6e84c6ebdd28459a402ef7",
+  "source": {
+    "project/test.ioc": "28237b8211a70c66305e515d4950c4e15aa51b50c5baa7fffd5bc53aa63a4cce",
+    "probes/thermal.c": "e00c2e5b1f49c960493cacbb6f69b8ed08d1793edbe1086947bdd2f724d07a8e",
+    "probes/tim3.c": "e6e9b2e4805c44c723622c7635f2f7020a21af3acd88b2c3c5c483ac8bc9cc33",
+    "examples/display/cat/kitten.h": "9db2cb47e8cc7cab29433779afb0ecc9a1e799bb20eba0d57f7f3c7b4e10824b"
+  }
+}

@@ -2,13 +2,15 @@ import type { Request } from './automation.ts';
 import type { Command } from './controller.ts';
 import type { NativePage } from './native.ts';
 import { isAnalyzer } from './analyzer-device.ts';
-import { isScope } from './scope-device.ts';
 import { status } from './automation.ts';
 import { Controller, tag } from './controller.ts';
 import { topic } from './engine-router.ts';
+import { localFlash } from './firmware-bank.ts';
 import { placeThermal } from './lab-experiment.ts';
 import { labKey } from './lab-parts.ts';
 import { openLabPage } from './native.ts';
+import { reopenPair } from './paired-resume.ts';
+import { isScope } from './scope-device.ts';
 
 export const labTopic = 'eda-cosim-native-lab-command-v1';
 
@@ -38,7 +40,18 @@ export class LabSession {
 		}
 	}
 
-	async current() {
+	// START can be the first event after opening the project. Restore and
+	// register the owner before publishing that first event on the bus.
+	async ensureReady(direct: boolean) {
+		if (!this.ready && eda.sch_Event.isEventListenerAlreadyExist(tag))
+			return true;
+		if (!this.ready && !localFlash())
+			return !direct;
+		const owner = await this.current(direct);
+		return !!owner.native && !!owner.native.map.direct === direct;
+	}
+
+	async current(direct = true, fromOpenSource = false) {
 		if (this.busy)
 			throw new Error('正在放置教学电路，请稍候');
 		if (this.pending)
@@ -48,7 +61,10 @@ export class LabSession {
 				return this.owner;
 			await this.owner.dispose();
 		}
-		this.pending = openLabPage().then(view => this.attach(view));
+		const storage = localFlash();
+		if (!direct && !storage)
+			throw new Error('请先从原图更新配对仿真页');
+		this.pending = (direct ? openLabPage() : reopenPair(storage!, fromOpenSource)).then(view => this.attach(view));
 		try {
 			return await this.pending;
 		}
@@ -80,7 +96,16 @@ export class LabSession {
 	}
 
 	install() {
-		const tell = (e: unknown) => eda.sys_Message.showToastMessage(e instanceof Error ? e.message : String(e), undefined, 6);
+		// The editor can send more than one selection pair for the same click.
+		let notice: { text: string; time: number } | undefined;
+		const tell = (e: unknown) => {
+			const text = e instanceof Error ? e.message : String(e);
+			const time = Date.now();
+			if (notice?.text === text && time - notice.time < 6000)
+				return;
+			notice = { text, time };
+			eda.sys_Message.showToastMessage(text, undefined, 6);
+		};
 		// Closing the last simulation tab tears the editor down before
 		// primitive queries are usable again. Retire its owner on CLOSE.
 		eda.dmt_Event?.addEditorTabEventListener?.('cosim-lab-tab', 'close' as EDMT_EditorTabEventType, (_, tab) => {

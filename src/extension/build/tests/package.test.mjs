@@ -10,6 +10,7 @@ import { fixture, pin, snapshot, symbols } from './fixture.mjs';
 import { OfflineBroker } from './mqtt-broker.mjs';
 import { dividerPage, powerOnlyPage, sharedOutputPage } from './standalone-pages.mjs';
 
+const debugBuild = process.env.COSIM_DEBUG === '1';
 const config = JSON.parse(readFileSync('extension.json'));
 const fork = !!process.env.COSIM_TEST_INTEGRATED;
 async function bindImage(h, action = 'local') {
@@ -45,7 +46,7 @@ async function pickMeter(h, id) {
 }
 const f429 = process.env.COSIM_F429 === '1';
 const courseImages = ['corrupt', 'normal', 'one-output', 'sensor'];
-const zip = await JSZip.loadAsync(readFileSync(`build/dist/${fork ? 'local-simulide-cosim' : config.name}_v${config.version}.eext`), { checkCRC32: true });
+const zip = await JSZip.loadAsync(readFileSync(`build/dist/${process.env.COSIM_DEBUG === '1' ? 'debug/' : ''}${fork ? 'local-simulide-cosim' : config.name}_v${config.version}.eext`), { checkCRC32: true });
 const bundle = await zip.file('dist/index.js').async('string');
 const demo = await zip.file('dist/leds.bin').async('uint8array');
 const wrap = fields => Object.fromEntries(Object.entries(fields).map(([k, v]) => [`getState_${k}`, () => v]));
@@ -54,7 +55,7 @@ test('普通包和集成包都沿用项目版本号', async () => {
 	const manifest = JSON.parse(await zip.file('extension.json').async('string'));
 	assert.equal(manifest.version, config.version);
 	if (fork)
-		assert.equal(manifest.displayName, `Prelude ${config.version}`);
+		assert.equal(manifest.displayName, `Prelude ${config.version}${debugBuild ? ' · 调试开发版' : ''}`);
 });
 
 function host(page) {
@@ -218,6 +219,16 @@ test('包内全部菜单具备入口、许可完整、无工程快照或额外�
 			'dist/stm32f103.wasm', 'dist/stm32f1-density.wasm', 'dist/thermal-s3.bin', 'dist/thermal-stm32f103.bin', 'dist/thermal.bin');
 	if (fork && f429)
 		allowed.push('dist/stm32f429.wasm', 'dist/stm32f4-density.wasm', ...courseImages.map(name => `dist/f429-${name}.bin`));
+	assert.equal(bundle.includes('f411ce'), debugBuild);
+	assert.equal(bundle.includes('esp32s31'), debugBuild);
+	if (debugBuild) {
+		const pins = { ...JSON.parse(readFileSync('../kernel/families/assets.json')), ...JSON.parse(readFileSync('../kernel/machine/assets.json')) };
+		for (const [name, digest] of Object.entries(pins)) {
+			const file = 'dist/' + name;
+			assert.equal(createHash('sha256').update(await zip.file(file).async('uint8array')).digest('hex'), digest);
+			if (/\.(wasm|bin)$/.test(file)) allowed.push(file);
+		}
+	}
 	assert.equal(!!zip.file('dist/f429-points.json'), fork && f429);
 	assert.deepEqual(Object.keys(zip.files).filter(n => /\.(?:bin|wasm|eprj3)$|p1\.json|^build\//.test(n)).sort(), allowed.sort());
 });
@@ -388,6 +399,8 @@ async function paired(page, prepareDraft, preserveLibrary = false) {
 				? originals.find(p => p.props.Device === device.uuid && p.x === X && p.y === Y)
 				: board.parts.find(p => p.id === device.uuid);
 			const v = { PrimitiveId, X, Y, SubPartName, Rotation, Mirror, AddIntoBom, AddIntoPcb, ComponentType: 'part', original, Component: { libraryUuid: device.libraryUuid, uuid: original?.props.Device }, Symbol: { uuid: original?.props.Symbol }, OtherProperty: original ? {} : { 'Sim Model': 'system', 'Sim Model Title': ({ V: 'Rail', G: 'Ground', R: 'Resistor', SW: 'Switch', LED: 'Led' })[d?.model], 'SimulIDE Params': '{}' } };
+			if (!original && (d?.model === 'V' || d?.model === 'G'))
+				v.Rotation = (360 - Rotation) % 360; // Pro 4.1.128 reads back counterclockwise.
 			assert.notEqual(device.uuid, '1601d6195d2b4eafa8c0f3eb8f09ecd0', 'a Sim Model is not a library device');
 			if (device.uuid === '451cd16ec75c4645a07ccb162c247728')
 				v.OtherProperty = { 'Sim Model': '1601d6195d2b4eafa8c0f3eb8f09ecd0', 'Sim Model Title': 'PRX', 'SimulIDE Params': '{}' };
@@ -2548,6 +2561,77 @@ if (fork) {
 		await h.api().stop();
 	});
 
+	if (debugBuild) for (const [key, chip, pc] of [
+		['f103cb', 'stm32f103cb', 0x0800000a], ['f411ce', 'stm32f411ce', 0x0800000a],
+		['classic', 'esp32', 0x4000fda0], ['c6', 'esp32c6', 0x40001680],
+		['soc-f407', 'stm32f407.soc', 0x0800000a], ['cube-led', 'stm32f103c8.soc', 0x08000284],
+		['p4rev3', 'esp32p4rev3', 0x4fc00b10],
+	]) test('调试开发版 · ' + chip + ' 转接、绑定本地固件、图页单步', async () => {
+		const { h, sdk, board } = await paired(thermalPage());
+		h.doc = { documentType: 9, tabId: 'sim@project' };
+		const request = rpcFor(h, sdk);
+		const uid = board.mcu.uid;
+		const { rows, models } = await request('bindings');
+		const original = Object.fromEntries(rows.map(r => [r.uid, r.choice]));
+		if (key === 'f411ce' && process.env.COSIM_DEBUG_CAPTURE)
+			writeFileSync(process.env.COSIM_DEBUG_CAPTURE + '.bindings', JSON.stringify({ rows, models, selected: uid, token: 'fixture' }));
+		const target = models.find(m => m.target === chip && m.virtual);
+		assert.ok(target);
+		const physical = Object.fromEntries(rows.find(r => r.uid === uid).pins.map(p => [p.name, p.number]));
+		const roles = { VDD: '3V3', EN: 'EN', NRST: 'EN', EP: 'EP', GND: 'GND', PA0: 'IO5', PB6: 'IO6', PA5: 'IO7', IO2: 'IO7', IO4: 'IO5', IO5: 'IO6' };
+		const pins = Object.fromEntries(target.pins.filter(p => roles[p.role]).map(p => [p.number, physical[roles[p.role]]]));
+		const changed = await request('apply', { bindings: { ...original, [uid]: { profile: target.id, pins } }, remember: [] });
+		assert.equal(changed.controllers[0].target, chip);
+		h.local = readFileSync('../lab/debug-engines/' + key + '.bin');
+		await bindImage(h);
+		await h.control('snapshot');
+		assert.equal(h.readings.file, 'test.bin', h.messages.join(' / '));
+		assert.ok(h.readings.debugEnabled);
+		await request('start');
+		const step = await request('page_debug', { uid, op: 'step' });
+		assert.equal(step.debug.pc, pc);
+		await request('stop');
+		await h.api().stop();
+	});
+
+	if (debugBuild) test('调试开发版 · C3 面板、图页 MCP 与顶部运行互斥，停机后回到复位', async () => {
+		const { h, sdk, board, writes } = await paired(thermalPage());
+		h.doc = { documentType: 9, tabId: 'sim@project' };
+		const request = rpcFor(h, sdk);
+		const uid = board.mcu.uid;
+		const before = writes();
+		const status = await request('status');
+		assert.equal(status.capabilities.pageDebug, true);
+		assert.equal(status.controllers[0].debug, true);
+		await request('firmware', { ref: board.mcu.ref, example: 'thermal' });
+		await h.control('snapshot');
+		assert.equal(h.readings.debugEnabled, true);
+		const slot = h.readings.panels.indexOf(uid);
+		assert.ok(slot >= 0);
+		const send = (action, args) => sdk.sys_MessageBus.publish('esp-cosim-control-v51', { type: 'transport', uid, slot, action, ...args });
+		await send('debugStart');
+		assert.equal(h.readings.debug?.pc, 0x40000000, h.messages.join(' / '));
+		await request('start', {}, false);
+		await send('runToPC', { address: 0x40001e91 });
+		assert.equal(h.readings.debug.retired, 0);
+		await send('instruction');
+		assert.equal(h.readings.debug.pc, 0x40001e90);
+		await send('debugStop');
+		await request('start');
+		await request('page_debug', { uid, op: 'step', frame: 'stale' }, false);
+		await request('page_debug', { uid: 'stale', op: 'step' }, false);
+		const reset = await request('page_debug', { uid, op: 'inspect' });
+		assert.equal(reset.debug.pc, 0x40000000);
+		const first = await request('page_debug', { uid, op: 'step' });
+		assert.equal(first.debug.pc, 0x40001e90);
+		await request('stop');
+		await h.pull('SESSION_START', { netlist: '<circuit><item itemtype="Led" CircId="Led-20"/></circuit>' });
+		await request('page_debug', { uid, op: 'step' }, false);
+		await h.pull('SESSION_STOP', {});
+		assert.equal(writes(), before);
+		await h.api().stop();
+	});
+
 	test('集成包 · F103 虚拟转接用 HAL 固件经实际网络驱动温控灯', async () => {
 		const { h, sdk, board, frames } = await paired(thermalPage());
 		h.doc = { documentType: 9, tabId: 'sim@project' };
@@ -2576,7 +2660,18 @@ if (fork) {
 		assert.equal(h.readings.terminalNames[23], 'PB7');
 		assert.equal(h.readings.terminalNames[22], 'PB6');
 		assert.equal(h.readings.terminalNames[5], 'PA5');
-		assert.ok(!h.readings.debugEnabled);
+		assert.equal(!!h.readings.debugEnabled, debugBuild);
+		if (debugBuild) {
+			await request('start');
+			const inspect = await request('page_debug', { uid, op: 'inspect', address: 0x20000000 });
+			assert.equal(inspect.debug.memory.bytes.length, 16);
+			assert.equal(inspect.debug.pc, 0x0800039c);
+			await request('page_debug', { uid, op: 'inspect', address: 0x40001000 }, false);
+			const step = await request('page_debug', { uid, op: 'step' });
+			assert.equal(step.debug.retired, 1);
+			assert.equal(step.debug.pc, 0x08000398);
+			await request('stop');
+		}
 		assert.ok(!h.readings.courseExamples?.length);
 		assert.equal(h.readings.phase, 'armed', h.messages.join(' / '));
 		assert.equal(h.readings.us, 0);
@@ -2636,6 +2731,34 @@ if (fork) {
 		assert.equal(h.readings.substitute, true);
 		assert.deepEqual(h.readings.thermalPins, [8, 9, 38]);
 		assert.match(h.readings.firmwareHint, /ESP32-S3/);
+		if (debugBuild) {
+			assert.ok(h.readings.debugEnabled);
+			await request('start');
+			const inspect = await request('page_debug', { uid, core: 1, op: 'inspect' });
+			assert.equal(inspect.debug.state, 'held');
+			await request('page_debug', { uid, core: 2, op: 'step' }, false);
+			const hit = await request('page_debug', { uid, op: 'runToPC', address: 0x40000457 });
+			assert.equal(hit.debug.progress.executed, 2);
+			assert.equal(hit.debug.pc, 0x40000457);
+			await request('advance', { us: 10000 });
+			const second = await request('page_debug', { uid, core: 1, op: 'step' });
+			assert.equal(second.debug.progress.executed, 1);
+			assert.ok(second.debug.retired > 0);
+			await request('stop');
+			const slot = h.readings.panels.indexOf(uid);
+			assert.ok(slot >= 0);
+			const send = (action, args) => sdk.sys_MessageBus.publish('esp-cosim-control-v51', { type: 'transport', uid, slot, action, ...args });
+			await send('debugStart');
+			assert.equal(h.readings.debug?.cores[1].state, 'held', h.messages.join(' / '));
+			await send('runToPC', { core: 0, address: 0x40000457 });
+			assert.equal(h.readings.debug.cores[0].pc, 0x40000457);
+			if (process.env.COSIM_DEBUG_CAPTURE)
+				writeFileSync(process.env.COSIM_DEBUG_CAPTURE, JSON.stringify(h.readings));
+			await send('instruction', { core: 1 });
+			assert.equal(h.readings.debug.cores[1].retired, 0);
+			assert.equal(h.readings.debug.cores[0].retired, 3);
+			await send('debugStop');
+		}
 		assert.equal(h.readings.legacyExamples, false);
 		assert.equal(h.readings.connections.pins.find(p => p.io === 38).pad, physical.IO7);
 		assert.equal(h.readings.uart, '');

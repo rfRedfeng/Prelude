@@ -13,8 +13,13 @@ BUS = """
 const subscriptions = new Map();
 window.eda = {sys_MessageBus: {
   publish(topic, message) {
-    if (topic==='esp-cosim-displays-ready-v1' && message==='ready')
-      window.deliverDisplays(window.initialFrames);
+    const prefix='esp-cosim-display-ready-v2-';
+    if (topic.startsWith(prefix) && message==='ready') {
+      const slot=topic.slice(prefix.length);
+      window.readySlot=slot;
+      const frame=window.initialFrames?.[slot];
+      if (frame) window.deliverDisplay(slot,frame);
+    }
   },
   subscribe(topic, callback) {
     subscriptions.set(topic, callback);
@@ -22,7 +27,7 @@ window.eda = {sys_MessageBus: {
   }
 }};
 window.deliver = snapshot => subscriptions.get('esp-cosim-telemetry-v51')(snapshot);
-window.deliverDisplays = frames => subscriptions.get('esp-cosim-displays-v1')({frames});
+window.deliverDisplay = (slot,frame) => subscriptions.get('esp-cosim-display-v2-'+slot)?.(frame);
 window.subscribed = topic => subscriptions.has(topic);
 """
 # Read back the center of every dot, including cell gaps and dark pixels.
@@ -83,38 +88,55 @@ def floating(page, directory, states):
     page.on('pageerror', lambda e: errors.append(str(e)))
     first, last = ([state['displays'][0] for state in pair]
                    for pair in zip(states['oled'], states['lcd']))
-    # A static frame may only arrive as a synchronous reply to the ready signal.
-    page.add_init_script(script='window.initialFrames=' + json.dumps(first))
+    # Static OLED replies during ready. LCD replies only after the page loads.
+    page.add_init_script(script='window.initialFrames=' + json.dumps(first[:1]))
+    html = directory / 'windows.html'
+    html.write_text('<style>body{margin:0;width:272px;background:#15191f}iframe{display:block;border:0;width:100%}</style>'
+                    '<iframe src="displays.html" height="158"></iframe>'
+                    '<iframe src="../dist/display-1.html" height="78"></iframe>')
     page.set_viewport_size(dict(width=272, height=236))
-    page.goto((directory / 'displays.html').as_uri())
+    page.goto(html.as_uri())
+    oled, lcd = page.frames[1:]
 
-    def check(frames):
+    def check(window, frame):
         assert not errors, errors
-        assert page.locator('canvas').count() == len(frames)
-        for i, frame in enumerate(frames):
-            row = page.locator('section').nth(i)
-            assert frame['ref'] in row.locator('strong').inner_text()
-            canvas = row.locator('canvas')
-            assert canvas.is_visible()
-            assert canvas.evaluate(SAMPLE, frame) == frame['pixels']
-        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        canvas = window.locator('canvas')
+        assert canvas.count() == 1 and canvas.is_visible()
+        assert frame['ref'] in canvas.get_attribute('aria-label')
+        assert canvas.evaluate(SAMPLE, frame) == frame['pixels']
+        assert window.evaluate("""() => document.documentElement.scrollWidth<=innerWidth
+                                && document.documentElement.scrollHeight<=innerHeight""")
 
-    check(first)
-    assert page.evaluate('document.body.scrollHeight') == 236
-    page.evaluate('frames=>deliverDisplays(frames)', last)
-    check(last)
+    assert oled.evaluate('readySlot') == '0' and lcd.evaluate('readySlot') == '1'
+    check(oled, first[0])
+    assert not lcd.locator('canvas').is_visible()
+    for window in (oled, lcd):
+        window.evaluate('frame=>deliverDisplay(1,frame)', first[1])
+    check(lcd, first[1])
+    check(oled, first[0])
+    for window in (oled, lcd):
+        window.evaluate('frame=>deliverDisplay(0,frame)', last[0])
+    check(oled, last[0])
+    check(lcd, first[1])
+    assert oled.evaluate("""() => {
+      window.dispatchEvent(new Event('pagehide'));
+      return !subscribed('esp-cosim-display-v2-0');
+    }""")
+    # A new frame for the remaining screen must not touch the closed one.
+    oled.evaluate('frame=>deliverDisplay(0,frame)', first[0])
+    lcd.evaluate('frame=>deliverDisplay(1,frame)', last[1])
+    check(oled, last[0])
+    check(lcd, last[1])
     page.screenshot(path=LAB / 'floating.png')
     page.set_viewport_size(dict(width=230, height=150))
-    page.evaluate('frames=>deliverDisplays(frames)', last[::-1])
-    check(last[::-1])
-    assert page.evaluate('document.documentElement.scrollHeight>innerHeight')
-    page.evaluate('frames=>deliverDisplays(frames)', first[:1])
-    check(first[:1])
-    page.evaluate('deliverDisplays([])')
-    check([])
+    page.goto((directory.parent / 'dist/display-15.html').as_uri())
+    assert page.evaluate('readySlot') == '15'
+    assert not page.locator('canvas').is_visible()
+    page.evaluate('frame=>deliverDisplay(15,frame)', last[0])
+    check(page, last[0])
     assert page.evaluate("""() => {
       window.dispatchEvent(new Event('pagehide'));
-      return !subscribed('esp-cosim-displays-v1');
+      return !subscribed('esp-cosim-display-v2-15');
     }""")
 
 
@@ -161,6 +183,17 @@ def main():
             else:
                 data = (ROOT / 'extension' / path).read_bytes()
             (directory / name).write_bytes(data)
+        dist = directory.parent / 'dist'
+        dist.mkdir()
+        template = (directory / 'displays.html').read_bytes()
+        assert template.count(b'const slot=0;') == 1
+        for slot in range(1, 16):
+            data = template.replace(b'const slot=0;', f'const slot={slot};'.encode())
+            path = dist / f'display-{slot}.html'
+            if args.eext:
+                with ZipFile(args.eext) as pkg:
+                    assert pkg.read('dist/' + path.name) == data, f'package/source mismatch in {path.name}'
+            path.write_bytes(data)
         browser = pw.chromium.launch(headless=True)
         try:
             page = browser.new_page(viewport=dict(width=350, height=495), offline=True)

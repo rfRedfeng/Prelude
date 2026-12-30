@@ -1,6 +1,5 @@
 import type { Cpu } from './session.ts';
-import { installGenerator } from '../../core/devices/signal-generator.ts';
-import { installDisplays } from '../../core/devices/displays.ts';
+import { installDevices, i2cSensors, pinSensors, storageModules } from '../../core/devices/catalogue.ts';
 import { createSerialPins } from '../../core/devices/serial-device.ts';
 import { mqtt, com } from '../../adapters/transport/profiles.ts';
 import sensor from '../../sensor-sdk/examples/sht31.binding.json' with { type: 'json' };
@@ -8,13 +7,6 @@ import type { Definition } from '../../kernel/sdk.ts';
 import { legacyEnvironment, installPassives } from '../../kernel/sdk.ts';
 import { createSensor } from './sensor.ts';
 import { c3Module as chip, pinEngines, s3Adapter } from './signals/esp-profiles.ts';
-import { dht11 } from '../../core/devices/dht11.ts';
-import { l3gd20 } from '../../core/devices/l3gd20.ts';
-import { w25q32 } from '../../core/devices/w25q32.ts';
-import { installPinModules } from '../../core/devices/pin-module.ts';
-import { bh1750 } from '../../core/devices/bh1750.ts';
-import { bmp280 } from '../../core/devices/bmp280.ts';
-import { installI2cSensors } from '../../core/devices/i2c-sensors.ts';
 import { i2cSensorAdapter, pinSensorAdapter } from './signals/sensor-adapter.ts';
 import { sht31Adapter } from './signals/sht31.ts';
 
@@ -60,9 +52,8 @@ registry.registerDriver(chip.driver, createCpu);
 registry.registerDriver(sensor.driver, createSensor);
 const sensorAdapters = new Map([[sht31Adapter.profile, sht31Adapter]]);
 if (pinEngines) {
-	installI2cSensors(legacyEnvironment, [bh1750, bmp280]);
-	installPinModules(legacyEnvironment, [dht11, l3gd20, w25q32]);
-	for (const adapter of [i2cSensorAdapter(bh1750), i2cSensorAdapter(bmp280), pinSensorAdapter(dht11), pinSensorAdapter(l3gd20)])
+	installDevices(legacyEnvironment);
+	for (const adapter of [...i2cSensors.map(s => i2cSensorAdapter(s)), ...pinSensors.map(s => pinSensorAdapter(s))])
 		sensorAdapters.set(adapter.profile, adapter);
 }
 export function sensorAdapter(profile: string) {
@@ -76,8 +67,9 @@ export function sensorAdapter(profile: string) {
 const displayBus = { protocol: 'I²C', lines: ['SDA', 'SCL'] as const };
 export function busAdapter(profile: string) {
 	const spec = definition(profile);
-	if (spec.category === 'storage')
-		return w25q32;
+	const storage = storageModules.find(m => m.definition.id === profile);
+	if (storage)
+		return storage;
 	if (spec.category === 'display' && spec.bus.kind === 'i2c')
 		return displayBus;
 	return sensorAdapter(profile);
@@ -89,10 +81,6 @@ export function sensorFactory(id: string) {
 	return registry.get('driver', definition(id).driver) as unknown as typeof createSensor;
 }
 register(chip);
-if (pinEngines) {
-	installDisplays(legacyEnvironment);
-	installGenerator(legacyEnvironment);
-}
 if (pinEngines)
 	register(s3Adapter);
 register({ ...sensor, category: 'sensor' });

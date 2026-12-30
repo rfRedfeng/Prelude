@@ -4,7 +4,7 @@ import { displayMarkers } from './display-markers.ts';
 
 interface ScreenWindow {
 	readonly closed: boolean;
-	update: (frames: DisplayFrame[]) => Promise<void>;
+	update: (frames: DisplayFrame[], warn: (text: string) => void) => Promise<void>;
 	close: () => Promise<void>;
 }
 
@@ -57,29 +57,23 @@ export class SheetDisplays {
 
 	private async draw(frames: DisplayFrame[]) {
 		if (!frames.length) return;
-		// The floating view also reports backlight and first-write state.
-		const key = () => JSON.stringify(frames.map(d => this.floating
-			? [d.uid, d.on, d.backlight, !!d.writes, d.pixels]
-			: [d.uid, d.on, d.pixels]));
-		const before = key();
-		if (this.last === before) return;
-		const wasFloating = this.floating;
 		if (!this.floating) {
+			const key = JSON.stringify(frames.map(d => [d.uid, d.on, d.pixels]));
+			if (this.last === key) return;
 			// Never guess a tab from its title or draw on the focused document.
 			// Some SimulIDE canvases also reject markers with a valid tab ID.
 			try {
-				this.floating = !await this.paint(frames);
+				if (await this.paint(frames)) {
+					this.last = key;
+					return;
+				}
 			}
-			catch {
-				this.floating = true;
-			}
+			catch { /* Fall back to individual windows for this run. */ }
+			this.floating = true;
 		}
 		if (this.disabled) return;
-		if (this.floating) {
-			if (!this.fallback) return this.unavailable('当前仿真页无法使用临时标记');
-			await this.fallback.update(frames);
-		}
-		this.last = wasFloating === this.floating ? before : key();
+		if (!this.fallback) return this.unavailable('当前仿真页无法使用临时标记');
+		await this.fallback.update(frames, this.warn);
 	}
 
 	private async paint(frames: DisplayFrame[]) {

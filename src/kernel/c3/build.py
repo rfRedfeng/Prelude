@@ -11,12 +11,16 @@ work = here.parents[1] / 'lab/c3-core'
 source = work / 'core.tar.gz'
 parser = argparse.ArgumentParser()
 parser.add_argument('chip', choices=['c3', 's3'], nargs='?', default='c3')
-chip = parser.parse_args().chip
-stage = work / ('build' if chip == 'c3' else 'build-s3')
+parser.add_argument('--debug-dir', type=Path)
+parser.add_argument('--flash-snapshot', action='store_true', help='Expose a copy of the running flash via the transfer buffer')
+options = parser.parse_args()
+chip = options.chip
+debug_out = options.debug_dir.resolve() if options.debug_dir else work
+stage = debug_out / ('build' if chip == 'c3' else 'build-s3')
 revision = '60e94fc398c7435fa393fff00d0f5fc1f31202f5'
 if not source.exists() or sha256(source.read_bytes()).hexdigest() != '5d555027bf8323d4ffae58dbc00f5fb5ba90c2836a9070a3776ebdde714cec0f':
     raise SystemExit('Expected ' + str(source) + ' from https://codeload.github.com/mikroverk/esp32sim/tar.gz/' + revision)
-stage.mkdir(exist_ok=True)
+stage.mkdir(parents=True, exist_ok=True)
 crates = ('emu-core', 'esp-periph', 'esp-soc', 'esp32c3', 'riscv-rv32', 'esp32s3', 'xtensa-lx7')
 with tarfile.open(source) as archive:
     for member in archive:
@@ -155,10 +159,18 @@ if chip == 's3':
     ])
 for filename in ('Cargo.toml', 'lib.rs'):
     shutil.copyfile(here / filename, stage / filename)
+# Keep the original ABI and byte-for-byte fixture hashes for default builds.
+if options.flash_snapshot or options.debug_dir:
+    with (stage / 'lib.rs').open('a') as lib:
+        lib.write('\n' + (here / 'flash.rs').read_text())
+if options.debug_dir:
+    shutil.copyfile(here / 'debug.rs', stage / 'debug.rs')
+    with (stage / 'lib.rs').open('a') as lib:
+        lib.write('\nmod debug;\n')
 args = ['cargo', 'build', '--offline', '--release', '--target', 'wasm32-unknown-unknown']
 if chip == 's3':
     args.extend(['--no-default-features', '--features', 's3'])
 subprocess.run(args, cwd=stage, check=True)
 wasm = stage / 'target/wasm32-unknown-unknown/release/cosim_c3.wasm'
-shutil.copyfile(wasm, work / (chip + '.wasm'))
+shutil.copyfile(wasm, debug_out / (chip + '.wasm'))
 print(sha256(wasm.read_bytes()).hexdigest(), wasm.name)

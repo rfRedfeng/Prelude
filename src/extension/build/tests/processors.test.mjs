@@ -85,12 +85,25 @@ function chips(t, tick = false) {
 	return seen;
 }
 
+// An editor interval can yield at its wall-clock budget, even between two
+// adjacent simulated edges. Resume to the exact cycle before sampling.
+function advanceCycles(sim, cycles) {
+	const end = sim.cpu.cycles() + cycles;
+	const perStep = sim.engine.stepUs * sim.engine.clock.mhz;
+	while (sim.cpu.cycles() < end) {
+		const before = sim.cpu.cycles();
+		runInterval(sim, (end - before) / perStep, false);
+		assert.ok(sim.cpu.cycles() > before);
+	}
+	assert.equal(sim.cpu.cycles(), end);
+}
+
 test('多主控优化保留单周期脉冲和同一周期的收发变化', async (t) => {
 	const seen = chips(t, true);
 	for (const reverse of [false, true]) {
 		const sim = await createTimedRuntime(config({ reverse }));
 		try {
-			runInterval(sim, 20 / 1600, false);
+			advanceCycles(sim, 20);
 			assert.deepEqual(seen.splice(0), [[6, true], [7, false]]);
 		}
 		finally { release(sim); }
@@ -102,7 +115,7 @@ test('同周期先执行后统一回读，模拟电路决定第二颗主控下�
 	for (const reverse of [false, true]) {
 		const sim = await createTimedRuntime(config({ reverse }));
 		try {
-			runInterval(sim, 5 / 1600, false);
+			advanceCycles(sim, 5);
 			assert.deepEqual(seen, []);
 			const [tx, rx] = ['U9', 'IC8'].map(ref => sim.engine.clock.processors.find(p => p.binding.part.ref === ref));
 			assert.ok(Math.abs(tx.ports.get(5).ma - 3300 / 11030) < 1e-6);
@@ -110,14 +123,14 @@ test('同周期先执行后统一回读，模拟电路决定第二颗主控下�
 			assert.equal(rx.ports.get(6).ma, 0);
 			assert.equal(tx.console.raw, 'U9');
 			assert.equal(rx.console.raw, 'IC8');
-			runInterval(sim, 6 / 1600, false);
+			advanceCycles(sim, 6);
 			assert.deepEqual(seen.splice(0), [[6, true], [11, false]]);
 		}
 		finally { release(sim); }
 	}
 	const sim = await createTimedRuntime(config({ load: '100' }));
 	try {
-		runInterval(sim, 12 / 1600, false);
+		advanceCycles(sim, 12);
 		assert.deepEqual(seen, []);
 	}
 	finally { release(sim); }

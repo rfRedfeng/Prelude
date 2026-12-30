@@ -1,4 +1,5 @@
 import type { Simulation } from './session.ts';
+import { inspectCore, readRam } from '../../core/runtime/debug.ts';
 import { describeEngine } from '../../kernel/sdk.ts';
 import { targets } from './firmware.ts';
 
@@ -17,16 +18,20 @@ export function debugState(sim: Simulation, uid: string, address?: number) {
 	if (!processor || !debug)
 		return;
 	const cpu = processor.cpu;
-	const registers = debug.registers();
-	const names = new Map([...targets.get(processor.binding.part.profile).terminals].map(([name, io]) => [io, name]));
+	const target = targets.get(processor.binding.part.profile);
+	const primary = inspectCore(debug);
+	const cores = debug.coreCount && debug.coreCount > 1
+		? Array.from({ length: debug.coreCount }, (_, core) => core ? inspectCore(debug, core) : primary)
+		: undefined;
+	const names = new Map([...target.terminals].map(([name, io]) => [io, name]));
 	const pins = [...processor.ports].map(([io, pad]) => ({ io, name: names.get(io) ?? `IO${io}`, ...pad }));
 	let memory;
 	if (address !== undefined && Number.isSafeInteger(address) && address >= 0 && address <= 0xFFFFFFF0) {
 		try {
-			const bytes = Array.from({ length: 16 }, (_, i) => debug.peek(address + i));
-			memory = { address, bytes };
+			memory = readRam(debug, address, 16);
 		}
 		catch { /* The chip owns its SRAM ranges. Never substitute a peripheral read. */ }
 	}
-	return { pc: debug.pc?.() ?? registers.PC, retired: debug.retired(), registers, accesses: debug.accesses?.() ?? [], us: cpu.cycles() / cpu.cycles_per_us(), pins, memory, requestedAddress: address };
+	return { ...primary, cores, architecture: target.architecture, pcAlignment: debug.pcAlignment, ram: debug.ram,
+		us: cpu.cycles() / cpu.cycles_per_us(), pins, memory, requestedAddress: address };
 }

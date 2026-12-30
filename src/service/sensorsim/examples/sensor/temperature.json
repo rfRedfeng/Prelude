@@ -1,0 +1,4 @@
+[
+  {"part": "sensor", "input": "set:temperature=30.5", "expect": "SENSOR: t=30.50"},
+  {"part": "sensor", "input": "set:temperature=22.5", "expect": "SENSOR: t=22.50"}
+]

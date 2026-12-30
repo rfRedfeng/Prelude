@@ -81,7 +81,7 @@ class Tests(unittest.IsolatedAsyncioTestCase):
         manifest = Path(__file__).resolve().parents[2] / "extension/extension.json"
         self.assertEqual(replies[2]["result"]["serverInfo"]["version"],
                          json.loads(manifest.read_text(encoding="utf-8"))["version"])
-        self.assertEqual(len(replies[3]["result"]["tools"]), 16)
+        self.assertEqual(len(replies[3]["result"]["tools"]), 17)
         self.assertEqual(json.loads(replies[4]["result"]["content"][0]["text"]), [{"session": "s"}])
         self.assertEqual(replies[5]["result"]["structuredContent"]["frame"], "f")
         self.assertTrue(replies[6]["result"]["isError"])
@@ -160,7 +160,8 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             ("samples", {"frame": "f", "ref": "LA1", "startedAt": literal, "id": 5, "index": 1}),
             ("apply", {"frame": "f", "bindings": {"chip": {"profile": "test", "pins": {"1": literal}}}, "remember": ["chip"]}),
             ("firmware", {"frame": "f", "example": "thermal"}),
-            ("start", {"frame": "f"}), ("advance", {"frame": "f", "us": 250000}),
+            ("start", {"frame": "f"}),
+            ("page_debug", {"frame": "f", "uid": "U1", "core": 1, "op": "runToPC", "address": 0x40000457}), ("advance", {"frame": "f", "us": 250000}),
             ("input", {"frame": "f", "name": literal, "ref": "SW5", "value": 0}),
             ("result", {"frame": "f"}), ("stop", {"frame": "f"}),
         ]:
@@ -188,6 +189,8 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             ("cosim_firmware", {**self.frame, "hex": "00"}),
             ("cosim_firmware", {**self.frame, "example": "thermal", "path": "f.bin"}),
             ("cosim_firmware", {**self.frame, "example": "unknown"}),
+            ("cosim_page_debug", {**self.frame, "uid": "U1", "op": "write"}),
+            ("cosim_page_debug", {**self.frame, "uid": "U1", "op": "step", "core": -1}),
             *[("cosim_advance", {**self.frame, "us": n}) for n in (-1, True, 0, 2.5, 250001)],
         ]:
             with self.assertRaises(server.ToolError):

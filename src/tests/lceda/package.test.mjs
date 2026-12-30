@@ -8,6 +8,7 @@ import { compileFunction } from 'node:vm';
 import { decode, protocols } from '../../core/measurement/decode.mjs';
 
 // Different experimental builds share a version. Never infer the candidate from its name.
+const debugBuild = process.env.COSIM_DEBUG === '1';
 const candidate = process.env.COSIM_EEXT;
 assert.ok(candidate && isAbsolute(candidate), '请用 COSIM_EEXT 指定本次候选 .eext 包的绝对路径');
 const JSZip = createRequire(new URL('../../extension/package.json', import.meta.url))('jszip');
@@ -39,7 +40,7 @@ test('同一候选包使用集成扩展身份、菜单及启动入口', async (t
 	assert.equal(manifest.name, 'simulation-with-simulide');
 	assert.equal(manifest.uuid, 'da6f02cde1cd4384abe56140588973b1');
 	assert.equal(manifest.version, version);
-	assert.equal(manifest.displayName, `Prelude ${version}`);
+	assert.equal(manifest.displayName, `Prelude ${version}${debugBuild ? ' · 调试开发版' : ''}`);
 	assert.equal(manifest.activationEvents.onStartupFinished, true);
 	assert.equal(manifest.entry, './dist/index');
 	await resource('dist/index.js');
@@ -53,10 +54,18 @@ test('同一候选包使用集成扩展身份、菜单及启动入口', async (t
 	for (const name of ['UPSTREAM-LICENSE', 'UPSTREAM-copyright.txt']) await resource(`dist/${name}`);
 });
 
-test('F103 引擎和温控镜像与 K01 固定输入一致，随附许可', async () => {
+test('F103 引擎和温控镜像符合当前构建的固定摘要，随附许可', async () => {
 	const { resources } = JSON.parse(await source('examples/baseline/versions.json'));
 	const wasm = await resource('dist/stm32f103.wasm');
-	assert.equal(sha256(wasm), resources['hal/stm32f103.wasm']);
+	if (debugBuild) {
+		const debug = { ...JSON.parse(await source('kernel/debug-assets.json')), ...JSON.parse(await source('kernel/families/assets.json')) };
+		for (const [file, digest] of Object.entries(debug)) {
+			const bytes = await resource('dist/' + file);
+			assert.equal(sha256(bytes), digest);
+			if (file.endsWith('.wasm')) assert.ok(WebAssembly.validate(bytes));
+		}
+	}
+	else assert.equal(sha256(wasm), resources['hal/stm32f103.wasm']);
 	assert.ok(WebAssembly.validate(wasm));
 	assert.equal(sha256(await resource('dist/thermal-stm32f103.bin')), resources['hal/hal.bin']);
 	for (const name of ['STM32', 'STM32-DEVICE', 'STM32-HAL', 'ARM-CMSIS'])

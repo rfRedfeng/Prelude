@@ -1,0 +1,4023 @@
+{
+  "stm32f401": {
+    "svd": "stm32f401.svd",
+    "flash_size": 524288,
+    "ram_size": 98304,
+    "maxClockMHz": 84,
+    "label": "STM32F401 (512K/96K)",
+    "idcode": 1059,
+    "usarts": [
+      1,
+      2,
+      6
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      8,
+      9,
+      10,
+      11
+    ],
+    "can": [],
+    "dac": false,
+    "ltdc": false,
+    "gpioBanks": 6,
+    "spi": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "i2c": [
+      1,
+      2,
+      3
+    ],
+    "uart78": [],
+    "i2s": [
+      2,
+      3
+    ],
+    "sai": [],
+    "sdio": true,
+    "dcmi": false,
+    "crc": true,
+    "cryp": false,
+    "hash": false,
+    "rng": false,
+    "fsmc": false,
+    "dma2d": false,
+    "qspi": false,
+    "architecture": "ARM Cortex-M4",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "H"
+    ]
+  },
+  "stm32f411": {
+    "svd": "stm32f411.svd",
+    "flash_size": 524288,
+    "ram_size": 131072,
+    "maxClockMHz": 100,
+    "label": "STM32F411 (512K/128K)",
+    "idcode": 1073,
+    "usarts": [
+      1,
+      2,
+      6
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      8,
+      9,
+      10,
+      11
+    ],
+    "can": [],
+    "dac": false,
+    "ltdc": false,
+    "gpioBanks": 6,
+    "spi": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "i2c": [
+      1,
+      2,
+      3
+    ],
+    "uart78": [],
+    "i2s": [
+      2,
+      3
+    ],
+    "sai": [],
+    "sdio": true,
+    "dcmi": false,
+    "crc": true,
+    "cryp": false,
+    "hash": false,
+    "rng": false,
+    "fsmc": false,
+    "dma2d": false,
+    "qspi": false,
+    "architecture": "ARM Cortex-M4",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "H"
+    ]
+  },
+  "stm32f407": {
+    "svd": "stm32f407.svd",
+    "flash_size": 1048576,
+    "ram_size": 196608,
+    "maxClockMHz": 168,
+    "label": "STM32F407 (1M/192K)",
+    "idcode": 1043,
+    "usarts": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14
+    ],
+    "can": [
+      1,
+      2
+    ],
+    "dac": true,
+    "ltdc": true,
+    "gpioBanks": 11,
+    "spi": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "i2c": [
+      1,
+      2,
+      3
+    ],
+    "uart78": [
+      7,
+      8
+    ],
+    "i2s": [
+      2,
+      3
+    ],
+    "sai": [
+      1
+    ],
+    "sdio": true,
+    "dcmi": true,
+    "crc": true,
+    "cryp": true,
+    "hash": true,
+    "rng": true,
+    "fsmc": true,
+    "dma2d": false,
+    "qspi": true,
+    "extraRam": [
+      {
+        "addr": 268435456,
+        "size": 65536
+      }
+    ],
+    "architecture": "ARM Cortex-M4",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H",
+      "I",
+      "J",
+      "K"
+    ]
+  },
+  "stm32f407ve": {
+    "svd": "stm32f407.svd",
+    "flash_size": 524288,
+    "ram_size": 196608,
+    "maxClockMHz": 168,
+    "label": "STM32F407VE/ZE (512K/192K)",
+    "idcode": 1043,
+    "usarts": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14
+    ],
+    "can": [
+      1,
+      2
+    ],
+    "dac": true,
+    "ltdc": true,
+    "gpioBanks": 11,
+    "spi": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "i2c": [
+      1,
+      2,
+      3
+    ],
+    "uart78": [
+      7,
+      8
+    ],
+    "i2s": [
+      2,
+      3
+    ],
+    "sai": [
+      1
+    ],
+    "sdio": true,
+    "dcmi": true,
+    "crc": true,
+    "cryp": true,
+    "hash": true,
+    "rng": true,
+    "fsmc": true,
+    "dma2d": false,
+    "qspi": true,
+    "extraRam": [
+      {
+        "addr": 268435456,
+        "size": 65536
+      }
+    ],
+    "architecture": "ARM Cortex-M4",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H",
+      "I",
+      "J",
+      "K"
+    ]
+  },
+  "stm32f429": {
+    "svd": "stm32f429.svd",
+    "flash_size": 2097152,
+    "ram_size": 262144,
+    "maxClockMHz": 180,
+    "label": "STM32F429 (2M/256K)",
+    "idcode": 1049,
+    "usarts": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14
+    ],
+    "can": [
+      1,
+      2
+    ],
+    "dac": true,
+    "ltdc": true,
+    "gpioBanks": 11,
+    "spi": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "i2c": [
+      1,
+      2,
+      3
+    ],
+    "uart78": [
+      7,
+      8
+    ],
+    "i2s": [
+      2,
+      3
+    ],
+    "sai": [
+      1
+    ],
+    "sdio": true,
+    "dcmi": true,
+    "crc": true,
+    "cryp": true,
+    "hash": true,
+    "rng": true,
+    "fsmc": true,
+    "dma2d": true,
+    "qspi": true,
+    "extraRam": [
+      {
+        "addr": 268435456,
+        "size": 65536
+      }
+    ],
+    "architecture": "ARM Cortex-M4",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H",
+      "I",
+      "J",
+      "K"
+    ]
+  },
+  "stm32f446re": {
+    "svd": "stm32f446.svd",
+    "flash_size": 524288,
+    "ram_size": 131072,
+    "maxClockMHz": 180,
+    "label": "STM32F446RE (512K/128K)",
+    "idcode": 1059,
+    "usarts": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14
+    ],
+    "can": [
+      1,
+      2
+    ],
+    "dac": true,
+    "ltdc": false,
+    "gpioBanks": 8,
+    "spi": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "i2c": [
+      1,
+      2,
+      3
+    ],
+    "uart78": [],
+    "i2s": [
+      2,
+      3
+    ],
+    "sai": [
+      1,
+      2
+    ],
+    "sdio": true,
+    "dcmi": true,
+    "crc": true,
+    "cryp": false,
+    "hash": false,
+    "rng": false,
+    "fsmc": true,
+    "dma2d": false,
+    "qspi": true,
+    "architecture": "ARM Cortex-M4",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H"
+    ]
+  },
+  "stm32f412ce": {
+    "svd": "stm32f412.svd",
+    "flash_size": 524288,
+    "ram_size": 262144,
+    "maxClockMHz": 100,
+    "label": "STM32F412CE (512K/256K)",
+    "idcode": 1058,
+    "usarts": [
+      1,
+      2,
+      3,
+      6
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14
+    ],
+    "can": [
+      1,
+      2
+    ],
+    "dac": false,
+    "ltdc": false,
+    "gpioBanks": 8,
+    "spi": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "i2c": [
+      1,
+      2,
+      3
+    ],
+    "uart78": [],
+    "i2s": [
+      2,
+      3
+    ],
+    "sai": [],
+    "sdio": true,
+    "dcmi": false,
+    "crc": true,
+    "cryp": false,
+    "hash": false,
+    "rng": true,
+    "fsmc": true,
+    "dma2d": false,
+    "qspi": true,
+    "architecture": "ARM Cortex-M4",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H"
+    ]
+  },
+  "stm32f417ig": {
+    "svd": "stm32f417.svd",
+    "flash_size": 1048576,
+    "ram_size": 131072,
+    "maxClockMHz": 168,
+    "label": "STM32F417IG (1M/128K)",
+    "idcode": 1043,
+    "usarts": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14
+    ],
+    "can": [
+      1,
+      2
+    ],
+    "dac": true,
+    "ltdc": false,
+    "gpioBanks": 11,
+    "spi": [
+      1,
+      2,
+      3
+    ],
+    "i2c": [
+      1,
+      2,
+      3
+    ],
+    "uart78": [],
+    "i2s": [
+      2,
+      3
+    ],
+    "sai": [],
+    "sdio": true,
+    "dcmi": true,
+    "crc": true,
+    "cryp": true,
+    "hash": true,
+    "rng": true,
+    "fsmc": true,
+    "dma2d": false,
+    "qspi": true,
+    "extraRam": [
+      {
+        "addr": 268435456,
+        "size": 65536
+      }
+    ],
+    "architecture": "ARM Cortex-M4",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H",
+      "I",
+      "J",
+      "K"
+    ]
+  },
+  "stm32f746": {
+    "svd": "stm32f746.svd",
+    "flash_size": 1048576,
+    "ram_size": 327680,
+    "maxClockMHz": 216,
+    "label": "STM32F746 (1M/320K)",
+    "idcode": 1097,
+    "usarts": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14
+    ],
+    "can": [
+      1,
+      2
+    ],
+    "dac": true,
+    "ltdc": true,
+    "gpioBanks": 11,
+    "spi": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "i2c": [
+      1,
+      2,
+      3
+    ],
+    "uart78": [
+      7,
+      8
+    ],
+    "i2s": [
+      2,
+      3
+    ],
+    "sai": [
+      1
+    ],
+    "sdio": true,
+    "dcmi": true,
+    "crc": true,
+    "cryp": true,
+    "hash": true,
+    "rng": true,
+    "fsmc": true,
+    "dma2d": true,
+    "qspi": true,
+    "architecture": "ARM Cortex-M7",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H",
+      "I",
+      "J",
+      "K"
+    ]
+  },
+  "stm32wb55": {
+    "svd": "stm32wb55xx.svd",
+    "flash_size": 524288,
+    "ram_size": 262144,
+    "maxClockMHz": 64,
+    "label": "STM32WB55RG CM4 (512K/256K)",
+    "idcode": 1173,
+    "usarts": [
+      1
+    ],
+    "timers": [
+      1,
+      2
+    ],
+    "can": [],
+    "dac": false,
+    "ltdc": false,
+    "gpioBanks": 8,
+    "spi": [
+      1,
+      2
+    ],
+    "i2c": [
+      1,
+      3
+    ],
+    "uart78": [],
+    "i2s": [
+      1,
+      2
+    ],
+    "sai": [
+      1
+    ],
+    "sdio": false,
+    "dcmi": false,
+    "crc": true,
+    "cryp": true,
+    "hash": false,
+    "rng": true,
+    "fsmc": false,
+    "dma2d": false,
+    "qspi": true,
+    "architecture": "ARM Cortex-M4",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "H"
+    ]
+  },
+  "stm32f103cb": {
+    "svd": "stm32f103cb.svd",
+    "flash_size": 131072,
+    "ram_size": 20480,
+    "maxClockMHz": 72,
+    "label": "STM32F103CB (128K/20K)",
+    "idcode": 1040,
+    "strictCm3": true,
+    "usarts": [
+      1,
+      2,
+      3
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "can": [
+      1
+    ],
+    "dac": false,
+    "ltdc": false,
+    "gpioBanks": 7,
+    "spi": [
+      1,
+      2
+    ],
+    "i2c": [
+      1,
+      2
+    ],
+    "uart78": [],
+    "i2s": [],
+    "sai": [],
+    "sdio": false,
+    "dcmi": false,
+    "crc": true,
+    "cryp": false,
+    "hash": false,
+    "rng": false,
+    "fsmc": false,
+    "dma2d": false,
+    "qspi": false,
+    "architecture": "ARM Cortex-M3",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G"
+    ]
+  },
+  "stm32u575zi": {
+    "svd": "stm32u575.svd",
+    "flash_size": 2097152,
+    "ram_size": 786432,
+    "maxClockMHz": 160,
+    "label": "STM32U575ZI (2M/768K, CM33 TZ)",
+    "idcode": 1155,
+    "v8m": true,
+    "tz": true,
+    "usarts": [
+      1,
+      2,
+      3
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      15,
+      16,
+      17
+    ],
+    "can": [],
+    "dac": true,
+    "ltdc": false,
+    "gpioBanks": 9,
+    "spi": [
+      1,
+      2,
+      3
+    ],
+    "i2c": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "uart78": [],
+    "i2s": [
+      1,
+      2
+    ],
+    "sai": [
+      1,
+      2
+    ],
+    "sdio": true,
+    "dcmi": true,
+    "crc": true,
+    "cryp": true,
+    "hash": true,
+    "rng": true,
+    "fsmc": true,
+    "dma2d": true,
+    "qspi": false,
+    "architecture": "ARM Cortex-M33",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H",
+      "I"
+    ]
+  },
+  "stm32u585ai": {
+    "svd": "stm32u585.svd",
+    "flash_size": 2097152,
+    "ram_size": 786432,
+    "maxClockMHz": 160,
+    "label": "STM32U585AI (2M/768K, CM33 TZ)",
+    "idcode": 1155,
+    "v8m": true,
+    "tz": true,
+    "usarts": [
+      1,
+      2,
+      3
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      15,
+      16,
+      17
+    ],
+    "can": [],
+    "dac": true,
+    "ltdc": false,
+    "gpioBanks": 9,
+    "spi": [
+      1,
+      2,
+      3
+    ],
+    "i2c": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "uart78": [],
+    "i2s": [
+      1,
+      2
+    ],
+    "sai": [
+      1,
+      2
+    ],
+    "sdio": true,
+    "dcmi": true,
+    "crc": true,
+    "cryp": true,
+    "hash": true,
+    "rng": true,
+    "fsmc": true,
+    "dma2d": true,
+    "qspi": false,
+    "architecture": "ARM Cortex-M33",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H",
+      "I"
+    ]
+  },
+  "stm32h563zi": {
+    "svd": "stm32h563.svd",
+    "flash_size": 2097152,
+    "ram_size": 655360,
+    "maxClockMHz": 250,
+    "label": "STM32H563ZI (2M/640K, CM33 TZ)",
+    "idcode": 1157,
+    "v8m": true,
+    "tz": true,
+    "usarts": [
+      1,
+      2,
+      3,
+      6
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17
+    ],
+    "can": [],
+    "dac": true,
+    "ltdc": false,
+    "gpioBanks": 9,
+    "spi": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "i2c": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "uart78": [],
+    "i2s": [
+      1,
+      2
+    ],
+    "sai": [
+      1,
+      2
+    ],
+    "sdio": true,
+    "dcmi": true,
+    "crc": true,
+    "cryp": false,
+    "hash": true,
+    "rng": true,
+    "fsmc": true,
+    "dma2d": false,
+    "qspi": false,
+    "architecture": "ARM Cortex-M33",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H",
+      "I"
+    ]
+  },
+  "stm32h573": {
+    "svd": "stm32h573.svd",
+    "flash_size": 2097152,
+    "ram_size": 655360,
+    "maxClockMHz": 250,
+    "label": "STM32H573 (2M/640K, CM33 TZ)",
+    "idcode": 1157,
+    "v8m": true,
+    "tz": true,
+    "usarts": [
+      1,
+      2,
+      3,
+      6
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17
+    ],
+    "can": [],
+    "dac": true,
+    "ltdc": false,
+    "gpioBanks": 9,
+    "spi": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "i2c": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "uart78": [],
+    "i2s": [
+      1,
+      2
+    ],
+    "sai": [
+      1,
+      2
+    ],
+    "sdio": true,
+    "dcmi": true,
+    "crc": true,
+    "cryp": false,
+    "hash": true,
+    "rng": true,
+    "fsmc": true,
+    "dma2d": false,
+    "qspi": false,
+    "architecture": "ARM Cortex-M33",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H",
+      "I"
+    ]
+  },
+  "stm32l552ze": {
+    "svd": "stm32l552.svd",
+    "flash_size": 524288,
+    "ram_size": 196608,
+    "maxClockMHz": 110,
+    "label": "STM32L552ZE (512K/192K, CM33 TZ)",
+    "idcode": 1202,
+    "v8m": true,
+    "tz": true,
+    "usarts": [
+      1,
+      2,
+      3
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      15,
+      16,
+      17
+    ],
+    "can": [],
+    "dac": true,
+    "ltdc": false,
+    "gpioBanks": 8,
+    "spi": [
+      1,
+      2,
+      3
+    ],
+    "i2c": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "uart78": [],
+    "i2s": [
+      1,
+      2
+    ],
+    "sai": [
+      1,
+      2
+    ],
+    "sdio": true,
+    "dcmi": false,
+    "crc": true,
+    "cryp": true,
+    "hash": true,
+    "rng": true,
+    "fsmc": true,
+    "dma2d": false,
+    "qspi": false,
+    "architecture": "ARM Cortex-M33",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H"
+    ]
+  },
+  "stm32l562": {
+    "svd": "stm32l562.svd",
+    "flash_size": 524288,
+    "ram_size": 196608,
+    "maxClockMHz": 110,
+    "label": "STM32L562 (512K/192K, CM33 TZ)",
+    "idcode": 1202,
+    "v8m": true,
+    "tz": true,
+    "usarts": [
+      1,
+      2,
+      3
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      15,
+      16,
+      17
+    ],
+    "can": [],
+    "dac": true,
+    "ltdc": false,
+    "gpioBanks": 8,
+    "spi": [
+      1,
+      2,
+      3
+    ],
+    "i2c": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "uart78": [],
+    "i2s": [
+      1,
+      2
+    ],
+    "sai": [
+      1,
+      2
+    ],
+    "sdio": true,
+    "dcmi": false,
+    "crc": true,
+    "cryp": true,
+    "hash": true,
+    "rng": true,
+    "fsmc": true,
+    "dma2d": false,
+    "qspi": false,
+    "architecture": "ARM Cortex-M33",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H"
+    ]
+  },
+  "stm32f042": {
+    "svd": "stm32f0x2.svd",
+    "flash_size": 32768,
+    "ram_size": 6144,
+    "maxClockMHz": 48,
+    "label": "STM32F042F6 CANtact (32K/6K)",
+    "idcode": 1096,
+    "strictCm0": true,
+    "usarts": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      6,
+      7,
+      14,
+      15,
+      16,
+      17
+    ],
+    "can": [
+      1
+    ],
+    "dac": true,
+    "ltdc": false,
+    "gpioBanks": 6,
+    "spi": [
+      1,
+      2
+    ],
+    "i2c": [
+      1,
+      2
+    ],
+    "uart78": [],
+    "i2s": [],
+    "sai": [],
+    "sdio": false,
+    "dcmi": false,
+    "crc": true,
+    "cryp": false,
+    "hash": false,
+    "rng": false,
+    "fsmc": false,
+    "dma2d": false,
+    "qspi": false,
+    "architecture": "ARM Cortex-M0",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F"
+    ]
+  },
+  "stm32f072": {
+    "svd": "stm32f0x2.svd",
+    "flash_size": 131072,
+    "ram_size": 16384,
+    "maxClockMHz": 48,
+    "label": "STM32F072RB (128K/16K)",
+    "idcode": 1096,
+    "strictCm0": true,
+    "usarts": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      6,
+      7,
+      14,
+      15,
+      16,
+      17
+    ],
+    "can": [
+      1
+    ],
+    "dac": true,
+    "ltdc": false,
+    "gpioBanks": 6,
+    "spi": [
+      1,
+      2
+    ],
+    "i2c": [
+      1,
+      2
+    ],
+    "uart78": [],
+    "i2s": [],
+    "sai": [],
+    "sdio": false,
+    "dcmi": false,
+    "crc": true,
+    "cryp": false,
+    "hash": false,
+    "rng": false,
+    "fsmc": false,
+    "dma2d": false,
+    "qspi": false,
+    "architecture": "ARM Cortex-M0",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F"
+    ]
+  },
+  "stm32g071": {
+    "svd": "stm32g071.svd",
+    "flash_size": 131072,
+    "ram_size": 32768,
+    "maxClockMHz": 64,
+    "label": "STM32G071RB (128K/32K)",
+    "idcode": 1120,
+    "strictCm0": true,
+    "usarts": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      6,
+      7,
+      14,
+      15,
+      16,
+      17
+    ],
+    "can": [],
+    "dac": true,
+    "ltdc": false,
+    "gpioBanks": 6,
+    "spi": [
+      1,
+      2
+    ],
+    "i2c": [
+      1,
+      2
+    ],
+    "uart78": [],
+    "i2s": [],
+    "sai": [],
+    "sdio": false,
+    "dcmi": false,
+    "crc": true,
+    "cryp": false,
+    "hash": false,
+    "rng": false,
+    "fsmc": false,
+    "dma2d": false,
+    "qspi": false,
+    "architecture": "ARM Cortex-M0",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "F"
+    ]
+  },
+  "stm32wb09ke": {
+    "svd": "stm32wb09.svd",
+    "flash_size": 524288,
+    "ram_size": 65536,
+    "maxClockMHz": 64,
+    "label": "STM32WB09KE Nucleo (512K/64K)",
+    "idcode": 288,
+    "strictCm0": true,
+    "flashBase": 268697600,
+    "usarts": [
+      1
+    ],
+    "timers": [
+      2,
+      16,
+      17
+    ],
+    "can": [],
+    "dac": false,
+    "ltdc": false,
+    "gpioBanks": 2,
+    "spi": [
+      3
+    ],
+    "i2c": [
+      1
+    ],
+    "uart78": [],
+    "i2s": [],
+    "sai": [],
+    "sdio": false,
+    "dcmi": false,
+    "crc": true,
+    "cryp": false,
+    "hash": false,
+    "rng": true,
+    "fsmc": false,
+    "dma2d": false,
+    "qspi": false,
+    "architecture": "ARM Cortex-M0+",
+    "ports": [
+      "A",
+      "B"
+    ]
+  },
+  "stm32wb05kz": {
+    "svd": "stm32wb05.svd",
+    "flash_size": 196608,
+    "ram_size": 24576,
+    "maxClockMHz": 64,
+    "label": "STM32WB05KZ (192K/24K)",
+    "idcode": 288,
+    "strictCm0": true,
+    "flashBase": 268697600,
+    "usarts": [
+      1
+    ],
+    "timers": [
+      2,
+      16,
+      17
+    ],
+    "can": [],
+    "dac": false,
+    "ltdc": false,
+    "gpioBanks": 2,
+    "spi": [
+      3
+    ],
+    "i2c": [
+      1
+    ],
+    "uart78": [],
+    "i2s": [],
+    "sai": [],
+    "sdio": false,
+    "dcmi": false,
+    "crc": true,
+    "cryp": false,
+    "hash": false,
+    "rng": true,
+    "fsmc": false,
+    "dma2d": false,
+    "qspi": false,
+    "architecture": "ARM Cortex-M0+",
+    "ports": [
+      "A",
+      "B"
+    ]
+  },
+  "stm32f030": {
+    "svd": "stm32f0x0.svd",
+    "flash_size": 65536,
+    "ram_size": 8192,
+    "maxClockMHz": 48,
+    "label": "STM32F030R8 (64K/8K)",
+    "idcode": 1088,
+    "strictCm0": true,
+    "usarts": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "timers": [
+      1,
+      3,
+      6,
+      7,
+      14,
+      15,
+      16,
+      17
+    ],
+    "can": [],
+    "dac": false,
+    "ltdc": false,
+    "gpioBanks": 6,
+    "spi": [
+      1,
+      2
+    ],
+    "i2c": [
+      1,
+      2
+    ],
+    "uart78": [],
+    "i2s": [],
+    "sai": [],
+    "sdio": false,
+    "dcmi": false,
+    "crc": true,
+    "cryp": false,
+    "hash": false,
+    "rng": false,
+    "fsmc": false,
+    "dma2d": false,
+    "qspi": false,
+    "architecture": "ARM Cortex-M0",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "F"
+    ]
+  },
+  "stm32f207": {
+    "svd": "stm32f207.svd",
+    "flash_size": 524288,
+    "ram_size": 131072,
+    "maxClockMHz": 120,
+    "label": "STM32F207VE (512K/128K)",
+    "idcode": 1041,
+    "usarts": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14
+    ],
+    "can": [
+      1,
+      2
+    ],
+    "dac": true,
+    "ltdc": false,
+    "gpioBanks": 9,
+    "spi": [
+      1,
+      2,
+      3
+    ],
+    "i2c": [
+      1,
+      2,
+      3
+    ],
+    "uart78": [],
+    "i2s": [],
+    "sai": [],
+    "sdio": true,
+    "dcmi": true,
+    "crc": true,
+    "cryp": false,
+    "hash": false,
+    "rng": true,
+    "fsmc": true,
+    "dma2d": false,
+    "qspi": false,
+    "architecture": "ARM Cortex-M3",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H",
+      "I"
+    ]
+  },
+  "stm32l476": {
+    "svd": "stm32l476.svd",
+    "flash_size": 1048576,
+    "ram_size": 131072,
+    "maxClockMHz": 80,
+    "label": "STM32L476RG (1M/128K)",
+    "idcode": 1121,
+    "usarts": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      4,
+      15,
+      16,
+      17
+    ],
+    "can": [
+      1
+    ],
+    "dac": true,
+    "ltdc": false,
+    "gpioBanks": 8,
+    "spi": [
+      1,
+      2,
+      3
+    ],
+    "i2c": [
+      1,
+      2,
+      3
+    ],
+    "uart78": [],
+    "i2s": [
+      2,
+      3
+    ],
+    "sai": [
+      1,
+      2
+    ],
+    "sdio": true,
+    "dcmi": false,
+    "crc": true,
+    "cryp": false,
+    "hash": false,
+    "rng": true,
+    "fsmc": true,
+    "dma2d": false,
+    "qspi": true,
+    "architecture": "ARM Cortex-M4",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H"
+    ]
+  },
+  "stm32f303": {
+    "svd": "stm32f303.svd",
+    "flash_size": 524288,
+    "ram_size": 65536,
+    "maxClockMHz": 72,
+    "label": "STM32F303RE (512K/64K+16K CCM)",
+    "idcode": 1094,
+    "usarts": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      4,
+      6,
+      7,
+      8,
+      15,
+      16,
+      17,
+      20
+    ],
+    "can": [
+      1
+    ],
+    "dac": true,
+    "ltdc": false,
+    "gpioBanks": 8,
+    "spi": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "i2c": [
+      1,
+      2,
+      3
+    ],
+    "uart78": [],
+    "i2s": [
+      2,
+      3
+    ],
+    "sai": [],
+    "sdio": false,
+    "dcmi": false,
+    "crc": true,
+    "cryp": false,
+    "hash": false,
+    "rng": false,
+    "fsmc": true,
+    "dma2d": false,
+    "qspi": false,
+    "architecture": "ARM Cortex-M4",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H"
+    ]
+  },
+  "stm32h743zi": {
+    "svd": "stm32h743.svd",
+    "flash_size": 2097152,
+    "ram_size": 131072,
+    "maxClockMHz": 480,
+    "label": "STM32H743ZI (2M/512K AXI)",
+    "idcode": 1104,
+    "usarts": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17
+    ],
+    "can": [
+      1,
+      2
+    ],
+    "dac": true,
+    "ltdc": true,
+    "gpioBanks": 11,
+    "spi": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "i2c": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "uart78": [
+      7,
+      8
+    ],
+    "i2s": [
+      2,
+      3
+    ],
+    "sai": [
+      1,
+      2
+    ],
+    "sdio": true,
+    "dcmi": true,
+    "crc": true,
+    "cryp": false,
+    "hash": false,
+    "rng": true,
+    "fsmc": false,
+    "dma2d": true,
+    "qspi": true,
+    "fpDp": true,
+    "extraRam": [
+      {
+        "addr": 603979776,
+        "size": 524288
+      }
+    ],
+    "architecture": "ARM Cortex-M7",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H",
+      "I",
+      "J",
+      "K"
+    ]
+  },
+  "stm32h745zi": {
+    "svd": "stm32h745.svd",
+    "flash_size": 2097152,
+    "ram_size": 131072,
+    "maxClockMHz": 480,
+    "label": "STM32H745ZI (2M/Dual M7+M4)",
+    "idcode": 1104,
+    "usarts": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17
+    ],
+    "can": [
+      1,
+      2
+    ],
+    "dac": true,
+    "ltdc": true,
+    "gpioBanks": 11,
+    "spi": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "i2c": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "uart78": [
+      7,
+      8
+    ],
+    "i2s": [
+      2,
+      3
+    ],
+    "sai": [
+      1,
+      2
+    ],
+    "sdio": true,
+    "dcmi": true,
+    "crc": true,
+    "cryp": false,
+    "hash": false,
+    "rng": true,
+    "fsmc": false,
+    "dma2d": true,
+    "qspi": true,
+    "fpDp": true,
+    "extraRam": [
+      {
+        "addr": 537001984,
+        "size": 262144
+      },
+      {
+        "addr": 603979776,
+        "size": 524288
+      }
+    ],
+    "architecture": "ARM Cortex-M7",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H",
+      "I",
+      "J",
+      "K"
+    ]
+  },
+  "stm32n657x0": {
+    "svd": "stm32n657.svd",
+    "flash_size": 2097152,
+    "ram_size": 131072,
+    "maxClockMHz": 800,
+    "label": "STM32N657X0 (2M XSPI/2M AXISRAM, CM55)",
+    "idcode": 1158,
+    "usarts": [
+      1
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18
+    ],
+    "can": [
+      1
+    ],
+    "dac": false,
+    "ltdc": true,
+    "gpioBanks": 17,
+    "spi": [
+      1
+    ],
+    "i2c": [
+      1
+    ],
+    "uart78": [],
+    "i2s": [],
+    "sai": [
+      1
+    ],
+    "sdio": true,
+    "dcmi": true,
+    "crc": true,
+    "cryp": true,
+    "hash": true,
+    "rng": true,
+    "fsmc": true,
+    "dma2d": true,
+    "qspi": false,
+    "v8m": true,
+    "tz": true,
+    "fpDp": true,
+    "flashBase": 1879048192,
+    "extraRam": [
+      {
+        "addr": 872415232,
+        "size": 2097152
+      }
+    ],
+    "architecture": "ARM Cortex-M55",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H",
+      "N",
+      "O",
+      "P",
+      "Q"
+    ]
+  },
+  "stm32g474re": {
+    "svd": "stm32g474.svd",
+    "flash_size": 524288,
+    "ram_size": 131072,
+    "maxClockMHz": 170,
+    "label": "STM32G474RE (512K/128K)",
+    "idcode": 1126,
+    "usarts": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      15,
+      16,
+      17,
+      20
+    ],
+    "can": [],
+    "dac": false,
+    "ltdc": false,
+    "gpioBanks": 7,
+    "spi": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "i2c": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "uart78": [],
+    "i2s": [
+      2,
+      3
+    ],
+    "sai": [
+      1
+    ],
+    "sdio": false,
+    "dcmi": false,
+    "crc": true,
+    "cryp": false,
+    "hash": false,
+    "rng": true,
+    "fsmc": false,
+    "dma2d": false,
+    "qspi": true,
+    "architecture": "ARM Cortex-M4",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G"
+    ]
+  },
+  "stm32f469i": {
+    "svd": "stm32f469.svd",
+    "flash_size": 2097152,
+    "ram_size": 327680,
+    "maxClockMHz": 180,
+    "label": "STM32F469I (2M/320K+64K CCM)",
+    "idcode": 1076,
+    "usarts": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14
+    ],
+    "can": [
+      1,
+      2
+    ],
+    "dac": true,
+    "ltdc": true,
+    "gpioBanks": 11,
+    "spi": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "i2c": [
+      1,
+      2,
+      3
+    ],
+    "uart78": [
+      7,
+      8
+    ],
+    "i2s": [
+      2,
+      3
+    ],
+    "sai": [
+      1
+    ],
+    "sdio": true,
+    "dcmi": true,
+    "crc": true,
+    "cryp": true,
+    "hash": true,
+    "rng": true,
+    "fsmc": true,
+    "dma2d": true,
+    "qspi": true,
+    "extraRam": [
+      {
+        "addr": 268435456,
+        "size": 65536
+      }
+    ],
+    "architecture": "ARM Cortex-M4",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H",
+      "I",
+      "J",
+      "K"
+    ]
+  },
+  "stm32f769i": {
+    "svd": "stm32f769.svd",
+    "flash_size": 2097152,
+    "ram_size": 393216,
+    "maxClockMHz": 216,
+    "label": "STM32F769I (2M/384K)",
+    "idcode": 1105,
+    "usarts": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14
+    ],
+    "can": [
+      1,
+      2,
+      3
+    ],
+    "can3Base": 1073755136,
+    "dac": true,
+    "ltdc": true,
+    "gpioBanks": 11,
+    "spi": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "i2c": [
+      1,
+      2,
+      3
+    ],
+    "uart78": [
+      7,
+      8
+    ],
+    "i2s": [
+      2,
+      3
+    ],
+    "sai": [
+      1
+    ],
+    "sdio": true,
+    "dcmi": true,
+    "crc": true,
+    "cryp": true,
+    "hash": true,
+    "rng": true,
+    "fsmc": true,
+    "dma2d": true,
+    "qspi": true,
+    "architecture": "ARM Cortex-M7",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H",
+      "I",
+      "J",
+      "K"
+    ]
+  },
+  "stm32h742ii": {
+    "svd": "stm32h742.svd",
+    "flash_size": 2097152,
+    "ram_size": 131072,
+    "maxClockMHz": 480,
+    "label": "STM32H742II (2M/512K AXI)",
+    "idcode": 1104,
+    "usarts": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17
+    ],
+    "can": [
+      1,
+      2
+    ],
+    "dac": true,
+    "ltdc": true,
+    "gpioBanks": 11,
+    "spi": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "i2c": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "uart78": [
+      7,
+      8
+    ],
+    "i2s": [
+      2,
+      3
+    ],
+    "sai": [
+      1,
+      2
+    ],
+    "sdio": true,
+    "dcmi": true,
+    "crc": true,
+    "cryp": false,
+    "hash": false,
+    "rng": true,
+    "fsmc": false,
+    "dma2d": true,
+    "qspi": true,
+    "fpDp": true,
+    "extraRam": [
+      {
+        "addr": 603979776,
+        "size": 524288
+      }
+    ],
+    "architecture": "ARM Cortex-M7",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H",
+      "I",
+      "J",
+      "K"
+    ]
+  },
+  "stm32h750vb": {
+    "svd": "stm32h750.svd",
+    "flash_size": 131072,
+    "ram_size": 131072,
+    "maxClockMHz": 480,
+    "label": "STM32H750VB (128K/512K AXI)",
+    "idcode": 1104,
+    "usarts": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17
+    ],
+    "can": [
+      1,
+      2
+    ],
+    "dac": true,
+    "ltdc": true,
+    "gpioBanks": 11,
+    "spi": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "i2c": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "uart78": [
+      7,
+      8
+    ],
+    "i2s": [
+      2,
+      3
+    ],
+    "sai": [
+      1,
+      2
+    ],
+    "sdio": true,
+    "dcmi": true,
+    "crc": true,
+    "cryp": true,
+    "hash": true,
+    "rng": true,
+    "fsmc": false,
+    "dma2d": true,
+    "qspi": true,
+    "fpDp": true,
+    "extraRam": [
+      {
+        "addr": 603979776,
+        "size": 524288
+      }
+    ],
+    "architecture": "ARM Cortex-M7",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H",
+      "I",
+      "J",
+      "K"
+    ]
+  },
+  "stm32g491re": {
+    "svd": "stm32g491.svd",
+    "flash_size": 524288,
+    "ram_size": 114688,
+    "maxClockMHz": 170,
+    "label": "STM32G491RE (512K/112K)",
+    "idcode": 1145,
+    "usarts": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      4,
+      6,
+      7,
+      8,
+      15,
+      16,
+      17,
+      20
+    ],
+    "can": [],
+    "dac": false,
+    "ltdc": false,
+    "gpioBanks": 7,
+    "spi": [
+      1,
+      2,
+      3
+    ],
+    "i2c": [
+      1,
+      2,
+      3
+    ],
+    "uart78": [],
+    "i2s": [
+      2,
+      3
+    ],
+    "sai": [
+      1
+    ],
+    "sdio": false,
+    "dcmi": false,
+    "crc": true,
+    "cryp": false,
+    "hash": false,
+    "rng": true,
+    "fsmc": false,
+    "dma2d": false,
+    "qspi": true,
+    "architecture": "ARM Cortex-M4",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G"
+    ]
+  },
+  "stm32f767zi": {
+    "svd": "stm32f767.svd",
+    "flash_size": 2097152,
+    "ram_size": 524288,
+    "maxClockMHz": 216,
+    "label": "STM32F767ZI (2M/512K)",
+    "idcode": 1105,
+    "usarts": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14
+    ],
+    "can": [
+      1,
+      2,
+      3
+    ],
+    "can3Base": 1073755136,
+    "dac": true,
+    "ltdc": true,
+    "gpioBanks": 11,
+    "spi": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "i2c": [
+      1,
+      2,
+      3
+    ],
+    "uart78": [
+      7,
+      8
+    ],
+    "i2s": [
+      2,
+      3
+    ],
+    "sai": [
+      1
+    ],
+    "sdio": true,
+    "dcmi": true,
+    "crc": true,
+    "cryp": true,
+    "hash": true,
+    "rng": true,
+    "fsmc": true,
+    "dma2d": true,
+    "qspi": true,
+    "architecture": "ARM Cortex-M7",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H",
+      "I",
+      "J",
+      "K"
+    ]
+  },
+  "stm32f765ii": {
+    "svd": "stm32f765.svd",
+    "flash_size": 2097152,
+    "ram_size": 524288,
+    "maxClockMHz": 216,
+    "label": "STM32F765II (2M/512K)",
+    "idcode": 1105,
+    "usarts": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14
+    ],
+    "can": [
+      1,
+      2,
+      3
+    ],
+    "can3Base": 1073755136,
+    "dac": true,
+    "ltdc": true,
+    "gpioBanks": 11,
+    "spi": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "i2c": [
+      1,
+      2,
+      3
+    ],
+    "uart78": [
+      7,
+      8
+    ],
+    "i2s": [
+      2,
+      3
+    ],
+    "sai": [
+      1
+    ],
+    "sdio": true,
+    "dcmi": true,
+    "crc": true,
+    "cryp": true,
+    "hash": true,
+    "rng": true,
+    "fsmc": true,
+    "dma2d": true,
+    "qspi": true,
+    "architecture": "ARM Cortex-M7",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H",
+      "I",
+      "J",
+      "K"
+    ]
+  },
+  "stm32f413zh": {
+    "svd": "stm32f413.svd",
+    "flash_size": 1572864,
+    "ram_size": 327680,
+    "maxClockMHz": 100,
+    "label": "STM32F413ZH (1.5M/320K)",
+    "idcode": 1123,
+    "usarts": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14
+    ],
+    "can": [
+      1,
+      2,
+      3
+    ],
+    "can3Base": 1073769472,
+    "dac": true,
+    "ltdc": false,
+    "gpioBanks": 8,
+    "spi": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "i2c": [
+      1,
+      2,
+      3
+    ],
+    "uart78": [
+      7,
+      8
+    ],
+    "i2s": [
+      2,
+      3
+    ],
+    "sai": [
+      1
+    ],
+    "sdio": true,
+    "dcmi": false,
+    "crc": true,
+    "cryp": true,
+    "hash": false,
+    "rng": true,
+    "fsmc": true,
+    "dma2d": false,
+    "qspi": true,
+    "architecture": "ARM Cortex-M4",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H"
+    ]
+  },
+  "stm32l432kc": {
+    "svd": "stm32l432.svd",
+    "flash_size": 262144,
+    "ram_size": 65536,
+    "maxClockMHz": 80,
+    "label": "STM32L432KC (256K/64K)",
+    "idcode": 1077,
+    "usarts": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      6,
+      7,
+      15,
+      16,
+      17
+    ],
+    "can": [
+      1
+    ],
+    "dac": true,
+    "ltdc": false,
+    "gpioBanks": 8,
+    "spi": [
+      1,
+      2,
+      3
+    ],
+    "i2c": [
+      1,
+      2,
+      3
+    ],
+    "uart78": [],
+    "i2s": [],
+    "sai": [
+      1
+    ],
+    "sdio": true,
+    "dcmi": false,
+    "crc": true,
+    "cryp": true,
+    "hash": false,
+    "rng": true,
+    "fsmc": false,
+    "dma2d": false,
+    "qspi": true,
+    "architecture": "ARM Cortex-M4",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "H"
+    ]
+  },
+  "stm32g431kb": {
+    "svd": "stm32g431.svd",
+    "flash_size": 131072,
+    "ram_size": 32768,
+    "maxClockMHz": 170,
+    "label": "STM32G431KB (128K/32K)",
+    "idcode": 1128,
+    "usarts": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      4,
+      6,
+      7,
+      8,
+      15,
+      16,
+      17,
+      20
+    ],
+    "can": [],
+    "dac": true,
+    "ltdc": false,
+    "gpioBanks": 7,
+    "spi": [
+      1,
+      2,
+      3
+    ],
+    "i2c": [
+      1,
+      2,
+      3
+    ],
+    "uart78": [],
+    "i2s": [],
+    "sai": [
+      1
+    ],
+    "sdio": false,
+    "dcmi": false,
+    "crc": true,
+    "cryp": true,
+    "hash": false,
+    "rng": true,
+    "fsmc": false,
+    "dma2d": false,
+    "qspi": false,
+    "architecture": "ARM Cortex-M4",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G"
+    ]
+  },
+  "stm32f405rg": {
+    "svd": "stm32f405.svd",
+    "flash_size": 1048576,
+    "ram_size": 131072,
+    "maxClockMHz": 168,
+    "label": "STM32F405RG (1M/128K)",
+    "idcode": 1043,
+    "usarts": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14
+    ],
+    "can": [
+      1,
+      2
+    ],
+    "dac": true,
+    "ltdc": false,
+    "gpioBanks": 11,
+    "spi": [
+      1,
+      2,
+      3
+    ],
+    "i2c": [
+      1,
+      2,
+      3
+    ],
+    "uart78": [],
+    "i2s": [
+      2,
+      3
+    ],
+    "sai": [],
+    "sdio": true,
+    "dcmi": true,
+    "crc": true,
+    "cryp": true,
+    "hash": true,
+    "rng": true,
+    "fsmc": true,
+    "dma2d": false,
+    "qspi": true,
+    "extraRam": [
+      {
+        "addr": 268435456,
+        "size": 65536
+      }
+    ],
+    "architecture": "ARM Cortex-M4",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H",
+      "I",
+      "J",
+      "K"
+    ]
+  },
+  "stm32f405vg": {
+    "svd": "stm32f405.svd",
+    "flash_size": 1048576,
+    "ram_size": 131072,
+    "maxClockMHz": 168,
+    "label": "STM32F405VG (1M/128K)",
+    "idcode": 1043,
+    "usarts": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14
+    ],
+    "can": [
+      1,
+      2
+    ],
+    "dac": true,
+    "ltdc": false,
+    "gpioBanks": 11,
+    "spi": [
+      1,
+      2,
+      3
+    ],
+    "i2c": [
+      1,
+      2,
+      3
+    ],
+    "uart78": [],
+    "i2s": [
+      2,
+      3
+    ],
+    "sai": [],
+    "sdio": true,
+    "dcmi": true,
+    "crc": true,
+    "cryp": true,
+    "hash": true,
+    "rng": true,
+    "fsmc": true,
+    "dma2d": false,
+    "qspi": true,
+    "extraRam": [
+      {
+        "addr": 268435456,
+        "size": 65536
+      }
+    ],
+    "architecture": "ARM Cortex-M4",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H",
+      "I",
+      "J",
+      "K"
+    ]
+  },
+  "stm32f415og": {
+    "svd": "stm32f415.svd",
+    "flash_size": 1048576,
+    "ram_size": 131072,
+    "maxClockMHz": 168,
+    "label": "STM32F415OG (1M/128K)",
+    "idcode": 1043,
+    "usarts": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14
+    ],
+    "can": [
+      1,
+      2
+    ],
+    "dac": true,
+    "ltdc": false,
+    "gpioBanks": 11,
+    "spi": [
+      1,
+      2,
+      3
+    ],
+    "i2c": [
+      1,
+      2,
+      3
+    ],
+    "uart78": [],
+    "i2s": [
+      2,
+      3
+    ],
+    "sai": [],
+    "sdio": true,
+    "dcmi": true,
+    "crc": true,
+    "cryp": true,
+    "hash": true,
+    "rng": true,
+    "fsmc": true,
+    "dma2d": false,
+    "qspi": true,
+    "extraRam": [
+      {
+        "addr": 268435456,
+        "size": 65536
+      }
+    ],
+    "architecture": "ARM Cortex-M4",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H",
+      "I",
+      "J",
+      "K"
+    ]
+  },
+  "stm32f756zg": {
+    "svd": "stm32f756.svd",
+    "flash_size": 1048576,
+    "ram_size": 327680,
+    "maxClockMHz": 216,
+    "label": "STM32F756ZG (1M/320K)",
+    "idcode": 1097,
+    "usarts": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14
+    ],
+    "can": [
+      1,
+      2
+    ],
+    "dac": true,
+    "ltdc": true,
+    "gpioBanks": 11,
+    "spi": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "i2c": [
+      1,
+      2,
+      3
+    ],
+    "uart78": [
+      7,
+      8
+    ],
+    "i2s": [
+      2,
+      3
+    ],
+    "sai": [
+      1
+    ],
+    "sdio": true,
+    "dcmi": true,
+    "crc": true,
+    "cryp": true,
+    "hash": true,
+    "rng": true,
+    "fsmc": true,
+    "dma2d": true,
+    "qspi": true,
+    "architecture": "ARM Cortex-M7",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H",
+      "I",
+      "J",
+      "K"
+    ]
+  },
+  "stm32l052": {
+    "svd": "stm32l052.svd",
+    "flash_size": 65536,
+    "ram_size": 8192,
+    "maxClockMHz": 32,
+    "label": "STM32L052 (64K/8K)",
+    "idcode": 1047,
+    "strictCm0": true,
+    "usarts": [
+      1,
+      2,
+      4,
+      5
+    ],
+    "timers": [
+      2,
+      3,
+      6,
+      7,
+      21,
+      22
+    ],
+    "can": [],
+    "dac": true,
+    "ltdc": false,
+    "gpioBanks": 8,
+    "spi": [
+      1,
+      2
+    ],
+    "i2c": [
+      1,
+      2,
+      3
+    ],
+    "uart78": [],
+    "i2s": [
+      1,
+      2
+    ],
+    "sai": [],
+    "sdio": false,
+    "dcmi": false,
+    "crc": true,
+    "cryp": false,
+    "hash": false,
+    "rng": true,
+    "fsmc": false,
+    "dma2d": false,
+    "qspi": false,
+    "architecture": "ARM Cortex-M0+",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "H"
+    ]
+  },
+  "stm32u031": {
+    "svd": "stm32u031.svd",
+    "flash_size": 65536,
+    "ram_size": 12288,
+    "maxClockMHz": 56,
+    "label": "STM32U031 (64K/12K)",
+    "idcode": 1113,
+    "strictCm0": true,
+    "usarts": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      6,
+      7,
+      15,
+      16
+    ],
+    "can": [],
+    "dac": true,
+    "ltdc": false,
+    "gpioBanks": 6,
+    "spi": [
+      1,
+      2
+    ],
+    "i2c": [
+      1,
+      2,
+      3
+    ],
+    "uart78": [],
+    "i2s": [],
+    "sai": [],
+    "sdio": false,
+    "dcmi": false,
+    "crc": true,
+    "cryp": false,
+    "hash": false,
+    "rng": true,
+    "fsmc": false,
+    "dma2d": false,
+    "qspi": false,
+    "architecture": "ARM Cortex-M0+",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F"
+    ]
+  },
+  "stm32c031": {
+    "svd": "stm32c031.svd",
+    "flash_size": 32768,
+    "ram_size": 12288,
+    "maxClockMHz": 48,
+    "label": "STM32C031 (32K/12K)",
+    "idcode": 1107,
+    "strictCm0": true,
+    "usarts": [
+      1,
+      2
+    ],
+    "timers": [
+      1,
+      3,
+      14,
+      16,
+      17
+    ],
+    "can": [],
+    "dac": false,
+    "ltdc": false,
+    "gpioBanks": 6,
+    "spi": [
+      1
+    ],
+    "i2c": [
+      1
+    ],
+    "uart78": [],
+    "i2s": [],
+    "sai": [],
+    "sdio": false,
+    "dcmi": false,
+    "crc": true,
+    "cryp": false,
+    "hash": false,
+    "rng": false,
+    "fsmc": false,
+    "dma2d": false,
+    "qspi": false,
+    "architecture": "ARM Cortex-M0",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "F"
+    ]
+  },
+  "stm32f103c8": {
+    "svd": "stm32f103cb.svd",
+    "flash_size": 65536,
+    "ram_size": 20480,
+    "maxClockMHz": 72,
+    "label": "STM32F103C8 (64K/20K)",
+    "idcode": 1040,
+    "strictCm3": true,
+    "usarts": [
+      1,
+      2,
+      3
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "can": [
+      1
+    ],
+    "dac": false,
+    "ltdc": false,
+    "gpioBanks": 7,
+    "spi": [
+      1,
+      2
+    ],
+    "i2c": [
+      1,
+      2
+    ],
+    "uart78": [],
+    "i2s": [],
+    "sai": [],
+    "sdio": false,
+    "dcmi": false,
+    "crc": true,
+    "cryp": false,
+    "hash": false,
+    "rng": false,
+    "fsmc": false,
+    "dma2d": false,
+    "qspi": false,
+    "architecture": "ARM Cortex-M3",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G"
+    ]
+  },
+  "stm32f427zg": {
+    "svd": "stm32f427.svd",
+    "flash_size": 1048576,
+    "ram_size": 196608,
+    "maxClockMHz": 180,
+    "label": "STM32F427ZG (1M/192K)",
+    "idcode": 1049,
+    "usarts": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14
+    ],
+    "can": [
+      1,
+      2
+    ],
+    "dac": true,
+    "ltdc": false,
+    "gpioBanks": 11,
+    "spi": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "i2c": [
+      1,
+      2,
+      3
+    ],
+    "uart78": [
+      7,
+      8
+    ],
+    "i2s": [
+      2,
+      3
+    ],
+    "sai": [
+      1
+    ],
+    "sdio": true,
+    "dcmi": true,
+    "crc": true,
+    "cryp": true,
+    "hash": true,
+    "rng": true,
+    "fsmc": true,
+    "dma2d": true,
+    "qspi": true,
+    "extraRam": [
+      {
+        "addr": 268435456,
+        "size": 65536
+      }
+    ],
+    "architecture": "ARM Cortex-M4",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H",
+      "I",
+      "J",
+      "K"
+    ]
+  },
+  "stm32f439zi": {
+    "svd": "stm32f439.svd",
+    "flash_size": 2097152,
+    "ram_size": 196608,
+    "maxClockMHz": 180,
+    "label": "STM32F439ZI (2M/192K)",
+    "idcode": 1049,
+    "usarts": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14
+    ],
+    "can": [
+      1,
+      2
+    ],
+    "dac": true,
+    "ltdc": true,
+    "gpioBanks": 11,
+    "spi": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "i2c": [
+      1,
+      2,
+      3
+    ],
+    "uart78": [
+      7,
+      8
+    ],
+    "i2s": [
+      2,
+      3
+    ],
+    "sai": [
+      1
+    ],
+    "sdio": true,
+    "dcmi": true,
+    "crc": true,
+    "cryp": true,
+    "hash": true,
+    "rng": true,
+    "fsmc": true,
+    "dma2d": true,
+    "qspi": true,
+    "extraRam": [
+      {
+        "addr": 268435456,
+        "size": 65536
+      }
+    ],
+    "architecture": "ARM Cortex-M4",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H",
+      "I",
+      "J",
+      "K"
+    ]
+  },
+  "stm32f410rb": {
+    "svd": "stm32f410.svd",
+    "flash_size": 131072,
+    "ram_size": 32768,
+    "maxClockMHz": 100,
+    "label": "STM32F410RB (128K/32K)",
+    "idcode": 1112,
+    "usarts": [
+      1,
+      2,
+      6
+    ],
+    "timers": [
+      1,
+      5,
+      6,
+      8,
+      9,
+      11
+    ],
+    "can": [],
+    "dac": true,
+    "ltdc": false,
+    "gpioBanks": 8,
+    "spi": [
+      1,
+      2,
+      5
+    ],
+    "i2c": [
+      1,
+      2
+    ],
+    "uart78": [],
+    "i2s": [],
+    "sai": [],
+    "sdio": false,
+    "dcmi": false,
+    "crc": true,
+    "cryp": false,
+    "hash": false,
+    "rng": true,
+    "fsmc": false,
+    "dma2d": false,
+    "qspi": false,
+    "architecture": "ARM Cortex-M4",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "H"
+    ]
+  },
+  "stm32g030c8": {
+    "svd": "stm32g030.svd",
+    "flash_size": 65536,
+    "ram_size": 8192,
+    "maxClockMHz": 64,
+    "label": "STM32G030C8 (64K/8K)",
+    "idcode": 1110,
+    "strictCm0": true,
+    "usarts": [
+      1,
+      2
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      14,
+      16,
+      17
+    ],
+    "can": [],
+    "dac": false,
+    "ltdc": false,
+    "gpioBanks": 6,
+    "spi": [
+      1,
+      2
+    ],
+    "i2c": [
+      1,
+      2
+    ],
+    "uart78": [],
+    "i2s": [],
+    "sai": [],
+    "sdio": false,
+    "dcmi": false,
+    "crc": true,
+    "cryp": false,
+    "hash": false,
+    "rng": false,
+    "fsmc": false,
+    "dma2d": false,
+    "qspi": false,
+    "architecture": "ARM Cortex-M0",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "F"
+    ]
+  },
+  "stm32g070rb": {
+    "svd": "stm32g070.svd",
+    "flash_size": 131072,
+    "ram_size": 36864,
+    "maxClockMHz": 64,
+    "label": "STM32G070RB (128K/36K)",
+    "idcode": 1120,
+    "strictCm0": true,
+    "usarts": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      6,
+      7,
+      14,
+      15,
+      16,
+      17
+    ],
+    "can": [],
+    "dac": true,
+    "ltdc": false,
+    "gpioBanks": 6,
+    "spi": [
+      1,
+      2
+    ],
+    "i2c": [
+      1,
+      2
+    ],
+    "uart78": [],
+    "i2s": [],
+    "sai": [],
+    "sdio": false,
+    "dcmi": false,
+    "crc": true,
+    "cryp": false,
+    "hash": false,
+    "rng": false,
+    "fsmc": false,
+    "dma2d": false,
+    "qspi": false,
+    "architecture": "ARM Cortex-M0",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "F"
+    ]
+  },
+  "stm32l496": {
+    "svd": "stm32l496.svd",
+    "flash_size": 1048576,
+    "ram_size": 327680,
+    "maxClockMHz": 80,
+    "label": "STM32L496ZG (1M/320K)",
+    "idcode": 1122,
+    "usarts": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "timers": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      15,
+      16,
+      17
+    ],
+    "can": [
+      1,
+      2
+    ],
+    "dac": true,
+    "ltdc": false,
+    "gpioBanks": 9,
+    "spi": [
+      1,
+      2,
+      3
+    ],
+    "i2c": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "uart78": [],
+    "i2s": [
+      2,
+      3
+    ],
+    "sai": [
+      1,
+      2
+    ],
+    "sdio": true,
+    "dcmi": true,
+    "crc": true,
+    "cryp": true,
+    "hash": true,
+    "rng": true,
+    "fsmc": true,
+    "dma2d": true,
+    "qspi": true,
+    "architecture": "ARM Cortex-M4",
+    "ports": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H",
+      "I"
+    ]
+  }
+}

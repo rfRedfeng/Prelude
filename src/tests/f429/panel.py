@@ -130,8 +130,10 @@ def exercise(page, url, run, captured, demo=None, capture=None):
     if captured:
         # Deliver each complete host message as recorded, without reconstructing
         # fields or borrowing the plain-board's U1/D1 references.
+        observed = []
+
         def show(key):
-            page.evaluate('s => window.deliver(s)', captured[key])
+            page.evaluate('s => window.deliver(s)', {**captured[key], 'pinWatch': observed})
             assert not errors, errors
 
         uid = captured['armed']['mcuUid']
@@ -158,9 +160,13 @@ def exercise(page, url, run, captured, demo=None, capture=None):
         expect(page.locator('#debugMemory')).to_contain_text('20002004  61 62 00 00')
         expect(page.locator('#debugRegisters')).to_contain_text('0x13579BDF')
         expect(page.locator('#debugWatch')).to_be_empty()
+        expect(page.locator('#debugPins')).to_be_empty()
+        page.locator('#debugFilter').select_option('17')
+        observed = [17]
+        assert page.evaluate('window.sent.at(-1)') == dict(type='pinWatch', slot=0, uid=uid, pins=observed)
+        show('before_svc')
         expect(page.locator('#debugPins')).to_contain_text('PB1 · 拉低')
         expect(page.locator('#debugPins')).to_contain_text('流入 2.364 mA')
-        page.locator('#debugFilter').select_option('17')
         expect(page.locator('#debugPins .pad')).to_have_count(1)
         if capture:
             layout(460, 975)
@@ -191,7 +197,8 @@ def exercise(page, url, run, captured, demo=None, capture=None):
         layout(292, 315)
         click('[aria-controls=pins]', 'snapshot')
         show('watched')
-        expect(page.locator('#pinsFilter')).to_have_value('17')
+        expect(page.locator('#pads .pad')).to_have_count(1)
+        expect(page.locator('#pads')).to_contain_text('PB1')
         expect(page.locator('#pinsWatch .watch')).to_have_count(2)
         expect(page.locator('#pinsWatch output').last).not_to_contain_text('mA')
         click('#pinsWatch [aria-label="移除 D3"]', dict(type='watch', slot=0, uid=uid, targets=[resistor]))
@@ -200,7 +207,8 @@ def exercise(page, url, run, captured, demo=None, capture=None):
         click('#pinsWatch [aria-label="移除 R2"]', dict(type='watch', slot=0, uid=uid, targets=[]))
         show('before_svc')
         expect(page.locator('#pinsWatch')).to_be_empty()
-        page.locator('#pinsFilter').select_option('')
+        observed = []
+        click('#pads .pinRemove', dict(type='pinWatch', slot=0, uid=uid, pins=observed))
         click('#debugTab', 'snapshot')
         show('before_svc')
         layout(292, 315)
@@ -232,6 +240,8 @@ def exercise(page, url, run, captured, demo=None, capture=None):
             example('before_svc')
             expect(page.locator('#debugAddress')).to_have_value('0x20002000')
             expect(page.locator('#debugWatch')).to_be_empty()
+            expect(page.locator('#debugPins')).to_be_empty()
+            page.locator('#debugFilter').select_option('17')
             expect(page.locator('#debugPins')).to_contain_text('流入 2.364 mA')
             layout(350, 495)
             if capture:
@@ -341,7 +351,11 @@ def exercise(page, url, run, captured, demo=None, capture=None):
     expect(page.locator('#debugMode')).to_contain_text('异常 11')
     deliver(frames[labels['finished']], memory=0x20002000)
     expect(page.locator('#debugMode')).to_contain_text('线程模式')
-    assert 'pb1' in body() and '2.364' in body(), body()
+    expect(page.locator('#debugPins')).to_be_empty()
+    page.locator('#debugFilter').select_option('17')
+    assert page.evaluate('window.sent.at(-1)') == dict(type='pinWatch', slot=0, uid='U1', pins=[17])
+    expect(page.locator('#debugPins')).to_contain_text('PB1')
+    expect(page.locator('#debugPins')).to_contain_text('流入 2.364 mA')
     layout(292, 315)
     layout(350, 495)
     tab('pins', frames[labels['finished']])

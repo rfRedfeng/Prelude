@@ -1,0 +1,16 @@
+out/
+emu/
+*.bin
+*.elf
+*.map
+*.log
+events.jsonl
+report.json
+report.md
+/examples/sensor/sht31.wasm
+/examples/sensor-wrongpin/sht31.wasm
+/examples/co2/mhz19b.wasm
+/examples/button/pushbutton.wasm
+/examples/thermometer/tmp123.wasm
+__pycache__/
+*.pyc

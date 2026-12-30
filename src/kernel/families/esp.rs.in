@@ -1,0 +1,121 @@
+// Host surface for the additional SoCs in esp32sim 60e94fc3. No board scripts,
+// sockets, host JIT or guest MMIO reads are used for register/RAM observation.
+use esp_soc::{SocBus, Soc, CoreState, RunUntil};
+use selected::{Machine, soc::@SOC@ as Chip};
+use std::cell::RefCell;
+thread_local! {
+    static CORE: RefCell<Option<Machine>> = const { RefCell::new(None) };
+    static BUF: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+}
+fn with<T>(f: impl FnOnce(&mut Machine) -> T) -> T {
+    CORE.with_borrow_mut(|c| f(c.as_mut().unwrap()))
+}
+#[no_mangle]
+pub fn buffer(n: usize) -> *mut u8 {
+    BUF.with_borrow_mut(|b| { if n != 0 { b.resize(n, 0); } b.as_mut_ptr() })
+}
+#[no_mangle]
+pub fn load(flash_mb: usize) -> usize {
+    BUF.with_borrow_mut(|b| {
+        let result = if flash_mb != 0 {
+            let mut m = selected::machine([2,0,0,0,0,1], flash_mb << 20);
+            m.console.capture = true;
+            #[cfg(s31)]
+            {
+                use selected::soc::BoardInputs;
+                let inputs = BoardInputs::devkit_sized(flash_mb << 20).unwrap();
+                if let Err(message) = m.bus.set_board_inputs(inputs) {
+                    b.clear();
+                    b.extend_from_slice(message.as_bytes());
+                    return b.len();
+                }
+                m.bus.set_strap(0x10);
+                m.console.mask = 2;
+            }
+            let result = m.load_rom(b);
+            CORE.with_borrow_mut(|core| *core = Some(m));
+            result
+        } else {
+            with(|m| {
+                m.write_flash(0, b)?;
+                m.boot_rom();
+                #[cfg(s31)]
+                { m.cores[0].x[2] = selected::ROM_STACK; }
+                Ok(())
+            })
+        };
+        b.clear();
+        if let Err(message) = result { b.extend_from_slice(message.as_bytes()); }
+        b.len()
+    })
+}
+#[no_mangle]
+pub fn clock_hz() -> u32 { Chip::CPU_HZ as u32 }
+#[no_mangle]
+pub fn now() -> f64 { with(|m| (if Chip::CORES > 1 { m.run_steps() } else { m.bus.cycles() }) as f64) }
+#[no_mangle]
+pub fn run(target: f64) -> u32 {
+    with(|m| match m.run_until_cycle(target as u64) {
+        RunUntil::Reached => 0,
+        RunUntil::Yield => 8,
+        _ => 16,
+    })
+}
+#[no_mangle]
+pub fn console() -> usize {
+    with(|m| {
+        m.drain_console();
+        BUF.with_borrow_mut(|b| {
+            b.clear();
+            b.append(&mut m.console.uart0);
+            m.console.all.clear();
+            b.len()
+        })
+    })
+}
+#[no_mangle]
+pub fn debug_count(i: usize) -> f64 {
+    with(|m| m.cores[i].@COUNTER@ as f64)
+}
+#[no_mangle]
+pub fn debug_state(i: usize) -> u32 {
+    with(|m| match Chip::core_state(&m.bus, i) {
+        CoreState::Reset => 2,
+        CoreState::Held => 3,
+        CoreState::Running => m.cores[i].waiting as u32,
+    })
+}
+#[no_mangle]
+pub fn debug_reg(i: usize, reg: usize) -> u32 {
+    with(|m| {
+        let c = &m.cores[i];
+        match reg {
+            0 => c.pc,
+            #[cfg(xtensa)]
+            1..=16 => c.get_ar((reg - 1) as u8),
+            #[cfg(xtensa)]
+            17..=25 => [c.ps,c.windowbase,c.windowstart,c.sar,c.ccount,c.exccause,c.excvaddr,c.intenable,c.interrupt][reg - 17],
+            #[cfg(not(xtensa))]
+            1..=32 => c.x[reg - 1],
+            #[cfg(not(xtensa))]
+            33..=38 => [c.mstatus,c.mtvec,c.mepc,c.mcause,c.mtval,c.mie][reg - 33],
+            _ => u32::MAX,
+        }
+    })
+}
+#[no_mangle]
+pub fn debug_peek(addr: u32) -> u32 {
+    with(|m| m.bus.@REGION@.get(addr.wrapping_sub(@BASE@) as usize).map_or(u32::MAX,|b| *b as u32))
+}
+#[no_mangle]
+pub fn input(pin: u8, level: bool) { with(|m| m.bus.gpio_set_input(pin, level)) }
+#[no_mangle]
+pub fn pad(pin: u8) -> u32 {
+    with(|m| m.bus.gpio_state(pin).map_or(0, |s|
+        s.output as u32 | (s.output_enable as u32) << 1 |
+        (s.pull_up as u32) << 2 | (s.pull_down as u32) << 3))
+}
+#[no_mangle]
+pub fn levels(bank: u32) -> u32 {
+    with(|m| (m.bus.gpio_input() >> (32 * (bank & 1))) as u32)
+}

@@ -81,17 +81,17 @@ export class WireEngine extends TimedEngine<Peripherals, Board> {
 
 	// Keep the same solver, recorder and meter stream as ordinary playback.
 	// A peripheral deadline can change the clock or wake a sleeping core.
-	debugAdvance(sim: Simulation, meters: boolean, target?: number) {
+	debugAdvance(sim: Simulation, meters: boolean, target?: number, core = 0) {
 		const debug = this.cpu.debug;
 		if (!this.paused || !debug?.pc || this.clock.processors.length !== 1)
 			throw Error('指令调试需要一颗已暂停且支持调试的主控');
 		const packet: Frame = {};
-		const { steps, executed } = advanceInstructions(this.cpu, (until) => {
+		const { steps, executed, reached } = advanceInstructions(this.cpu, (until) => {
 			if (until <= this.cpu.cycles()) throw Error('调试时钟无法推进');
 			this.collect(sim, until, meters, packet);
 			if (this.cpu.fault) throw Error(this.cpu.fault);
-		}, target === undefined ? undefined : { address: target, maxSteps: 1000 });
-		return { packet, steps, executed, pc: debug.pc() };
+		}, target === undefined ? undefined : { address: target, maxSteps: 1000 }, core);
+		return { packet, steps, executed, reached, pc: debug.pc(core) };
 	}
 
 	private collect(sim: Simulation, end: number, meters: boolean, packet: Frame, yieldAt?: (events: number) => boolean) {

@@ -20,6 +20,27 @@ export async function openClock() {
 	});
 }
 
+export const logId = (slot: number) => `espCosimLog${slot}`;
+
+export async function openLog(slot: number, ref: string) {
+	const id = logId(slot);
+	const api = eda.sys_IFrame;
+	if (await api.isIFrameAlreadyExist(id) && await api.showIFrame(id))
+		return true;
+	const viewport = eda.sys_Window.getViewportSize();
+	const width = Math.min(780, viewport.width - 24);
+	const height = Math.min(540, viewport.height - 100);
+	return api.openIFrame(`/dist/log-${slot}.html`, width, height, id, {
+		title: `${ref} · 固件日志`,
+		grayscaleMask: false,
+		maximizeButton: true,
+		minimizeButton: true,
+		minimizeStyle: 'collapsed',
+		x: Math.max(0, Math.min(24 + slot * 20, viewport.width - width)),
+		y: Math.max(0, Math.min(98 + slot * 22, viewport.height - height - 45)),
+	});
+}
+
 export const windowId = (slot: number) => slot ? panelId + slot : panelId;
 export async function resizeMonitor(slot: number, wide: boolean, width: number, height: number) {
 	if (!Number.isFinite(width) || !Number.isFinite(height))

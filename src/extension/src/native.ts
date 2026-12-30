@@ -69,17 +69,18 @@ async function sheet() {
 
 // Both paired and direct pages use the exclusive firmware engine.
 // Never fall through to another solver after recognising this marker.
-export async function pairedFrame(hasLabSession?: () => boolean) {
+export async function pairedFrame(hasLabSession?: (direct: boolean) => boolean | Promise<boolean>) {
 	const items = await parts();
 	if (items.some(p => p.getState_OtherProperty()?.CosimDraft))
 		throw new Error('这张图仍在绑定器件。请先在「器件与引脚映射」中应用并核验接线。');
-	if (!items.some(p => p.getState_OtherProperty()?.[key])) {
-		if (!hasLabController(items))
-			return;
-		if (hasLabSession && !hasLabSession())
-			throw new Error('请点顶部停止，双击本页主控导入固件，再点开始');
-	}
-	return sheet();
+	const direct = !items.some(p => p.getState_OtherProperty()?.[key]);
+	if (direct && !hasLabController(items))
+		return;
+	const frame = await sheet();
+	if (hasLabSession && !await hasLabSession(direct))
+		throw new Error('请点顶部停止，双击本页主控导入固件，再点开始');
+	check(await sheet() === frame, '恢复期间已切换图页，请重新开始');
+	return frame;
 }
 
 async function extras() {
@@ -159,13 +160,43 @@ interface Mapping {
 	bindings?: Choices;
 }
 
+// Read only an already open, exactly paired source. Do not create/open a
+// document, resolve a library, run conversion, or persist anything here.
+export async function captureOpenSource(map: Mapping) {
+	const editor = eda.dmt_EditorControl;
+	const open = tabs(await editor.getSplitScreenTree());
+	const source = `${map.source}@${map.project}`;
+	const matches = open.filter(t => t.documentType === 1 && t.tabId === source);
+	if (!matches.length)
+		return;
+	check(matches.length === 1 && open.filter(t => t.documentType === 9 && t.tabId === map.target).length === 1,
+		'无法唯一确认原理图和仿真页');
+	const verify = async () => {
+		const page = await readPage();
+		check(page.tabId === source && page.uuid === map.source && page.parentProjectUuid === map.project
+			&& (await eda.dmt_Project.getCurrentProjectInfo())?.uuid === map.project, '原理图页或所属工程已变');
+		return page;
+	};
+	try {
+		check(await editor.activateDocument(source), '无法切换到已打开的原理图页');
+		await sleep(500);
+		const raw = await captureSource(await verify());
+		await verify();
+		return raw;
+	}
+	finally {
+		check(await editor.activateDocument(map.target), '无法返回配对的仿真页');
+		await sleep(500);
+	}
+}
+
 function legacyLayout(board: Board) {
 	return JSON.stringify([...board.parts, ...board.omitted ?? []].map(p => [p.uid, p.ref, p.x, p.y, p.rotation, p.mirror, p.model, p.farads ?? p.ohms, p.props['Supplier Part'], p.pins.map(q => [q.number, q.x, q.y]).sort()]).sort());
 }
 
 // The footprint and all physical anchors are immutable, including unused
 // pins. The active processor and its port map are session configuration.
-function layout(board: Board, raw: Source) {
+export function layout(board: Board, raw: Source) {
 	const controllers = new Set(board.controllers.map(c => c.part.uid));
 	const parts = [...board.parts, ...board.omitted ?? []].map((p) => {
 		const mcu = controllers.has(p.uid);
@@ -684,6 +715,80 @@ async function verifyChip(part: Part, pid: string) {
 		&& pin.getState_X() === q.x && pin.getState_Y() === q.y)), `${part.ref} 引脚与原图不符`);
 }
 
+// The editor can enumerate the same source wires in a different order after
+// import. plan() numbers virtual power symbols in that order, and map.wires
+// pairs each planned wire with a target primitive by index. Recover the old
+// order only for a bijection of complete routes (including their net names).
+// A real wiring change must still go through the normal guarded update path.
+function restorePairOrder(view: NativePage, items: ISCH_PrimitiveComponent[]) {
+	const { map, design, source } = view;
+	const reject = '仿真页电源或导线映射不唯一，请核对目标页';
+	if (map.wires.length && map.wires.length === design.wires.length) {
+		const saved = new Map<string, string>(JSON.parse(map.wireState));
+		const order = map.wires.map(pid => saved.get(pid));
+		const indices = new Map(design.wires.map((wire, i) => [canonicalWire(wire), i]));
+		const permutation = order.map(route => route === undefined ? -1 : indices.get(route) ?? -1);
+		if (permutation.every(i => i >= 0) && permutation.some((from, i) => from !== i)) {
+			check(saved.size === order.length && new Set(permutation).size === order.length, reject);
+			const previous = plan({ ...source, wires: permutation.map(i => source.wires[i]) });
+			check(previous.wires.every((w, i) => canonicalWire(w) === order[i]), reject);
+			Object.assign(design, previous);
+		}
+	}
+
+	// Never adopt a new identifier from coordinates alone. The saved body,
+	// identity, designator and physical placement must all agree. Both callers
+	// also verify every numbered pin before reusing the design.
+	const used = new Set<string>();
+	for (const d of design.devices) {
+		if (d.model !== 'G' && d.model !== 'V')
+			continue;
+		const title = d.model === 'G' ? 'Ground' : 'Rail';
+		const matches = items.filter(item => item.getState_X() === d.x && item.getState_Y() === d.y
+			&& item.getState_OtherProperty()?.['Sim Model Title'] === title);
+		const [item] = matches;
+		const props = item?.getState_OtherProperty();
+		check(matches.length === 1 && !used.has(id(item)), reject);
+		const links = map.bodies.filter(b => b.uid === d.uid || b.body === id(item));
+		check(links.length === 1 && links[0].uid === d.uid && links[0].body === id(item)
+			&& props?.CosimUID === d.uid && item.getState_Designator() === d.ref
+			&& (d.model === 'G' || props['Voltage[V]'] === d.value)
+			// Placement angles are clockwise, getState_Rotation reads counterclockwise.
+			&& item.getState_Rotation() === (360 - d.rotation) % 360
+			&& !item.getState_Mirror?.(), `${d.ref} 目标电源符号、方向或位置已更改`);
+		used.add(id(item));
+	}
+}
+
+// Reopening a paired sheet must check even unconnected physical pins, but
+// must never call the conversion path that may repair or replace symbols.
+export async function verifyPairAnchors(view: NativePage, items: ISCH_PrimitiveComponent[]) {
+	const { source, map, design, raw } = view;
+	const originals = originalParts(source);
+	if (!raw || map.bodies.length + 1 !== originals.length + design.devices.length)
+		throw new Error('仿真页器件集合已变');
+	restorePairOrder(view, items);
+	const bodies = new Map(map.bodies.map(b => [b.uid, b.body]));
+	for (const part of [...originals, ...design.devices]) {
+		const pid = part === source.mcu ? map.mcu : bodies.get(part.uid);
+		const item = items.find(p => id(p) === pid);
+		const props = item?.getState_OtherProperty();
+		if (!pid || !item || props?.CosimUID !== part.uid || item.getState_Designator() !== part.ref
+			|| item.getState_X() !== part.x || item.getState_Y() !== part.y) {
+			throw new Error(`${part.ref} 仿真器件或位置已变`);
+		}
+		if ('anchors' in part) {
+			await verifyDevice(part, pid);
+		}
+		else {
+			const symbol = raw.symbols.find(s => s.uid === part.uid);
+			if (!symbol || props['Cosim Runtime'] !== part.model)
+				throw new Error(`${part.ref} 仿真模型已变`);
+			await verifyChip({ ...part, pins: symbol.pins, physical: undefined }, pid);
+		}
+	}
+}
+
 // The 4.1 editor rejects individual component property values longer than 255 characters.
 export function pack(mapping: object) {
 	const data = JSON.stringify(mapping);
@@ -1027,6 +1132,7 @@ async function materialize(page: Doc, target: string, raw: Source, prepared: Awa
 			design.devices = savedSupplies(design.devices, supplies);
 			design.wires = savedWireOrder(design.wires, map.wires, map.wireState);
 			check(mapped.length === design.devices.length + originalParts(board).length && map.bodies.length === design.devices.length + originalParts(board).length - 1, '目标页器件已改变');
+			restorePairOrder(view, mapped);
 			for (const { part } of board.controllers) {
 				const pid = part === board.mcu ? map.mcu : map.bodies.find(b => b.uid === part.uid)?.body;
 				check(pid, '主控实例已改变');

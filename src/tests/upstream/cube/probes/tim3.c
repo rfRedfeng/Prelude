@@ -1,0 +1,24 @@
+  /* TIM3_CH1 on PA6. HSI=8 MHz, APB1=8 MHz, PSC=7 and ARR=999. */
+  __HAL_RCC_GPIOA_CLK_ENABLE();
+  __HAL_RCC_TIM3_CLK_ENABLE();
+  GPIO_InitTypeDef pin = {0};
+  pin.Pin = GPIO_PIN_6;
+  pin.Mode = GPIO_MODE_AF_PP;
+  pin.Pull = GPIO_NOPULL;
+  pin.Speed = GPIO_SPEED_FREQ_HIGH;
+  HAL_GPIO_Init(GPIOA, &pin);
+  TIM_HandleTypeDef timer = {0};
+  timer.Instance = TIM3;
+  timer.Init.Prescaler = 7;
+  timer.Init.CounterMode = TIM_COUNTERMODE_UP;
+  timer.Init.Period = 999;
+  timer.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
+  timer.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
+  if (HAL_TIM_PWM_Init(&timer) != HAL_OK) Error_Handler();
+  TIM_OC_InitTypeDef channel = {0};
+  channel.OCMode = TIM_OCMODE_PWM1;
+  channel.Pulse = 250;
+  channel.OCPolarity = TIM_OCPOLARITY_HIGH;
+  channel.OCFastMode = TIM_OCFAST_DISABLE;
+  if (HAL_TIM_PWM_ConfigChannel(&timer, &channel, TIM_CHANNEL_1) != HAL_OK) Error_Handler();
+  if (HAL_TIM_PWM_Start(&timer, TIM_CHANNEL_1) != HAL_OK) Error_Handler();
