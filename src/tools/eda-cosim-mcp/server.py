@@ -1,4 +1,4 @@
-"""Optional stdio MCP bridge to the installed Prelude extension."""
+"""Optional stdio MCP bridge to the installed Prelude extension (protocol v2)."""
 import asyncio
 import json
 import os
@@ -15,6 +15,7 @@ from contracts import (
 
 EXTENSION = "2e5226685b954c85b44a0765bcf6c44b"
 PROTOCOL = "2025-06-18"
+PROTOCOL_VERSION = 2
 VERSION = "1.0.0"
 INFO = {"name": "eda-cosim", "version": VERSION}
 CHUNK = 128 * 1024
@@ -23,10 +24,22 @@ MAX_IMAGE = 4 * 1024 * 1024
 CODE = """return await new Promise(resolve=>{
  const q=__CLI__.args;
  const finish=r=>{task.cancel();clearTimeout(timer);resolve(r)};
+ const task=eda.sys_MessageBus.subscribe('prelude-reply-v2',r=>{
+   if(r && r.id===q.id) finish(r);
+ });
+ const timer=setTimeout(()=>finish({id:q.id,ok:false,code:'timeout',error:'插件应答超时，请先检查状态，勿重复提交'}),115000);
+ try {
+   Promise.resolve(eda.sys_MessageBus.publish('prelude-request-v2',q))
+     .catch(()=>finish({id:q.id,ok:false,error:'消息发布失败'}));
+ } catch(e) {finish({id:q.id,ok:false,error:'消息发布失败'});}
+});"""
+CODE_V1_PROBE = """return await new Promise(resolve=>{
+ const q=__CLI__.args;
+ const finish=r=>{task.cancel();clearTimeout(timer);resolve(r)};
  const task=eda.sys_MessageBus.subscribe('prelude-reply-v1',r=>{
    if(r && r.id===q.id) finish(r);
  });
- const timer=setTimeout(()=>finish({id:q.id,ok:false,error:'插件应答超时，请先检查状态，勿重复提交'}),115000);
+ const timer=setTimeout(()=>finish({id:q.id,ok:false,code:'timeout',error:'未检测到旧版协议响应'}),2500);
  try {
    Promise.resolve(eda.sys_MessageBus.publish('prelude-request-v1',q))
      .catch(()=>finish({id:q.id,ok:false,error:'消息发布失败'}));
@@ -56,10 +69,11 @@ def image(filename):
 
 class Client:
     """One sequential, lazy connection to the official EDA stdio host."""
-    def __init__(self):
+    def __init__(self, origin=None):
         self.host = None
         self.seq = 0
         self.lock = asyncio.Lock()
+        self.origin = origin or os.getenv("PRELUDE_ORIGIN", "mcp")
 
     async def __aenter__(self):
         return self
@@ -132,16 +146,43 @@ class Client:
             await self.close()
             raise ToolError("无法连接嘉立创或回包无效，请检查 LCEDA_PRO_EXE 与客户端") from None
 
+    async def _probe_v1_status(self, session):
+        q = {"id": uuid.uuid4().hex, "method": "status", "params": {}}
+        reply = await self._official("invoke", {"session": session, "extUuid": EXTENSION,
+                                                 "code": CODE_V1_PROBE, "args": q, "timeout": 10000})
+        if isinstance(reply, dict) and reply.get("id") == q["id"] and reply.get("ok") is True:
+            data = reply.get("data", {})
+            if isinstance(data, dict):
+                return {**data, "protocolVersion": 1, "compatible": False, "writeBlocked": True, "upgradeRequired": True}
+        return None
+
     async def _invoke(self, session, method, params):
-        q = {"id": uuid.uuid4().hex, "method": method, "params": params}
+        rid = uuid.uuid4().hex
+        action_id = params.get("actionId") or rid
+        q = {
+            "protocolVersion": PROTOCOL_VERSION,
+            "id": rid,
+            "actionId": action_id,
+            "origin": self.origin,
+            "method": method,
+            "params": params,
+        }
         reply = await self._official("invoke", {"session": session, "extUuid": EXTENSION,
                                                  "code": CODE, "args": q, "timeout": 120000})
         require(isinstance(reply, dict) and reply.get("id") == q["id"], "插件应答与请求不匹配")
         if reply.get("ok") is not True:
+            if method == "status" and reply.get("code") == "timeout":
+                legacy = await self._probe_v1_status(session)
+                if legacy is not None:
+                    return legacy
+            if reply.get("code") == "protocol_mismatch":
+                raise ToolError("插件与工具协议版本不匹配，已拒绝写入，请更新至同版 Prelude")
             error = reply.get("error")
             if method == "firmware" and "hex" in params:
                 raise ToolError("插件未确认固件分块，请检查图框、镜像格式及当前状态")
             raise ToolError(error[:600] if isinstance(error, str) and error else "插件执行失败")
+        if reply.get("protocolVersion") != PROTOCOL_VERSION:
+            raise ToolError("插件未确认协议 v2，已拒绝执行，请升级 Prelude 插件")
         data = reply.get("data", {})
         require(isinstance(data, dict), "插件结果格式错误")
         if method == "firmware":

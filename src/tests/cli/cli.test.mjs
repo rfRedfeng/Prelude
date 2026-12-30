@@ -107,3 +107,44 @@ test('输入无效、取消与停机失败都不能返回成功，记录器只�
   sessionOptions.recorder.stop = () => { throw Error('release failed'); };
   await assert.rejects(execute(data, { sessionOptions }), /release failed/);
 });
+
+test('cosim eda 子命令复用图页适配器（origin=cli），支持暂停继续停止且断联不降级离线', { skip: process.platform === 'win32' }, async t => {
+  const dir = temp(t);
+  const host = join(dir, 'eda');
+  writeFileSync(host, `#!/usr/bin/env python3
+import json, sys
+for line in sys.stdin:
+    q = json.loads(line)
+    if 'id' not in q: continue
+    result = {}
+    if q['method'] == 'tools/call':
+        cmd = q['params']['arguments']
+        if cmd['path'] == 'invoke':
+            a = cmd['input']['args']
+            assert a['protocolVersion'] == 2
+            assert a['origin'] == 'cli'
+            p = a['params']
+            data = {'ok': True, 'protocolVersion': 2, 'id': a['id'], 'data': {
+                'method': a['method'], 'runId': p.get('runId', 'run-1'), 'frame': p.get('frame'), 'origin': a['origin'],
+            }}
+        else:
+            data = [{'session': 'S'}]
+        result = {'structuredContent': {'ok': True, 'path': cmd['path'], 'data': data}}
+    print(json.dumps({'id': q['id'], 'result': result}), flush=True)
+`, { mode: 0o700 });
+  const prev = process.env.LCEDA_PRO_EXE;
+  process.env.LCEDA_PRO_EXE = host;
+  t.after(() => {
+    if (prev === undefined) delete process.env.LCEDA_PRO_EXE;
+    else process.env.LCEDA_PRO_EXE = prev;
+  });
+  const started = await main(['eda', 'start', '--session', 'S', '--frame', 'F', '--paused', 'true']);
+  assert.deepEqual(started, { method: 'start', runId: 'run-1', frame: 'F', origin: 'cli' });
+  const paused = await main(['eda', 'pause', '--session', 'S', '--frame', 'F', '--runId', 'run-1']);
+  assert.equal(paused.method, 'pause');
+  const stopped = await main(['eda', 'stop', '--session', 'S', '--frame', 'F', '--runId', 'run-1']);
+  assert.equal(stopped.runId, 'run-1');
+  process.env.LCEDA_PRO_EXE = join(dir, 'missing-host');
+  await assert.rejects(main(['eda', 'status', '--session', 'S']), { code: 'eda_error' });
+  await assert.rejects(main(['eda', 'unknown-cmd']), { code: 'argument' });
+});

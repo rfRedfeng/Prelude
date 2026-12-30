@@ -551,7 +551,9 @@ const phases={
  paused:['已暂停','单步推进至下次采样变化，或点继续。']
 };
 function phaseLabel(s){
- if(s.acceptance)return 'MCP 验收';
+ if(s.runState==='starting')return '启动中';
+ if(s.runState==='stopping')return '停止中';
+ if(s.fault)return '故障';
  if(s.stalled)return '时钟未推进';
  if(s.hostActive&&s.phase==='running'&&s.us===0)return '正在启动';
  if(s.hostActive&&s.integrated&&!s.coupled)return '未启动';
@@ -1081,7 +1083,7 @@ function renderGenerator(s, state) {
    field.value=state.config[name];
   }
  }
- const locked=s.acceptance||s.wiringEdited||Boolean(s.hostActive&&!s.coupled);
+ const locked=s.wiringEdited||Boolean(s.hostActive&&!s.coupled);
  for(const name of ['mode',...fields])form.elements[name].disabled=locked;
  $('generatorApply').disabled=locked;
  $('generatorTrigger').disabled=locked||!s.coupled||state.config.mode!=='pulse';
@@ -1101,7 +1103,6 @@ function renderGenerator(s, state) {
  $('generatorTrigger').onclick=()=>command({type:'generator',uid:state.uid,trigger:true});
 }
 function adjustmentHint(s, locked) {
- if(s.acceptance)return '当前由独立验收控制，请结束验收后在此修改。';
  if(s.wiringEdited)return '接线已变更，请先重新核对接线。';
  if(locked)return '等待仿真内核就绪。';
  if(s.paused)return '暂停时可修改输入。时钟保持暂停，继续或单步后固件读取新值。';
@@ -1135,7 +1136,7 @@ function renderDevices(s) {
  branchMeter(s);
  const active=!s.wiringEdited&&(s.phase==='paused'||s.phase==='running');
  $('status').textContent=active?phaseLabel(s):'已绑定模型';
- const adjustmentLocked=!!(s.acceptance||s.wiringEdited||s.hostActive&&!s.coupled);
+ const adjustmentLocked=!!(s.wiringEdited||s.hostActive&&!s.coupled);
  const variation=sensor?s.variation:null;
  if(sensor?.uid!==draftRandomUid)draftRandomUid=undefined;
  const draftRandom=!!sensor&&draftRandomUid===sensor.uid&&!variation;
@@ -1323,12 +1324,12 @@ const runActions=['startPrelude','pausePrelude','resumePrelude','stopPrelude'];
 for(const action of runActions)$(action).onclick=()=>command({type:'transport',uid:ownerUid,action});
 function guide(s){
  $('runActions').hidden=!s.integrated;
- $('startPrelude').disabled=!s.file||s.connected||s.acceptance||s.hostActive||!!s.controllers?.some(c=>!c.file);
+ $('startPrelude').disabled=!s.file||s.connected||s.hostActive||!!s.controllers?.some(c=>!c.file);
  $('pausePrelude').disabled=!s.hostActive||s.paused;
  $('resumePrelude').disabled=!s.hostActive||!s.paused;
  $('stopPrelude').disabled=!s.hostActive;
  const running=s.phase==='running'||s.phase==='paused';
- const locked=s.acceptance||s.connected||(s.integrated&&s.hostActive);
+ const locked=s.connected||(s.integrated&&s.hostActive);
  const blocked=s.integrated&&!locked&&!running&&s.emptyValues?.length>0;
  const stage=running&&(s.us>0||s.debug)?2:s.file?1:0;
  $('steps').hidden=!s.integrated||blocked;
@@ -1372,7 +1373,7 @@ function guide(s){
   $('status').dataset.phase='blocked';
   $('tip').textContent=refs+' 的“值”为空。请补全该属性'+(s.direct?'':'或从原图更新仿真页')+'，再点底部「检查 ERC」。';
  }
- else if(s.acceptance)$('tip').textContent='MCP 验收按指定时间推进。请先停止验收再开始本地运行。';
+ else if(s.fault)$('tip').textContent='仿真异常 · '+s.fault.message;
  else if(s.hostActive&&!s.coupled)$('tip').textContent='联算未启动，请点Prelude 菜单停止并检查绑定。';
  else if(!running&&s.controllers?.some(c=>!c.file))$('tip').textContent='还需导入固件 · '+s.controllers.filter(c=>!c.file).map(c=>c.ref).join('、');
  else if(s.stalled)$('tip').textContent='仿真时间已至少 3 秒没有变化。请确认图页在前台，点Prelude 菜单暂停再继续。';
@@ -1630,14 +1631,14 @@ $('debugCore').onchange=()=>{
  if(latest)showDebug(latest.s);
 };
 function showDebug(s){
- const enabled=!!s.debugEnabled,local=enabled&&s.paused&&!s.hostActive&&!s.acceptance;
+ const enabled=!!s.debugEnabled,local=enabled&&s.paused&&!s.hostActive;
  $('debugTab').hidden=!enabled;
  if(!enabled){
   if(!$('debug').hidden)tabs[0].click();
   debugOwner=debugSample=debugPrevious=debugCurrent=debugFile=debugMemoryAt=undefined;
   return;
  }
- const snapshot=s.paused&&!s.acceptance&&!s.debugEdited?s.debug:undefined;
+ const snapshot=s.paused&&!s.debugEdited?s.debug:undefined;
  const cores=snapshot?.cores||[];
  const selector=$('debugCore');
  $('debugCoreRow').hidden=cores.length<2;
@@ -1654,7 +1655,7 @@ function showDebug(s){
   $('debugAddress').value='';
  }
  debugOwner=ownerUid;
- const ready=s.phase==='armed'&&s.file&&!s.hostActive&&!s.acceptance&&!s.connected&&!s.debugEdited&&!s.emptyValues?.length;
+ const ready=s.phase==='armed'&&s.file&&!s.hostActive&&!s.connected&&!s.debugEdited&&!s.emptyValues?.length;
  $('debugStart').disabled=!ready;
  $('debugStart').hidden=!!data||local;
  $('debugStop').hidden=!local;
@@ -1663,7 +1664,7 @@ function showDebug(s){
  $('debugRun').disabled=$('debugRead').disabled=!data;
  $('debugLive').hidden=!data;
  if(data)$('clock').textContent=data.us.toFixed(4)+' µs';
- $('debugState').textContent=s.acceptance?'MCP 正在验收，结束后可调试。':s.debugEdited?'接线已更改，请停止后重新启动。':
+ $('debugState').textContent=s.debugEdited?'接线已更改，请停止后重新启动。':
   !s.file?'请先在上方导入当前主控的固件。':s.phase==='running'?(s.followHost?'点「暂停」后查看寄存器。':'点「暂停」，即可查看寄存器和执行单条指令。'):
   ready?'使用本页接线和当前固件，从第一条指令前暂停。':data?'':'请检查图页和固件，或停止当前仿真。';
  if(!data)return;

@@ -1,4 +1,4 @@
-"""Run the thermal LED acceptance case using only the public CoSim MCP tools."""
+"""Run the thermal LED acceptance case using the unified Prelude controller (protocol v2)."""
 import argparse
 import asyncio
 import json
@@ -30,7 +30,7 @@ def require(ok, message):
 
 
 def options(argv):
-    parser = Arguments(description="按 JSON 用例验证温控固件、GPIO 电压与 LED 支路。", allow_abbrev=False)
+    parser = Arguments(description="按 JSON 用例通过统一图页控制器验证温控固件、GPIO 电压与 LED 支路。", allow_abbrev=False)
     parser.add_argument("--session", required=True, help="目标专业版会话")
     parser.add_argument("--project", required=True, help="目标工程标识")
     target = parser.add_mutually_exclusive_group(required=True)
@@ -63,11 +63,15 @@ def load_case(path):
 
 
 def check_page(status, project, page, key, identity):
+    require(status.get("protocolVersion", 2) >= 2 and status.get("writeBlocked") is not True,
+            "目标插件协议版本过旧，请升级至协议 v2")
     require(status.get("project") == project, "当前工程不匹配")
     require(status.get(key) == identity, "当前源图或仿真图框不匹配")
     require(status.get("page") != "draft", "草稿需要先确认模型与引脚绑定")
     require(status.get("page") == page, "当前页类型不符合要求")
-    require(status.get("running") is False and status.get("hostActive") is False, "已有仿真运行或未确认空闲状态")
+    state = status.get("state", "idle")
+    require(state == "idle" and status.get("running") is False and status.get("hostActive") is False,
+            "已有仿真运行或未确认空闲状态")
 
 
 def find_one(items, key, value):
@@ -105,16 +109,20 @@ def serial(before, after):
     return {"temperature": float(temp), "io": int(io), "high": high == "1", "lit": led == "ON"}
 
 
-def sample(data, case):
-    require(data.get("mode") == "acceptance" and data.get("clock") == "independent", "未使用独立验收时钟")
+def sample(data, case, expected_run_id=None):
+    require(data.get("mode") == "unified" and data.get("clock") == "unified", "未使用统一图页运行时")
+    if expected_run_id is not None:
+        require(data.get("runId") == expected_run_id, "观测结果与本次 runId 不匹配")
+    require(isinstance(data.get("runId"), str) and data["runId"], "缺少 runId")
+    require(type(data.get("sampleSeq")) is int and data["sampleSeq"] >= 0, "缺少 sampleSeq")
     sensor = data.get("sensor")
     require(isinstance(sensor, dict) and sensor.get("ref") == case["sensor"], "未找到目标传感器")
     require(type(sensor.get("reads")) is int and number(data.get("us")), "缺少读取次数或仿真时间")
     return sensor
 
 
-def evaluate(case, step, before, after):
-    sensor = sample(after, case)
+def evaluate(case, step, before, after, run_id):
+    sensor = sample(after, case, run_id)
     value = find_one(sensor["inputs"], "name", "temperature").get("value")
     pin = find_one(after["pins"], "io", case["io"])
     lamp = find_one(after["leds"], "ref", case["lamp"])
@@ -127,6 +135,7 @@ def evaluate(case, step, before, after):
     require(type(high) is bool and number(volts) and type(on) is bool and number(ma), "缺少有效电平、电压或 LED 电流")
     checks = {
         "clock": after["us"] - before["us"] == after["advancedUs"] == step["us"],
+        "sampleSeq": after["sampleSeq"] > before["sampleSeq"],
         "temperature": value == step["temperature"],
         "newReads": reads > 0,
         "serial": actual == {"temperature": round(step["temperature"], 2), "io": case["io"], "high": lit, "lit": lit},
@@ -139,7 +148,7 @@ def evaluate(case, step, before, after):
     }
     return {
         "temperature": step["temperature"], "expectedLit": lit, "fromUs": before["us"], "us": after["us"],
-        "advancedUs": after["advancedUs"], "sensorC": value, "newReads": reads, "serial": actual,
+        "advancedUs": after["advancedUs"], "sampleSeq": after["sampleSeq"], "sensorC": value, "newReads": reads, "serial": actual,
         "gpio": {"io": case["io"], "high": high, "volts": volts}, "led": {"lit": on, "ma": ma},
         "warningCount": len(after.get("warnings", [])), "failed": [name for name, ok in checks.items() if not ok],
     }
@@ -175,17 +184,18 @@ async def execute(client, args, case, report):
     image = {"path": args.firmware} if args.firmware is not None else case["firmware"]
     await call("firmware", frame=frame, **image)
     report["stopped"] = None
-    await call("start", frame=frame)
+    started = await call("start", frame=frame, paused=True)
+    run_id = started.get("runId")
+    require(isinstance(run_id, str) and run_id, "未取得本次运行的 runId")
+    report["runId"] = run_id
     try:
-        before = await call("result", frame=frame)
-        sample(before, case)
-        require(before["us"] == 0, "验收没有从初始时刻开始")
+        before = await call("result", frame=frame, runId=run_id)
+        sample(before, case, run_id)
         for i, step in enumerate(case["steps"], 1):
             report["step"] = i
-            await call("input", frame=frame, ref=case["sensor"], name="temperature", value=step["temperature"])
-            await call("advance", frame=frame, us=step["us"])
-            after = await call("result", frame=frame)
-            row = evaluate(case, step, before, after)
+            await call("input", frame=frame, runId=run_id, ref=case["sensor"], name="temperature", value=step["temperature"])
+            after = await call("advance", frame=frame, runId=run_id, us=step["us"])
+            row = evaluate(case, step, before, after, run_id)
             report["steps"].append(row)
             if row["failed"]:
                 missing_serial = row["serial"] is None and row["failed"] == ["serial"]
@@ -195,19 +205,19 @@ async def execute(client, args, case, report):
             before = after
         report["outcome"] = "passed"
     finally:
-        # A stop error must not erase a failed step or produce a false pass.
+        # Stop ONLY the run started by this invocation using its exact runId.
         try:
-            result = await client.call("cosim_stop", {"session": args.session, "frame": frame})
+            result = await client.call("cosim_stop", {"session": args.session, "frame": frame, "runId": run_id})
             report["stopped"] = result.get("stopped") is True
         except (ToolError, OSError, ValueError, AttributeError):
             report["stopped"] = False
         if not report["stopped"]:
-            report["stopError"] = "未确认停机，请检查当前验收会话"
+            report["stopError"] = "未确认停机，请检查当前图页运行状态"
 
 
 async def main(argv):
     report = {"outcome": "unverified", "stage": "case", "steps": [],
-              "clock": "independent", "preflight": "unavailable", "nativeErc": "not-run", "nativePlayback": "not-run"}
+              "clock": "unified", "preflight": "unavailable", "nativeErc": "not-run", "nativePlayback": "not-run"}
     try:
         args = options(argv)
         case = load_case(args.case)

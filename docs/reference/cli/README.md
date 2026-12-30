@@ -31,6 +31,7 @@ node cli/cosim.mjs run \
 | `validate` | 预检电路、供电、端子、模型、固件和资源摘要 | 规范化电路、按 UID 选择的引擎、警告。此步不运行固件 |
 | `run` | 按顺序施加输入并推进仿真 | samples 为原始观测，stopped 为停机确认。产品是否符合预期需另行判定 |
 | `verify` | 执行[带判据的用例](../verification/README.md)，可用 `--out` 新建报告目录 | pass、fail、unverified 分别退出 0、1、2。参数错误退出 1，另看 error |
+| `eda <subcommand>` | 复用与 Prelude MCP 相同的协议 v2 适配器操作嘉立创图页（`origin: cli`） | 支持 `sessions/status/bindings/preflight/convert/apply/firmware/sheet-preview/sheet-apply/start/pause/resume/stop/cancel-upload/close-page/advance/page-debug/input/result/open/capture/samples/place-thermal`。退出只关闭本地桥接，不停止 EDA 运行，断联不降级离线 |
 
 ## 看懂按键灯
 

@@ -1,5 +1,91 @@
-import type { Wire } from './board.ts';
+import type { Board, Wire } from './board.ts';
 import { routes } from './instrument-wires.ts';
+
+function fnv1a(input: string, seed: number) {
+	let hash = seed >>> 0;
+	for (let i = 0; i < input.length; i++) {
+		hash ^= input.charCodeAt(i);
+		hash = Math.imul(hash, 0x01000193) >>> 0;
+	}
+	return hash.toString(16).padStart(8, '0');
+}
+
+export interface SheetVersionPart {
+	id: string;
+	ref: string;
+	x: number;
+	y: number;
+	rotation: number;
+	mirror: boolean;
+	value: string;
+	model: string;
+	pins: { number: string; name?: string; x: number; y: number }[];
+}
+
+export interface SheetVersionWire {
+	id: string;
+	net: string;
+	line: number[] | number[][];
+}
+
+export interface SheetVersionFlag {
+	x: number;
+	y: number;
+	name: string;
+}
+
+// Deterministic, dependency-free dual 32-bit FNV-1a digest over canonical
+// sorted parts, wires and netflags. Used to reject stale edits and runs.
+export function computeSheetVersion(parts: SheetVersionPart[], wires: SheetVersionWire[], flags: SheetVersionFlag[] = []) {
+	const normParts = parts.map(p => ({
+		id: p.id,
+		ref: p.ref,
+		x: p.x,
+		y: p.y,
+		rotation: p.rotation,
+		mirror: p.mirror,
+		value: p.value,
+		model: p.model,
+		pins: p.pins.map(pin => [pin.number, pin.name ?? '', pin.x, pin.y]).sort((a, b) => String(a[0]).localeCompare(String(b[0])) || (Number(a[2]) - Number(b[2])) || (Number(a[3]) - Number(b[3]))),
+	})).sort((a, b) => a.id.localeCompare(b.id) || a.ref.localeCompare(b.ref));
+	const normWires = wires.map(w => ({
+		id: w.id,
+		net: w.net.trim(),
+		line: Array.isArray(w.line[0]) ? (w.line as number[][]).flat() : (w.line as number[]),
+	})).sort((a, b) => a.id.localeCompare(b.id) || a.net.localeCompare(b.net));
+	const normFlags = flags.map(f => [f.x, f.y, f.name.trim()])
+		.sort((a, b) => (Number(a[0]) - Number(b[0])) || (Number(a[1]) - Number(b[1])) || String(a[2]).localeCompare(String(b[2])));
+	const canonical = JSON.stringify([normParts, normWires, normFlags]);
+	return `sv1-${fnv1a(canonical, 0x811c9dc5)}-${fnv1a(canonical, 0x050c5d1f)}`;
+}
+
+export interface ConnectionSummary {
+	partCount: number;
+	wireCount: number;
+	nets: { name: string; pins: string[] }[];
+}
+
+export function summarizeConnections(board: Board): ConnectionSummary {
+	const byNet = new Map<string, Set<string>>();
+	for (const part of board.parts) {
+		for (const pin of part.pins) {
+			const net = part.nets[Number(pin.number)];
+			if (!net || net.startsWith('\0'))
+				continue;
+			let group = byNet.get(net);
+			if (!group) {
+				group = new Set();
+				byNet.set(net, group);
+			}
+			const pad = part.physical?.[pin.number] ?? pin.number;
+			group.add(`${part.ref}.${pad}`);
+		}
+	}
+	const nets = [...byNet.entries()]
+		.map(([name, pins]) => ({ name, pins: [...pins].sort() }))
+		.sort((a, b) => a.name.localeCompare(b.name));
+	return { partCount: board.parts.length, wireCount: board.wires.length, nets };
+}
 
 // First join explicit endpoints. Only a name read from a native wire
 // marker can then join separate local stretches of the same sheet.

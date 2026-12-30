@@ -1,9 +1,10 @@
 import type { ExampleId, Placement } from './example-placement.ts';
+import type { CatalogPart } from './lab-parts.ts';
 import { examplePlacement } from './example-placement.ts';
-import { canonicalWire } from './instrument-wires.ts';
+import { canonicalWire, routes as wireRoutes } from './instrument-wires.ts';
 import { lab } from './instrument-library.ts';
-import { readLabWires } from './lab-network.ts';
-import { labC3, labMqtt, labSht } from './lab-parts.ts';
+import { computeSheetVersion, readLabWires, summarizeConnections } from './lab-network.ts';
+import { labC3, labMqtt, labParts, labSht } from './lab-parts.ts';
 import { directContext, emptyDrawing, openLabPage } from './native.ts';
 import { body, serialPins } from './registry.ts';
 import { simulationFlags } from './simulation-symbol.ts';
@@ -196,5 +197,463 @@ async function place(project: string, frame: string, mqtt: boolean, layout?: Awa
 		if (created.length && !await api.delete(created))
 			throw new Error(`请检查未能撤回的器件 · ${String(e)}`);
 		throw e;
+	}
+}
+
+export type SheetOp
+	= | { op: 'place'; model: string; ref: string; x: number; y: number; rotation?: number; value?: string }
+		| { op: 'remove'; ref: string }
+		| { op: 'wire'; from: string; to: string; net?: string; waypoints?: [number, number][] }
+		| { op: 'unwire'; wireId?: string; from?: string; to?: string; net?: string }
+		| { op: 'set_value'; ref: string; value: string };
+
+export class SheetVersionMismatch extends Error {
+	readonly code = 'sheet_version_mismatch';
+	readonly expected: string;
+	readonly actual: string;
+	constructor(expected: string, actual: string) {
+		super(`图纸版本已变化（期望 ${expected}，当前 ${actual}），请重新预览后再应用`);
+		this.expected = expected;
+		this.actual = actual;
+	}
+}
+
+const standardModels = new Set(['R', 'LED', 'SW', 'V', 'G']);
+
+function resolvePartSpec(model: string): CatalogPart | 'R' | 'LED' | 'SW' | 'V' | 'G' | undefined {
+	if (standardModels.has(model))
+		return model as 'R' | 'LED' | 'SW' | 'V' | 'G';
+	return labParts.find(p => p.model === model || p.name === model);
+}
+
+function parseEndpoint(endpoint: string): { ref: string; pin: string } {
+	const match = /^([^.\s]+)\.([^.\s]+)$/.exec(endpoint.trim());
+	if (!match)
+		throw new Error(`无效端点格式 ${endpoint}，应为 位号.脚号`);
+	return { ref: match[1], pin: match[2] };
+}
+
+function buildManhattan(points: Location[]): number[][] {
+	const segments: number[][] = [];
+	for (let i = 0; i < points.length - 1; i++) {
+		const [x1, y1] = points[i];
+		const [x2, y2] = points[i + 1];
+		if (x1 === x2 && y1 === y2)
+			continue;
+		if (x1 === x2 || y1 === y2)
+			segments.push([x1, y1, x2, y2]);
+		else
+			segments.push([x1, y1, x2, y1], [x2, y1, x2, y2]);
+	}
+	if (!segments.length)
+		throw new Error('接线两端坐标重合，未生成有效线段');
+	return segments;
+}
+
+function wireTouches(line: number[] | number[][], point: Location) {
+	return wireRoutes({ line }).some(([x1, y1, x2, y2]) => (x1 === point[0] && y1 === point[1]) || (x2 === point[0] && y2 === point[1]));
+}
+
+async function readSheetSnapshot() {
+	const api = eda.sch_PrimitiveComponent;
+	const context = await directContext();
+	const all = await api.getAll();
+	const nonWires = new Set(all.map(p => p.getState_PrimitiveId()));
+	const wires = await readLabWires(nonWires);
+	const flags = all.filter(p => p.getState_ComponentType() === 'netflag')
+		.map(p => ({ x: p.getState_X(), y: p.getState_Y(), name: p.getState_Net() ?? '' }));
+	const byRef = new Map<string, ISCH_PrimitiveComponent>();
+	const pinsByEndpoint = new Map<string, Location>();
+	const versionParts: Parameters<typeof computeSheetVersion>[0] = [];
+	for (const item of context.items) {
+		const id = item.getState_PrimitiveId();
+		const ref = item.getState_Designator() || '';
+		const props = item.getState_OtherProperty() ?? {};
+		if (ref)
+			byRef.set(ref, item);
+		const pads = await api.getAllPinsByPrimitiveId(id) ?? [];
+		for (const p of pads)
+			pinsByEndpoint.set(`${ref}.${String(p.getState_PinNumber())}`, [p.getState_X(), p.getState_Y()]);
+		const spec = labParts.find(s => s.model === props['Cosim Device']);
+		const model = spec?.model ?? String(props['Sim Model Title'] ?? props['Sim Model'] ?? '');
+		versionParts.push({
+			id,
+			ref,
+			x: item.getState_X?.() ?? 0,
+			y: item.getState_Y?.() ?? 0,
+			rotation: item.getState_Rotation?.() ?? 0,
+			mirror: item.getState_Mirror?.() ?? false,
+			value: String(props.Value ?? ''),
+			model,
+			pins: pads.map(pin => ({
+				number: String(pin.getState_PinNumber()),
+				name: pin.getState_PinName?.() ?? '',
+				x: pin.getState_X(),
+				y: pin.getState_Y(),
+			})),
+		});
+	}
+	const versionWires = [...wires.entries()].map(([id, w]) => ({
+		id,
+		net: w.getState_Net() ?? '',
+		line: w.getState_Line(),
+	}));
+	const sheetVersion = computeSheetVersion(versionParts, versionWires, flags);
+	return { context, byRef, pinsByEndpoint, wires, flags, sheetVersion };
+}
+
+export async function previewSheetEdit(project: string, frame: string, ops: SheetOp[]) {
+	const snapshot = await readSheetSnapshot();
+	if (!project || !frame || snapshot.context.project !== project || snapshot.context.frame !== frame)
+		throw new Error('当前工程或图页与请求不一致，请重新读取状态');
+	const affectedRefs = new Set<string>();
+	const endpoints: string[] = [];
+	const expectedNetChanges: string[] = [];
+	const issues: string[] = [];
+	const plannedRefs = new Set(snapshot.byRef.keys());
+
+	for (const [index, op] of ops.entries()) {
+		if (!op || typeof op !== 'object') {
+			issues.push(`第 ${index + 1} 项操作格式无效`);
+			continue;
+		}
+		if (op.op === 'place') {
+			if (!resolvePartSpec(op.model))
+				issues.push(`不支持的器件模型 ${op.model}`);
+			if (!op.ref || plannedRefs.has(op.ref))
+				issues.push(`器件位号为空或已存在 ${op.ref}`);
+			else
+				plannedRefs.add(op.ref);
+			affectedRefs.add(op.ref);
+			expectedNetChanges.push(`+ ${op.ref} (${op.model})`);
+		}
+		else if (op.op === 'remove') {
+			if (!plannedRefs.has(op.ref))
+				issues.push(`未找到待移除器件 ${op.ref}`);
+			else
+				plannedRefs.delete(op.ref);
+			affectedRefs.add(op.ref);
+			expectedNetChanges.push(`- ${op.ref}`);
+		}
+		else if (op.op === 'wire') {
+			try {
+				const from = parseEndpoint(op.from);
+				const to = parseEndpoint(op.to);
+				affectedRefs.add(from.ref);
+				affectedRefs.add(to.ref);
+				endpoints.push(op.from, op.to);
+				if (!plannedRefs.has(from.ref))
+					issues.push(`缺少起点器件 ${from.ref}`);
+				if (!plannedRefs.has(to.ref))
+					issues.push(`缺少终点器件 ${to.ref}`);
+				if (snapshot.byRef.has(from.ref) && !snapshot.pinsByEndpoint.has(op.from))
+					issues.push(`未找到起点引脚 ${op.from}`);
+				if (snapshot.byRef.has(to.ref) && !snapshot.pinsByEndpoint.has(op.to))
+					issues.push(`未找到终点引脚 ${op.to}`);
+				expectedNetChanges.push(`+ wire ${op.from} <-> ${op.to}${op.net ? ` (${op.net})` : ''}`);
+			}
+			catch (error) {
+				issues.push(error instanceof Error ? error.message : String(error));
+			}
+		}
+		else if (op.op === 'unwire') {
+			if (!op.wireId && !(op.from && op.to) && !op.net)
+				issues.push(`第 ${index + 1} 项 unwire 缺少 wireId、from/to 或 net`);
+			if (op.from) {
+				endpoints.push(op.from);
+				affectedRefs.add(op.from.split('.')[0]);
+			}
+			if (op.to) {
+				endpoints.push(op.to);
+				affectedRefs.add(op.to.split('.')[0]);
+			}
+			expectedNetChanges.push(`- wire ${op.wireId ?? (op.from && op.to ? `${op.from} <-> ${op.to}` : op.net)}`);
+		}
+		else if (op.op === 'set_value') {
+			if (!plannedRefs.has(op.ref))
+				issues.push(`未找到待改值器件 ${op.ref}`);
+			affectedRefs.add(op.ref);
+			expectedNetChanges.push(`~ ${op.ref}.Value = ${op.value}`);
+		}
+		else {
+			issues.push(`未知操作类型 ${String((op as { op?: string }).op)}`);
+		}
+	}
+
+	return {
+		project,
+		frame,
+		sheetVersion: snapshot.sheetVersion,
+		opsCount: ops.length,
+		affectedRefs: [...affectedRefs].sort(),
+		endpoints: [...new Set(endpoints)].sort(),
+		expectedNetChanges,
+		canApply: issues.length === 0,
+		issues,
+	};
+}
+
+type UndoEntry
+	= | { kind: 'delete_wire'; id: string }
+		| { kind: 'delete_component'; id: string }
+		| { kind: 'restore_wire'; line: number[][] | number[]; net?: string }
+		| { kind: 'restore_component'; spec: CatalogPart | 'R' | 'LED' | 'SW' | 'V' | 'G'; ref: string; x: number; y: number; rotation: number; mirror: boolean; otherProperty: Record<string, string | number | boolean> }
+		| { kind: 'restore_value'; id: string; otherProperty: Record<string, string | number | boolean> };
+
+export async function applySheetEdit(project: string, frame: string, expectedSheetVersion: string, ops: SheetOp[]) {
+	const api = eda.sch_PrimitiveComponent;
+	const wireApi = eda.sch_PrimitiveWire;
+	const initial = await readSheetSnapshot();
+	if (!project || !frame || initial.context.project !== project || initial.context.frame !== frame)
+		throw new Error('当前工程或图页与请求不一致，请重新读取状态');
+	if (!expectedSheetVersion || initial.sheetVersion !== expectedSheetVersion)
+		throw new SheetVersionMismatch(expectedSheetVersion || '(missing)', initial.sheetVersion);
+
+	const preview = await previewSheetEdit(project, frame, ops);
+	if (!preview.canApply)
+		throw new Error(`图纸修改预检失败 · ${preview.issues.join('；')}`);
+
+	const system = await eda.lib_LibrariesList.getSystemLibraryUuid();
+	let library: string | undefined;
+	const ensure = async () => {
+		const sheets = await api.getAllPrimitiveId('sheet' as ESCH_PrimitiveComponentType, false);
+		if (sheets?.length !== 1 || sheets[0] !== frame || (await eda.dmt_Project.getCurrentProjectInfo())?.uuid !== project)
+			throw new Error('写图期间已切页，已停止写入');
+	};
+
+	const undo: UndoEntry[] = [];
+	const liveRef = new Map(initial.byRef);
+	const livePins = new Map(initial.pinsByEndpoint);
+	const liveWires = new Map(initial.wires);
+	const createdRefs: string[] = [];
+	const removedRefs: string[] = [];
+	const createdWireIds: string[] = [];
+	const removedWireIds: string[] = [];
+	const valueChecks: { ref: string; value: string }[] = [];
+
+	try {
+		for (const op of ops) {
+			await ensure();
+			if (op.op === 'place') {
+				const spec = resolvePartSpec(op.model)!;
+				const local = typeof spec !== 'string';
+				if (!system)
+					throw new Error('系统仿真库不可用');
+				if (local) {
+					library ??= await lab.install();
+					if (!library)
+						throw new Error('Prelude 器件库不可用');
+				}
+				const placed = await api.create(
+					typeof spec !== 'string' ? { libraryUuid: library!, uuid: spec.deviceId } : { libraryUuid: system, uuid: body(spec).uuid },
+					op.x, op.y, undefined, op.rotation ?? 0, false, ...simulationFlags,
+				);
+				if (!placed)
+					throw new Error(`器件放置失败 ${op.ref}`);
+				const id = placed.getState_PrimitiveId();
+				undo.push({ kind: 'delete_component', id });
+				const props = { ...placed.getState_OtherProperty(), ...(local ? spec.attributes(system) : {}) };
+				if (!local && op.value !== undefined)
+					props[body(spec).value!] = op.value;
+				const otherProperty = copyValue(props, undefined, op.value ?? String(props['Sim Model Title'] ?? ''));
+				await ensure();
+				if (!await api.modify(id, { designator: op.ref, otherProperty }))
+					throw new Error(`无法设置器件 ${op.ref}`);
+				const pads = await api.getAllPinsByPrimitiveId(id) ?? [];
+				for (const p of pads)
+					livePins.set(`${op.ref}.${String(p.getState_PinNumber())}`, [p.getState_X(), p.getState_Y()]);
+				liveRef.set(op.ref, placed);
+				createdRefs.push(op.ref);
+			}
+			else if (op.op === 'remove') {
+				const target = liveRef.get(op.ref);
+				if (!target)
+					throw new Error(`未找到待移除器件 ${op.ref}`);
+				const id = target.getState_PrimitiveId();
+				const props = { ...(target.getState_OtherProperty() ?? {}) } as Record<string, string | number | boolean>;
+				const spec = labParts.find(s => s.model === props['Cosim Device']) ?? (String(props['Sim Model Title'] ?? '') as 'R' | 'LED' | 'SW' | 'V' | 'G');
+				undo.push({
+					kind: 'restore_component',
+					spec: resolvePartSpec(typeof spec === 'string' ? spec : spec.model) ?? 'R',
+					ref: op.ref,
+					x: target.getState_X(),
+					y: target.getState_Y(),
+					rotation: target.getState_Rotation(),
+					mirror: target.getState_Mirror(),
+					otherProperty: props,
+				});
+				if (!await api.delete([id]))
+					throw new Error(`移除器件失败 ${op.ref}`);
+				liveRef.delete(op.ref);
+				for (const key of [...livePins.keys()]) {
+					if (key.startsWith(`${op.ref}.`))
+						livePins.delete(key);
+				}
+				removedRefs.push(op.ref);
+			}
+			else if (op.op === 'wire') {
+				const from = parseEndpoint(op.from);
+				const to = parseEndpoint(op.to);
+				// Always read fresh live pin coordinates from the editor right before routing.
+				const fromItem = liveRef.get(from.ref);
+				const toItem = liveRef.get(to.ref);
+				if (!fromItem || !toItem)
+					throw new Error(`接线目标器件不存在 ${op.from} / ${op.to}`);
+				const [fromPads, toPads] = await Promise.all([
+					api.getAllPinsByPrimitiveId(fromItem.getState_PrimitiveId()),
+					api.getAllPinsByPrimitiveId(toItem.getState_PrimitiveId()),
+				]);
+				const startPad = fromPads?.find(p => String(p.getState_PinNumber()) === from.pin);
+				const endPad = toPads?.find(p => String(p.getState_PinNumber()) === to.pin);
+				if (!startPad || !endPad)
+					throw new Error(`未读到最新引脚坐标 ${op.from} / ${op.to}`);
+				const start: Location = [startPad.getState_X(), startPad.getState_Y()];
+				const end: Location = [endPad.getState_X(), endPad.getState_Y()];
+				const pathPoints: Location[] = [start, ...(op.waypoints ?? []), end];
+				const segments = buildManhattan(pathPoints);
+				const created = await wireApi.create(segments, op.net || undefined);
+				if (!created)
+					throw new Error(`接线失败 ${op.from} <-> ${op.to}`);
+				const wireId = created.getState_PrimitiveId();
+				undo.push({ kind: 'delete_wire', id: wireId });
+				liveWires.set(wireId, created);
+				createdWireIds.push(wireId);
+			}
+			else if (op.op === 'unwire') {
+				const matches: ISCH_PrimitiveWire[] = [];
+				if (op.wireId) {
+					const found = liveWires.get(op.wireId);
+					if (found)
+						matches.push(found);
+				}
+				else if (op.from && op.to) {
+					const p1 = livePins.get(op.from);
+					const p2 = livePins.get(op.to);
+					if (p1 && p2) {
+						for (const w of liveWires.values()) {
+							const line = w.getState_Line();
+							if (wireTouches(line, p1) && wireTouches(line, p2) && (!op.net || w.getState_Net() === op.net))
+								matches.push(w);
+						}
+					}
+				}
+				else if (op.net) {
+					for (const w of liveWires.values()) {
+						if (w.getState_Net() === op.net)
+							matches.push(w);
+					}
+				}
+				if (!matches.length)
+					throw new Error('未找到匹配的待删导线');
+				const ids = matches.map(w => w.getState_PrimitiveId());
+				for (const w of matches)
+					undo.push({ kind: 'restore_wire', line: w.getState_Line(), net: w.getState_Net() || undefined });
+				if (!await wireApi.delete(ids))
+					throw new Error('删除导线失败');
+				for (const id of ids) {
+					liveWires.delete(id);
+					removedWireIds.push(id);
+				}
+			}
+			else if (op.op === 'set_value') {
+				const target = liveRef.get(op.ref);
+				if (!target)
+					throw new Error(`未找到待改值器件 ${op.ref}`);
+				const id = target.getState_PrimitiveId();
+				const prevProps = { ...(target.getState_OtherProperty() ?? {}) } as Record<string, string | number | boolean>;
+				undo.push({ kind: 'restore_value', id, otherProperty: prevProps });
+				const nextProps = { ...prevProps, Value: op.value };
+				if (!await api.modify(id, { otherProperty: nextProps }))
+					throw new Error(`修改数值失败 ${op.ref}`);
+				valueChecks.push({ ref: op.ref, value: op.value });
+			}
+		}
+
+		// Read back directly from EDA after applying all ops.
+		await ensure();
+		const drawn = await readLabWires();
+		for (const id of createdWireIds) {
+			if (!drawn.has(id))
+				throw new Error(`新增导线未能从 EDA 回读 ${id}`);
+		}
+		for (const id of removedWireIds) {
+			if (drawn.has(id))
+				throw new Error(`已删导线仍在 EDA 中 ${id}`);
+		}
+		const after = await readSheetSnapshot();
+		for (const ref of createdRefs) {
+			if (!after.byRef.has(ref))
+				throw new Error(`新增器件未能从 EDA 回读 ${ref}`);
+		}
+		for (const ref of removedRefs) {
+			if (after.byRef.has(ref))
+				throw new Error(`已删器件仍在 EDA 中 ${ref}`);
+		}
+		for (const { ref, value } of valueChecks) {
+			const actual = String(after.byRef.get(ref)?.getState_OtherProperty()?.Value ?? '');
+			if (actual !== value)
+				throw new Error(`${ref} 数值回读不一致（期望 ${value}，实际 ${actual}）`);
+		}
+		let connections;
+		try {
+			const view = await openLabPage();
+			connections = summarizeConnections(view.board);
+		}
+		catch {
+			connections = undefined;
+		}
+		return {
+			project,
+			frame,
+			previousSheetVersion: initial.sheetVersion,
+			sheetVersion: after.sheetVersion,
+			applied: ops.length,
+			affectedRefs: preview.affectedRefs,
+			createdWireIds,
+			removedWireIds,
+			...(connections ? { connections } : {}),
+		};
+	}
+	catch (error) {
+		let rollbackIncomplete = false;
+		try {
+			await ensure();
+			for (const entry of undo.reverse()) {
+				try {
+					if (entry.kind === 'delete_wire')
+						await wireApi.delete([entry.id]);
+					else if (entry.kind === 'delete_component')
+						await api.delete([entry.id]);
+					else if (entry.kind === 'restore_wire')
+						await wireApi.create(entry.line, entry.net);
+					else if (entry.kind === 'restore_value')
+						await api.modify(entry.id, { otherProperty: entry.otherProperty });
+					else if (entry.kind === 'restore_component') {
+						const lib = typeof entry.spec !== 'string' ? (library ??= await lab.install()) : system;
+						if (!lib)
+							rollbackIncomplete = true;
+						else {
+							const restored = await api.create(
+								typeof entry.spec !== 'string' ? { libraryUuid: lib, uuid: entry.spec.deviceId } : { libraryUuid: lib, uuid: body(entry.spec).uuid },
+								entry.x, entry.y, undefined, entry.rotation, entry.mirror, ...simulationFlags,
+							);
+							if (!restored || !await api.modify(restored.getState_PrimitiveId(), { designator: entry.ref, otherProperty: entry.otherProperty }))
+								rollbackIncomplete = true;
+						}
+					}
+				}
+				catch {
+					rollbackIncomplete = true;
+				}
+			}
+		}
+		catch {
+			rollbackIncomplete = true;
+		}
+		const base = error instanceof Error ? error.message : String(error);
+		const wrapped = Object.assign(new Error(rollbackIncomplete ? `${base}（撤销未完全成功，请核对当前图页差异）` : base), {
+			rollbackIncomplete,
+		});
+		throw wrapped;
 	}
 }

@@ -1,132 +1,406 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import process from 'node:process';
 import test from 'node:test';
-import { Acceptance } from '../../src/acceptance.ts';
+import {
+	installRemote,
+	PROTOCOL_VERSION,
+	REPLY_TOPIC_V1,
+	REPLY_TOPIC_V2,
+	REQUEST_TOPIC_V1,
+	REQUEST_TOPIC_V2,
+} from '../../src/automation.ts';
 import { convert } from '../../src/board.ts';
-import { event, targets } from '../../src/firmware.ts';
+import { applySheetEdit, previewSheetEdit, SheetVersionMismatch } from '../../src/lab-experiment.ts';
+import { computeSheetVersion, summarizeConnections } from '../../src/lab-network.ts';
+import { Observation } from '../../src/observation.ts';
+import { RemoteCoordinator } from '../../src/remote.ts';
 import { fixture, symbols } from './fixture.mjs';
 
-function page(raw = fixture()) {
+function mockWorkspace() {
+	const raw = fixture();
 	const board = convert(symbols(raw), raw.components, raw.wires.map(([line, net]) => ({ line, net })));
 	board.pinSimulation = true;
+	const calls = [];
+	const state = {
+		runState: 'idle',
+		runId: undefined,
+		lastRunId: undefined,
+		runControl: undefined,
+		sampleSeq: 0,
+		followHost: false,
+		paused: false,
+		closed: false,
+	};
 	const view = {
 		raw,
 		source: board,
-		map: { mcu: board.mcu.id, source: 'sch', target: 'sim@p', frame: 'frame', project: 'p' },
+		board,
+		instruments: [],
+		sheetVersion: 'sv1-aaaaaaaa-bbbbbbbb',
+		sourceVersion: 'src-1',
+		targetVersion: 'sv1-aaaaaaaa-bbbbbbbb',
+		map: { direct: true, mcu: board.mcu.id, source: '', target: 'sim@p', frame: 'frame', project: 'p', bodies: [], layout: '', wires: [], wireState: '' },
 		active: async () => true,
-		rebuild: async () => {
-			view.board = board;
-		},
-		start: () => assert.fail('不得伪造原生启动'),
-		renderOutputs: () => assert.fail('不得驱动原生帧'),
+		rebuild: async () => {},
+		uniqueRef: () => undefined,
+		get followHost() { return state.followHost; },
 	};
-	const image = { uid: board.mcu.uid, profile: board.mcu.profile, name: 'arbitrary.bin', target: 'esp32c3', bytes: new Uint8Array() };
-	return { view, image, clock: new Acceptance() };
+	const history = new Observation();
+	history.bind(board, board, true);
+	const workspace = {
+		view,
+		busy: false,
+		get host() { return state.runState !== 'idle'; },
+		get runState() { return state.runState; },
+		get runId() { return state.runId; },
+		get lastRunId() { return state.lastRunId; },
+		get runControl() { return state.runControl; },
+		get sampleSeq() { return state.sampleSeq; },
+		get paused() { return state.paused; },
+		stalled: false,
+		images: new Map(),
+		inputs: new Map(),
+		electrical: { vdd: 3.3, resistance: new Map() },
+		variations: new Map(),
+		setInput: () => {},
+		configure: () => ({ state: () => ({}) }),
+		convert: async () => {},
+		open: async () => true,
+		example: async () => undefined,
+		asset: async () => new Uint8Array(),
+		bind: () => {},
+		startRun: async (origin, options = {}) => {
+			calls.push(['start', origin, options]);
+			if (state.runState === 'running' || state.runState === 'paused')
+				return { idempotent: true, runId: state.runId, state: state.runState, sampleSeq: state.sampleSeq };
+			state.runId = 'run-1';
+			state.runControl = origin;
+			state.runState = options.paused ? 'paused' : 'running';
+			state.paused = !!options.paused;
+			state.sampleSeq = 1;
+			return { mode: 'unified', clock: 'unified', runId: state.runId, state: state.runState, sampleSeq: state.sampleSeq, control: origin };
+		},
+		pauseRun: async (origin, runId) => {
+			calls.push(['pause', origin, runId]);
+			if (runId && runId !== state.runId) throw Object.assign(new Error('run mismatch'), { code: 'run_mismatch' });
+			state.runState = 'paused';
+			state.paused = true;
+			return { runId: state.runId, state: state.runState, sampleSeq: state.sampleSeq, paused: true };
+		},
+		resumeRun: async (origin, runId) => {
+			calls.push(['resume', origin, runId]);
+			if (runId && runId !== state.runId) throw Object.assign(new Error('run mismatch'), { code: 'run_mismatch' });
+			state.runState = 'running';
+			state.paused = false;
+			return { runId: state.runId, state: state.runState, sampleSeq: state.sampleSeq, paused: false };
+		},
+		stopRun: async (origin, runId) => {
+			calls.push(['stop', origin, runId]);
+			if (runId && runId !== state.runId) throw Object.assign(new Error('run mismatch'), { code: 'run_mismatch' });
+			state.lastRunId = state.runId;
+			state.runId = undefined;
+			state.runState = 'idle';
+			state.paused = false;
+			return { stopped: true, runId: state.lastRunId, state: 'idle' };
+		},
+		closePage: async () => {
+			calls.push(['close_page']);
+			state.closed = true;
+			return { closed: true, frame: 'frame' };
+		},
+		advanceRun: async (us, runId) => {
+			calls.push(['advance', us, runId]);
+			if (runId && runId !== state.runId) throw Object.assign(new Error('run mismatch'), { code: 'run_mismatch' });
+			if (state.runState !== 'paused') throw new Error('仅允许在已暂停的统一运行中推进时间');
+			if (state.followHost) throw new Error('当前由宿主时钟驱动且无法同步推进，已拒绝');
+			state.sampleSeq++;
+			return { mode: 'unified', clock: 'unified', runId: state.runId, state: 'paused', sampleSeq: state.sampleSeq, advancedUs: us };
+		},
+		debugRun: async (uid, op, core, address, runId) => {
+			calls.push(['debug', uid, op, runId]);
+			if (runId && runId !== state.runId) throw Object.assign(new Error('run mismatch'), { code: 'run_mismatch' });
+			return { mode: 'unified', runId: state.runId, state: state.runState, debug: { uid, op } };
+		},
+		inputRun: async (ref, name, value, runId) => {
+			calls.push(['input', ref, name, value, runId]);
+			if (runId && runId !== state.runId) throw Object.assign(new Error('run mismatch'), { code: 'run_mismatch' });
+			return { mode: 'unified', runId: state.runId, sampleSeq: state.sampleSeq };
+		},
+		resultRun: (_memory, runId) => {
+			if (runId && runId !== state.runId) throw Object.assign(new Error('run mismatch'), { code: 'run_mismatch' });
+			return { mode: 'unified', clock: 'unified', runId: state.runId, state: state.runState, sampleSeq: state.sampleSeq };
+		},
+		captureRun: (ref, ms, runId) => {
+			if (runId && runId !== state.runId) throw Object.assign(new Error('run mismatch'), { code: 'run_mismatch' });
+			return { runId: state.runId, sampleSeq: state.sampleSeq, ref, ms };
+		},
+		samplesRun: (ref, startedAt, id, index, runId) => {
+			if (runId && runId !== state.runId) throw Object.assign(new Error('run mismatch'), { code: 'run_mismatch' });
+			return { runId: state.runId, sampleSeq: state.sampleSeq, ref, startedAt, id, index, rows: [] };
+		},
+	};
+	return { remote: new RemoteCoordinator(history, () => workspace), calls, state, board };
 }
 
-// CPU test double only. The GPIO input, switches, nonlinear diode, load and
-// controller clock all run through the production electrical engine.
-function mockChip(t) {
-	let cycles = 0;
-	let high = false;
-	let frees = 0;
-	const cpu = {
-		cycles: () => cycles,
-		cycles_per_us: () => 160,
-		pad: io => ({ high: io === 4 && high, low: io === 4 && !high }),
-		receive: (levels) => { high = levels.get(0); },
-		run: (end) => {
-			cycles = end;
-			return event.pads;
-		},
-		uart: () => 'I (0) APP: ready\n'.repeat(60),
-		free: () => { frees++; },
-	};
-	t.mock.method(targets, 'start', async () => cpu);
-	return () => frees;
-}
-
-test('独立验收拒绝缺失绑定、错误固件、未回读的接线及原生运行中的图页', async () => {
-	const { view, image, clock } = page();
-	assert.throws(() => clock.result(), /未启动/);
-	assert.throws(() => clock.set('K1', 'closed', 1), /未启动/);
-	await assert.rejects(clock.advance(1), /未启动/);
-	await assert.rejects(clock.start(undefined, image), /绑定/);
-	await assert.rejects(clock.start({ ...view, connected: true }, image), /Prelude/);
-	await assert.rejects(clock.start(view, { ...image, uid: 'wrong' }), /不匹配/);
-	view.rebuild = async () => {
-		throw new Error('导线变化');
-	};
-	await assert.rejects(clock.start(view, image), /导线变化/);
-	assert.equal(clock.running, false);
-});
-
-test('只按命令推进，按真实位号设置开关，电压与灯体联动，日志有界', async (t) => {
-	const { view, image, clock } = page();
-	const freed = mockChip(t);
-	const initial = await clock.start(view, image);
-	assert.equal(initial.clock, 'independent');
-	assert.equal(initial.us, 0);
-	await assert.rejects(clock.start(view, image), /已经启动/);
-	for (const us of [Number.NaN, -5, 0, 0.1, 250001])
-		await assert.rejects(clock.advance(us), /250000/);
-	assert.throws(() => clock.set('K1', 'closed', 2), /开关/);
-	assert.throws(() => clock.set('K3', 'closed', 1), /找不到/);
-	assert.equal((await clock.advance(1)).leds[0].lit, false);
-	clock.set('K1', 'closed', 1);
-	clock.set('K1', 'closed', 1);
-	const result = await clock.advance(250000);
-	assert.equal(result.us, 250001);
-	assert.equal(result.advancedUs, 250000);
-	assert.ok(result.switches[0].closed);
-	assert.ok(result.leds[0].lit && result.leds[0].ma > 3);
-	assert.ok(result.pins.find(p => p.io === 4).volts > 3);
-	assert.equal(result.log.length, 40);
-	clock.set('K1', 'closed', 0);
-	assert.equal((await clock.advance(40)).leds[0].lit, false);
-	clock.stop();
-	clock.stop();
-	assert.equal(freed(), 1);
-	assert.equal(clock.running, false);
-});
-
-test('推进期间停止、并发推进或切页不会继续执行已释放的 CPU', async (t) => {
-	const { view, image, clock } = page();
-	const freed = mockChip(t);
-	await clock.start(view, image);
-	const advancing = clock.advance(200);
-	const other = clock.advance(30);
-	clock.stop();
-	await assert.rejects(other, /正在推进/);
-	await assert.rejects(advancing, /停止/);
-	await clock.start(view, image);
-	view.active = async () => false;
-	await assert.rejects(clock.advance(50), /离开/);
-	assert.equal(clock.running, false);
-	assert.equal(freed(), 2);
-});
-
-const source = process.env.COSIM_THERMAL_PAGE;
-const asset = async name => new Uint8Array(readFileSync(`dist/${name}`));
-if (source && existsSync('dist/c3.wasm') && existsSync('dist/thermal.bin')) {
-	test('真实 C3 镜像在独立验收时钟下通过逐位 I²C 读取 SHT31 并控制 GPIO7', async () => {
-		const { view, image, clock } = page(JSON.parse(readFileSync(source)).data);
-		const sensor = view.source.sensors[0];
-		image.bytes = await asset('thermal.bin');
-		await clock.start(view, image, asset, new Map());
-		try {
-			assert.throws(() => clock.set(sensor.ref, 'temperature', 900), /范围/);
-			for (const [value, lit] of [[22.5, false], [32, true], [27, false]]) {
-				clock.set(sensor.ref, 'temperature', value);
-				const state = await clock.advance(220000);
-				assert.equal(state.advancedUs, 220000);
-				assert.equal(state.leds[0].lit, lit);
-				assert.equal(state.pins.find(p => p.io === 7).high, lit);
-				assert.ok(state.sensor.reads > 0);
-				assert.ok(state.log.some(l => l.includes(`THERMO: T=${value.toFixed(2)} C GPIO7=${Number(lit)}`)));
-			}
-		}
-		finally { clock.stop(); }
+test('协议 v2 统一路由：五端共用同一 runId，actionId 幂等去重，旧 runId 拒绝', async () => {
+	const { remote, calls, state } = mockWorkspace();
+	const started = await remote.execute({
+		protocolVersion: PROTOCOL_VERSION, id: '1', actionId: 'a1', origin: 'mcp',
+		method: 'start', params: { frame: 'frame', paused: true },
 	});
+	assert.equal(started.mode, 'unified');
+	assert.equal(started.clock, 'unified');
+	assert.equal(started.runId, 'run-1');
+
+	// Duplicate actionId returns original receipt without re-invoking startRun.
+	const replay = await remote.execute({
+		protocolVersion: PROTOCOL_VERSION, id: '2', actionId: 'a1', origin: 'cli',
+		method: 'start', params: { frame: 'frame' },
+	});
+	assert.deepEqual(replay, started);
+	assert.equal(calls.filter(c => c[0] === 'start').length, 1);
+
+	// Different actionId while already started is idempotent and keeps runId.
+	const again = await remote.execute({
+		protocolVersion: PROTOCOL_VERSION, id: '3', actionId: 'a2', origin: 'panel',
+		method: 'start', params: { frame: 'frame' },
+	});
+	assert.equal(again.idempotent, true);
+	assert.equal(again.runId, 'run-1');
+
+	// Advance works while paused & non-host-controlled.
+	const stepped = await remote.execute({
+		protocolVersion: PROTOCOL_VERSION, id: '4', actionId: 'a3', origin: 'cli',
+		method: 'advance', params: { frame: 'frame', runId: 'run-1', us: 1000 },
+	});
+	assert.equal(stepped.sampleSeq, 2);
+
+	// Stale runId rejected.
+	await assert.rejects(remote.execute({
+		protocolVersion: PROTOCOL_VERSION, id: '5', actionId: 'a4', origin: 'mcp',
+		method: 'pause', params: { frame: 'frame', runId: 'old-run' },
+	}), { code: 'run_mismatch' });
+
+	// Host-controlled session rejects advance.
+	state.followHost = true;
+	await assert.rejects(remote.execute({
+		protocolVersion: PROTOCOL_VERSION, id: '6', actionId: 'a5', origin: 'mcp',
+		method: 'advance', params: { frame: 'frame', runId: 'run-1', us: 100 },
+	}), /宿主时钟/);
+	state.followHost = false;
+
+	// Resume -> Pause -> Stop.
+	await remote.execute({ protocolVersion: PROTOCOL_VERSION, id: '7', actionId: 'a6', origin: 'menu', method: 'resume', params: { frame: 'frame', runId: 'run-1' } });
+	await assert.rejects(remote.execute({ protocolVersion: PROTOCOL_VERSION, id: '8', actionId: 'a7', origin: 'cli', method: 'advance', params: { frame: 'frame', runId: 'run-1', us: 100 } }), /已暂停/);
+	await remote.execute({ protocolVersion: PROTOCOL_VERSION, id: '9', actionId: 'a8', origin: 'eda', method: 'pause', params: { frame: 'frame', runId: 'run-1' } });
+	const stopped = await remote.execute({ protocolVersion: PROTOCOL_VERSION, id: '10', actionId: 'a9', origin: 'cli', method: 'stop', params: { frame: 'frame', runId: 'run-1' } });
+	assert.equal(stopped.stopped, true);
+	assert.equal(state.runState, 'idle');
+
+	// cancel_upload and close_page are independent actions.
+	const cancelled = await remote.execute({ protocolVersion: PROTOCOL_VERSION, id: '11', actionId: 'a10', origin: 'mcp', method: 'cancel_upload', params: { frame: 'frame' } });
+	assert.equal(cancelled.cancelled, true);
+	assert.equal(state.closed, false);
+	const closed = await remote.execute({ protocolVersion: PROTOCOL_VERSION, id: '12', actionId: 'a11', origin: 'mcp', method: 'close_page', params: { frame: 'frame' } });
+	assert.equal(closed.closed, true);
+	assert.equal(state.closed, true);
+
+	// Wrong protocolVersion rejected immediately.
+	await assert.rejects(remote.execute({
+		protocolVersion: 1, id: '13', method: 'start', params: { frame: 'frame' },
+	}), { code: 'protocol_mismatch' });
+});
+
+test('旧协议 v1 仅允许只读 status 探测，所有写/控制命令拒写', async (t) => {
+	const subs = new Map();
+	const published = [];
+	const prev = globalThis.eda;
+	globalThis.eda = {
+		sys_MessageBus: {
+			subscribe: (topic, fn) => { subs.set(topic, fn); },
+			publish: (topic, data) => { published.push({ topic, data }); },
+		},
+	};
+	t.after(() => { globalThis.eda = prev; });
+
+	const v2Calls = [];
+	installRemote(async q => v2Calls.push(q), async () => ({ page: 'lab', frame: 'F1' }));
+
+	await subs.get(REQUEST_TOPIC_V1)({ id: 's1', method: 'status', params: {} });
+	assert.equal(published[0].topic, REPLY_TOPIC_V1);
+	assert.equal(published[0].data.ok, true);
+	assert.equal(published[0].data.protocolVersion, PROTOCOL_VERSION);
+	assert.equal(published[0].data.data.legacy, true);
+	assert.equal(published[0].data.data.writeBlocked, true);
+
+	await subs.get(REQUEST_TOPIC_V1)({ id: 'w1', method: 'start', params: { frame: 'F1' } });
+	assert.equal(published[1].topic, REPLY_TOPIC_V1);
+	assert.equal(published[1].data.ok, false);
+	assert.equal(published[1].data.code, 'protocol_mismatch');
+	assert.equal(v2Calls.length, 0);
+
+	await subs.get(REQUEST_TOPIC_V2)({ id: 'ok1', method: 'status', params: {} });
+	assert.equal(v2Calls.length, 1);
+	assert.equal(v2Calls[0].protocolVersion, PROTOCOL_VERSION);
+	assert.equal(v2Calls[0].actionId, 'ok1');
+	assert.equal(REPLY_TOPIC_V2, 'prelude-reply-v2');
+});
+
+test('图纸版本哈希确定性且随器件/导线变化而更新，连接摘要列出网络端子', () => {
+	const parts = [{ id: 'p1', ref: 'U1', x: 0, y: 0, rotation: 0, mirror: false, value: 'C3', model: 'm1', pins: [{ number: '1', x: 10, y: 0 }] }];
+	const wires = [{ id: 'w1', net: '3V3', line: [[10, 0, 20, 0]] }];
+	const v1 = computeSheetVersion(parts, wires, []);
+	const v2 = computeSheetVersion(parts, wires, []);
+	assert.match(v1, /^sv1-[0-9a-f]{8}-[0-9a-f]{8}$/);
+	assert.equal(v1, v2);
+	const v3 = computeSheetVersion([{ ...parts[0], x: 5 }], wires, []);
+	assert.notEqual(v1, v3);
+
+	const { board } = mockWorkspace();
+	const summary = summarizeConnections(board);
+	assert.equal(summary.partCount, board.parts.length);
+	assert.ok(Array.isArray(summary.nets) && summary.nets.length > 0);
+	assert.ok(summary.nets.every(n => typeof n.name === 'string' && Array.isArray(n.pins)));
+});
+
+function createInMemorySheet(t) {
+	let seq = 0;
+	const components = new Map();
+	const wires = new Map();
+	let dropWireOnReadback = false;
+	let dropArmed = false;
+	const makeComp = ({ id, ref, x, y, rotation = 0, mirror = false, props = {}, pins = [] }) => ({
+		id, ref, x, y, rotation, mirror, props: { ...props }, pins: pins.map(p => ({ ...p })),
+		getState_PrimitiveId() { return this.id; },
+		getState_ComponentType() { return 'part'; },
+		getState_Designator() { return this.ref; },
+		getState_X() { return this.x; },
+		getState_Y() { return this.y; },
+		getState_Rotation() { return this.rotation; },
+		getState_Mirror() { return this.mirror; },
+		getState_OtherProperty() { return { ...this.props }; },
+	});
+	const makePin = (p) => ({
+		getState_PinNumber: () => p.number,
+		getState_PinName: () => p.name ?? '',
+		getState_X: () => p.x,
+		getState_Y: () => p.y,
+	});
+	const makeWire = (id, line, net = '') => ({
+		id, line, net,
+		getState_PrimitiveId() { return this.id; },
+		getState_Line() { return this.line; },
+		getState_Net() { return this.net; },
+	});
+	const u1 = makeComp({
+		id: 'c1', ref: 'U1', x: 100, y: 100, props: { 'Sim Model Title': 'PRV', 'Value': 'ESP32-C3' },
+		pins: [{ number: '1', name: 'IO1', x: 120, y: 100 }],
+	});
+	components.set(u1.id, u1);
+	const sheet = { getState_PrimitiveId: () => 'F1', getState_ComponentType: () => 'sheet' };
+	const prev = globalThis.eda;
+	globalThis.eda = {
+		dmt_Project: { getCurrentProjectInfo: async () => ({ uuid: 'P1' }) },
+		dmt_SelectControl: { getCurrentDocumentInfo: async () => ({ documentType: 9, tabId: 'sim@P1' }) },
+		dmt_EditorControl: { getSplitScreenTree: async () => ({ tabs: [{ documentType: 9, tabId: 'sim@P1' }] }) },
+		lib_LibrariesList: { getSystemLibraryUuid: async () => 'sys' },
+		sch_PrimitiveAttribute: { getAll: async () => [] },
+		sch_PrimitiveComponent: {
+			getAll: async (type) => type === 'part' ? [...components.values()] : [sheet, ...components.values()],
+			getAllPrimitiveId: async (type) => type === 'sheet' ? ['F1'] : [...components.keys()],
+			getAllPinsByPrimitiveId: async (id) => (components.get(id)?.pins ?? []).map(makePin),
+			create: async (_ref, x, y, _sub, rotation = 0, mirror = false) => {
+				const id = `c${++seq + 1}`;
+				const comp = makeComp({
+					id, ref: '', x, y, rotation, mirror, props: { 'Sim Model Title': 'Resistor', Value: '330Ω' },
+					pins: [{ number: '1', name: '1', x: x - 10, y }, { number: '2', name: '2', x: x + 10, y }],
+				});
+				components.set(id, comp);
+				return comp;
+			},
+			modify: async (id, patch) => {
+				const comp = components.get(id);
+				if (!comp) return false;
+				if (patch.designator !== undefined) comp.ref = patch.designator;
+				if (patch.otherProperty) comp.props = { ...patch.otherProperty };
+				return true;
+			},
+			delete: async (ids) => {
+				for (const id of ids) components.delete(id);
+				return true;
+			},
+		},
+		sch_PrimitiveWire: {
+			getAll: async () => (dropWireOnReadback && dropArmed) ? [] : [...wires.values()],
+			getAllPrimitiveId: async () => (dropWireOnReadback && dropArmed) ? [] : [...wires.keys()],
+			get: async () => [],
+			create: async (line, net = '') => {
+				const id = `w${++seq}`;
+				const w = makeWire(id, line, net);
+				wires.set(id, w);
+				if (dropWireOnReadback) dropArmed = true;
+				return w;
+			},
+			delete: async (ids) => {
+				for (const id of ids) wires.delete(id);
+				return true;
+			},
+		},
+	};
+	t.after(() => { globalThis.eda = prev; });
+	return { components, wires, u1, setDropWire: v => { dropWireOnReadback = v; dropArmed = false; } };
 }
+
+test('previewSheetEdit 与 applySheetEdit 支持活坐标接线、版本校验与失败仅撤销本次改动', async (t) => {
+	const { components, wires, u1, setDropWire } = createInMemorySheet(t);
+	const ops = [
+		{ op: 'place', model: 'R', ref: 'R1', x: 200, y: 120, value: '470Ω' },
+		{ op: 'wire', from: 'U1.1', to: 'R1.1', net: 'LED' },
+		{ op: 'set_value', ref: 'R1', value: '1000Ω' },
+	];
+	const preview = await previewSheetEdit('P1', 'F1', ops);
+	assert.equal(preview.canApply, true);
+	assert.deepEqual(preview.affectedRefs, ['R1', 'U1']);
+	assert.equal(components.size, 1);
+
+	// Reject stale version without modifying the sheet.
+	await assert.rejects(
+		applySheetEdit('P1', 'F1', 'sv1-deadbeef-00000000', ops),
+		e => e instanceof SheetVersionMismatch && e.code === 'sheet_version_mismatch',
+	);
+	assert.equal(components.size, 1);
+
+	// Move U1 pin right before apply: applySheetEdit must read the new live coordinates.
+	const p2 = await previewSheetEdit('P1', 'F1', ops);
+	u1.pins[0].x = 135;
+	u1.pins[0].y = 105;
+	// Moving U1 changes the sheetVersion, so stale preview version must be rejected.
+	await assert.rejects(
+		applySheetEdit('P1', 'F1', p2.sheetVersion, ops),
+		{ code: 'sheet_version_mismatch' },
+	);
+
+	// Fresh preview matches moved U1 and wires directly to the new live coordinate [135, 105].
+	const p3 = await previewSheetEdit('P1', 'F1', ops);
+	const applied = await applySheetEdit('P1', 'F1', p3.sheetVersion, ops);
+	assert.equal(applied.applied, 3);
+	assert.equal(components.size, 2);
+	assert.equal(wires.size, 1);
+	const [createdWire] = [...wires.values()];
+	assert.deepEqual(createdWire.line[0].slice(0, 2), [135, 105]);
+	const r1 = [...components.values()].find(c => c.ref === 'R1');
+	assert.equal(r1.props.Value, '1000Ω');
+
+	// Read-back failure rolls back ONLY the new component and wire created in this attempt.
+	const rollbackOps = [
+		{ op: 'place', model: 'R', ref: 'R2', x: 300, y: 120, value: '220Ω' },
+		{ op: 'wire', from: 'R1.2', to: 'R2.1', net: 'N2' },
+	];
+	const p4 = await previewSheetEdit('P1', 'F1', rollbackOps);
+	setDropWire(true);
+	await assert.rejects(applySheetEdit('P1', 'F1', p4.sheetVersion, rollbackOps), /未能从 EDA 回读/);
+	setDropWire(false);
+	assert.equal(components.size, 2);
+	assert.equal(wires.size, 1);
+	assert.ok([...components.values()].some(c => c.ref === 'R1'));
+	assert.ok(![...components.values()].some(c => c.ref === 'R2'));
+});

@@ -28,6 +28,11 @@ interface Snapshot {
 	native?: NativePage;
 	sim?: Simulation;
 	acceptance: boolean;
+	runState?: 'idle' | 'starting' | 'running' | 'paused' | 'stopping';
+	runId?: string;
+	sampleSeq?: number;
+	control?: string;
+	fault?: { message: string; hostState: string; solverState: string; at: string };
 	standalone: boolean;
 	hostActive: boolean;
 	playback?: 'pending' | 'linked';
@@ -453,6 +458,11 @@ export class PanelChannel {
 			file: state.image?.name ?? '',
 			emptyValues: integrated && !sim && !state.hostActive ? native?.emptyValues : undefined,
 			acceptance: state.acceptance,
+			runState: state.runState ?? (state.hostActive ? (state.paused ? 'paused' : 'running') : 'idle'),
+			runId: state.runId ?? null,
+			sampleSeq: state.sampleSeq ?? 0,
+			control: state.control ?? (native?.followHost ? 'eda' : undefined),
+			fault: state.fault ?? null,
 			...firmwareOptions(board.mcu, state.image),
 			...observations(board.mcu),
 			...(canDebug && {

@@ -4,7 +4,7 @@ import { bindInstruments, isAnalyzer } from './analyzer-device.ts';
 import { bindingModels } from './bindings.ts';
 import { convert, optionalModelPin } from './board.ts';
 import { solve } from './circuit.ts';
-import { labNetwork, readLabWires } from './lab-network.ts';
+import { computeSheetVersion, labNetwork, readLabWires, summarizeConnections } from './lab-network.ts';
 import { hasLabController, labKey, labParts, labVersion } from './lab-parts.ts';
 import { instruments, measuredNetworks, measuredPins } from './meters.ts';
 import { terminals } from './probes.ts';
@@ -35,7 +35,7 @@ export function assertLabItems(items: ISCH_PrimitiveComponent[]) {
 		throw new Error('请从 Prelude 器件库放置主控');
 }
 
-export function labBindings(board: Board) {
+export function labBindings(board: Board, sheetVersion?: string) {
 	const rows = board.parts.map((part) => {
 		const model = [...standard.values()].find(s => s.model === part.profile);
 		const pads: Record<string, string> = {};
@@ -47,7 +47,13 @@ export function labBindings(board: Board) {
 		});
 		return { uid: part.uid, ref: part.ref, pins, origin: 'lab', value: part.props.Value, choice: { profile: part.profile, pins: pads } };
 	});
-	return { readOnly: true, rows, models: bindingModels().filter(s => rows.some(row => row.choice.profile === s.id)) };
+	return {
+		readOnly: true,
+		rows,
+		models: bindingModels().filter(s => rows.some(row => row.choice.profile === s.id)),
+		...(sheetVersion ? { sheetVersion } : {}),
+		connections: summarizeConnections(board),
+	};
 }
 
 export async function readLabPage(items: ISCH_PrimitiveComponent[]) {
@@ -67,6 +73,7 @@ export async function readLabPage(items: ISCH_PrimitiveComponent[]) {
 	const profiles: Record<string, string> = {};
 	const refs = new Set<string>();
 	const groundPads: Terminal[] = [];
+	const versionParts: Parameters<typeof computeSheetVersion>[0] = [];
 	for (const item of items) {
 		const id = item.getState_PrimitiveId();
 		const ref = item.getState_Designator() || '';
@@ -91,6 +98,22 @@ export async function readLabPage(items: ISCH_PrimitiveComponent[]) {
 		const pins = await eda.sch_PrimitiveComponent.getAllPinsByPrimitiveId(id);
 		if (!pins?.length || pins.length !== (spec?.pins.length ?? new Set(native!.pins).size))
 			throw new Error(`${ref} 引脚数量与器件不匹配`);
+		versionParts.push({
+			id,
+			ref,
+			x: item.getState_X?.() ?? 0,
+			y: item.getState_Y?.() ?? 0,
+			rotation: item.getState_Rotation?.() ?? 0,
+			mirror: item.getState_Mirror?.() ?? false,
+			value: String(props.Value ?? ''),
+			model: spec?.model ?? native!.model,
+			pins: pins.map(pin => ({
+				number: String(pin.getState_PinNumber()),
+				name: pin.getState_PinName?.() ?? '',
+				x: pin.getState_X(),
+				y: pin.getState_Y(),
+			})),
+		});
 		ids.add(id);
 		if (native?.title === 'Rail' || native?.title === 'Ground') {
 			const rail = native.title === 'Rail';
@@ -153,6 +176,12 @@ export async function readLabPage(items: ISCH_PrimitiveComponent[]) {
 	// A short reference wire can terminate only on the instrument and
 	// a Ground. Keep these returns out of the assignable signal list.
 	const instrumentPads = [...pads, ...groundPads];
+	const versionWires = [...lines.entries()].map(([id, w]) => ({
+		id,
+		net: w.getState_Net() ?? '',
+		line: w.getState_Line(),
+	}));
+	const sheetVersion = computeSheetVersion(versionParts, versionWires, flags);
 	return {
 		board,
 		terminals: pads,
@@ -160,5 +189,7 @@ export async function readLabPage(items: ISCH_PrimitiveComponent[]) {
 		measured: measuredPins(board, tips, grounds),
 		measuredNets: measuredNetworks(board, tips, grounds),
 		resistorOrder: board.resistors.map(p => p.uid),
+		sheetVersion,
+		wireIds: [...lines.keys()],
 	};
 }

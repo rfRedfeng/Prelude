@@ -13,6 +13,8 @@ export class SheetDisplays {
 	private disabled = false;
 	private last = '';
 	private next = 0;
+	private runId?: string;
+	private sampleSeq = 0;
 	private tab: string;
 	private api: Canvas;
 	private placement: ReadonlyMap<string, DisplayPlacement>;
@@ -25,17 +27,27 @@ export class SheetDisplays {
 		this.warn = warn;
 	}
 
+	bindRun(runId: string) {
+		this.runId = runId;
+		this.sampleSeq = 0;
+		this.last = '';
+	}
+
 	private unavailable(reason: string) {
 		this.disabled = true;
 		this.warn(reason + '，可双击显示屏查看画面');
 	}
 
-	async refresh(read: () => DisplayFrame[], force = false) {
+	async refresh(read: () => DisplayFrame[], force = false, runId?: string, sampleSeq?: number) {
+		if (runId !== undefined && this.runId !== undefined && runId !== this.runId)
+			return;
+		if (sampleSeq !== undefined && sampleSeq < this.sampleSeq)
+			return;
 		if (this.disabled || this.pending || (!force && Date.now() < this.next))
 			return;
 		this.next = Date.now() + 80;
 		try {
-			this.pending = this.draw(read());
+			this.pending = this.draw(read(), sampleSeq);
 			await this.pending;
 		}
 		catch (error) {
@@ -46,7 +58,7 @@ export class SheetDisplays {
 		}
 	}
 
-	private async draw(frames: DisplayFrame[]) {
+	private async draw(frames: DisplayFrame[], sampleSeq?: number) {
 		if (!frames.length) return;
 		// A missing marker layer is normal on some simulation tabs. Rendering
 		// in an explicitly opened device inspector is independent of this layer.
@@ -63,8 +75,14 @@ export class SheetDisplays {
 		const marks = frames.flatMap(d => displayMarkers(d, this.placement.get(d.uid)!));
 		const color = { r: 24, g: 181, b: 206, alpha: 1 };
 		this.painted = await this.api.generateIndicatorMarkers(marks, color, 0.92, false, this.tab);
-		if (this.painted) this.last = key;
-		else this.disabled = true;
+		if (this.painted) {
+			this.last = key;
+			if (sampleSeq !== undefined)
+				this.sampleSeq = sampleSeq;
+		}
+		else {
+			this.disabled = true;
+		}
 	}
 
 	private async remove() {

@@ -218,12 +218,14 @@ async function integratedHost() {
 		};
 		h.edit = () => listeners.get('prelude-page-v1')?.();
 		h.control = cmd => bus.publish('prelude-control-v1', cmd);
+		let reqSeq = 0;
 		h.request = async (method, params = {}) => {
 			let reply;
-			const task = bus.subscribe('prelude-reply-v1', (data) => {
+			const id = `test-${++reqSeq}`;
+			const task = bus.subscribe('prelude-reply-v2', (data) => {
 				reply = data;
 			});
-			await bus.publish('prelude-request-v1', { id: 'test', method, params: { frame, ...params } });
+			await bus.publish('prelude-request-v2', { protocolVersion: 2, id, actionId: id, origin: 'mcp', method, params: { frame, ...params } });
 			task.cancel();
 			assert.ok(reply?.ok, reply?.error || messages.join('\n'));
 			return reply.data;
@@ -540,7 +542,7 @@ test('示例工程库与图页仪器', async (t) => {
 			const restored = launch(disk, await examplePage(name));
 			assert.deepEqual(await restored.files(), { U1: result.name });
 			try {
-				await restored.request('start');
+				await restored.request('start', { paused: true });
 				const capture = ref => restored.request('capture', { ref, ms: 200 });
 				await capture('LA1');
 				if (example === 'pwm') await capture('SC1');
@@ -705,7 +707,7 @@ test('宿主启停与面板共用图页求解器，重复事件不重启，其�
 	await page.menu('startPrelude');
 	await page.tick();
 	const local = await page.request('result');
-	assert.equal(local.control, 'prelude');
+	assert.equal(local.control, 'menu');
 	assert.deepEqual(page.states, ['RUNNING']);
 	await page.pull('SESSION_PAUSE', {});
 	await page.pull('SESSION_PAUSE', {});
@@ -717,7 +719,7 @@ test('宿主启停与面板共用图页求解器，重复事件不重启，其�
 	await page.pull('SESSION_RESUME', {});
 	await page.pull('SESSION_START', { netlist });
 	assert.equal((await page.request('result')).us, local.us);
-	assert.equal((await page.request('result')).control, 'prelude');
+	assert.equal((await page.request('result')).control, 'menu');
 	for (const key of ['project', 'frame']) {
 		const before = page[key];
 		page[key] = 'other';
@@ -734,12 +736,19 @@ test('宿主启停与面板共用图页求解器，重复事件不重启，其�
 	await page.control('startPrelude');
 	await page.pull('SESSION_STOP', {});
 	assert.equal((await page.request('status')).hostActive, false, '面板启动后无需等待顶部 START');
-	await page.request('start');
+	const mcpStarted = await page.request('start', { paused: true });
+	assert.ok(mcpStarted.runId);
+	// Under the unified runtime, host events act on the SAME runId.
+	await page.pull('SESSION_START', { netlist });
+	assert.equal((await page.request('status')).runId, mcpStarted.runId);
+	await page.pull('SESSION_RESUME', {});
+	assert.equal((await page.request('status')).state, 'running');
+	await page.pull('SESSION_PAUSE', {});
+	assert.equal((await page.request('status')).state, 'paused');
+	await page.pull('SESSION_STOP', {});
+	assert.equal((await page.request('status')).running, false);
+	assert.equal((await page.request('status')).state, 'idle');
 	const beforeMcp = page.states.length;
-	for (const kind of ['SESSION_START', 'SESSION_PAUSE', 'SESSION_RESUME', 'SESSION_STOP', 'SESSION_STATE_QUERY'])
-		await page.pull(kind, { netlist });
-	assert.equal((await page.request('status')).running, true);
-	await page.request('stop');
 	await button('debugStart');
 	assert.ok(page.readings.debug?.pc);
 	for (const kind of ['SESSION_START', 'SESSION_STOP', 'SESSION_STATE_QUERY']) await page.pull(kind, { netlist });
@@ -762,7 +771,7 @@ test('04 正式工程通过 MCP 绑定 F429 固件，无预设停点也能读 SR
 	const inspect = async () => (await page.request('page_debug', { uid, op: 'inspect', address: 0x20000000 })).debug;
 	let entry;
 	for (let run = 0; run < 2; run++) {
-		await page.request('start');
+		await page.request('start', { paused: true });
 		try {
 			const reset = await inspect();
 			entry ??= reset.pc;
@@ -821,7 +830,7 @@ test('内置示例选择 · 默认关闭外部文件权限时仍可重开 04', a
 	const open = (changes = {}) => launch(disk, { ...board, storage, ...changes });
 	const noFlashWarning = page => assert.doesNotMatch(page.messages.join('\n'), /Flash 暂不可用/);
 	const run = async (page) => {
-		await page.request('start');
+		await page.request('start', { paused: true });
 		try {
 			const result = await page.request('advance', { us: 250000 });
 			assert.ok(result.displays[0].on && result.displays[0].writes > 0);
@@ -973,7 +982,6 @@ test('Windows 联动按图框和序号确认，只有原生回执才改变运行
 	await assert.rejects(link('attach', 0, { project: 'wrong' }));
 	await assert.rejects(link('attach', 0, { frame: 'wrong' }));
 	assert.equal((await link('attach')).phase, 'stopped');
-	await assert.rejects(page.request('start'), /联动/);
 	const panel = action => page.control({ type: 'transport', slot: 0, uid: 'lab-U1', action });
 	await panel('startPrelude');
 	assert.equal((await page.request('status')).hostActive, false);

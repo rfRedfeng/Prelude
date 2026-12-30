@@ -56,7 +56,7 @@ export function activate(status?: string) {
 					return response;
 			}
 			if (q.method === 'status')
-				return { ...await currentPage(), running: false, hostActive: false, ready: false };
+				return { ...await currentPage(), running: false, hostActive: false, ready: false, state: 'idle', runId: null };
 			if (q.method !== 'convert')
 				throw new Error('请先在原图调用 cosim_convert');
 			const page = await authorizedSource(q);
@@ -72,7 +72,7 @@ export function activate(status?: string) {
 				throw e;
 			}
 		});
-	});
+	}, async () => ({ ...await currentPage(), running: false, hostActive: false, ready: false, state: 'idle', runId: null }));
 }
 export function placeTemperatureLab() {
 	return placeLab(false);

@@ -58,7 +58,7 @@ export function activateEngine(status?: string, ready?: (direct: boolean) => boo
 				}
 				if (!target) return;
 				if (kind === 'SESSION_STOP') page = undefined;
-				await eda.sys_MessageBus.publish(topic, { type: 'engine', kind, data: payload(kind, data ?? {}), ...target });
+				await eda.sys_MessageBus.publish(topic, { type: 'engine', origin: 'eda', kind, data: payload(kind, data ?? {}), ...target });
 			}).catch((error) => {
 				eda.sys_Message.showToastMessage('Prelude 未能联动当前图页 · ' + (error instanceof Error ? error.message : String(error)));
 			});

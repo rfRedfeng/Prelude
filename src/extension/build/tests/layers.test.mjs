@@ -48,7 +48,7 @@ test('引脚层和 F103 运行内核无法导入传感器、仪器、图纸或�
 		['../../kernel/stm32f1/hal/chip.ts', ['../../port.ts', '../target.ts', './pins.ts', './i2c.ts']],
 		['../../kernel/stm32f1/hal/pins.ts', []],
 		['../../kernel/stm32f1/hal/i2c.ts', []],
-		['../../kernel/stm32f1/target.ts', []],
+		['../../kernel/stm32f1/target.ts', ['../stm32-image.ts', '../stm32.ts']],
 	];
 	for (const [file, allowed] of paths) {
 		const { imports, editor } = inspect(file);

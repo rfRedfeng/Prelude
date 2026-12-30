@@ -283,11 +283,16 @@ export class NativePage {
 	ownsOutput = false;
 	stamp = 0;
 	last = '';
+	sheetVersion = '';
+	sourceVersion = '';
+	targetVersion = '';
 	constructor(map: Mapping, board: Board, design = plan(board)) {
 		this.map = map;
 		this.source = board;
 		this.board = board;
 		this.design = design;
+		if (!map.direct && map.wireState)
+			this.sourceVersion = map.wireState;
 	}
 
 	// Native ERC may block START altogether. Inspect Values only when the MCU
@@ -455,6 +460,45 @@ export class NativePage {
 		this.source = data.board;
 		this.map.mcu = data.board.mcu.id;
 		this.map.bodies = data.board.parts.filter(p => p !== data.board.mcu).map(p => ({ uid: p.uid, body: p.id }));
+		this.sheetVersion = data.sheetVersion;
+		this.targetVersion = data.sheetVersion;
+	}
+
+	syncStatus(sourceRaw?: { wires: { net: string; line: number[] | number[][] }[] }) {
+		if (this.map.direct) {
+			return {
+				direct: true,
+				synced: true,
+				sourceChanged: false,
+				targetChanged: false,
+				conflict: false,
+				sheetVersion: this.sheetVersion,
+				differences: [] as string[],
+			};
+		}
+		const differences: string[] = [];
+		const currentSource = sourceRaw
+			? JSON.stringify(sourceRaw.wires.map(w => canonicalWire({ line: Array.isArray(w.line[0]) ? (w.line as number[][]).flat() : w.line as number[], net: w.net })).sort())
+			: this.sourceVersion;
+		const sourceChanged = !!sourceRaw && currentSource !== this.sourceVersion;
+		const targetChanged = !!this.targetVersion && this.targetVersion !== this.map.wireState;
+		if (sourceChanged)
+			differences.push('源图接线与上次配对记录不一致');
+		if (targetChanged)
+			differences.push('仿真目标页接线与上次配对记录不一致');
+		const conflict = sourceChanged && targetChanged;
+		if (conflict)
+			differences.push('源图与仿真页同时存在改动，请核对后决定以哪一侧为准');
+		return {
+			direct: false,
+			synced: !sourceChanged && !targetChanged,
+			sourceChanged,
+			targetChanged,
+			conflict,
+			sourceVersion: currentSource,
+			targetVersion: this.targetVersion || this.map.wireState,
+			differences,
+		};
 	}
 
 	async rebuild() {
@@ -470,9 +514,11 @@ export class NativePage {
 		checkValues(items);
 		const { mapped: actual, devices, wireEnds, tips, grounds } = await instruments(items, new Set([map.mcu, ...map.bodies.map(b => b.body)]));
 		const wires = await instrumentWires(map.wires, this.design.wires, wireEnds, grounds);
-		if (wireState(wires) !== map.wireState) {
+		this.targetVersion = wireState(wires);
+		if (this.targetVersion !== map.wireState) {
 			check(wireEnds.length && wires.every((w, i) => matchesMeterLeads(this.design.wires[i], { line: w.getState_Line(), net: w.getState_Net() }, wireEnds)), '目标图接线已变，请重新转换');
 		}
+		this.sheetVersion = this.targetVersion;
 		const observed = await Promise.all(actual.map(async (p) => {
 			const pid = id(p);
 			const props = p.getState_OtherProperty();
@@ -514,8 +560,23 @@ export class NativePage {
 		await this.rebuild();
 		const order = (await parts()).map(p => this.map.bodies.find(b => b.body === id(p))?.uid).filter((uid): uid is string => !!uid && this.board.leds.some(p => p.uid === uid));
 		check(order.length === this.board.leds.length, '目标页缺少 LED');
-		if (order.length)
-			this.lights = channels(xml, order);
+		if (order.length) {
+			const ledItems = Array.from(xml.matchAll(/<item\s[^>]*itemtype="Led"[^>]*>/g), m => m[0]);
+			const byRef = new Map(this.board.leds.map(l => [l.ref, l.uid]));
+			const explicit = new Map<string, string>();
+			for (const entry of ledItems) {
+				const cid = entry.match(/CircId="(Led-\d+)"/)?.[1];
+				const label = entry.match(/(?:Designator|label|name)="([^"]+)"/i)?.[1];
+				if (cid && label && byRef.has(label)) {
+					const uid = byRef.get(label)!;
+					check(!explicit.has(uid), `网表灯体位号重复映射 ${label}`);
+					explicit.set(uid, cid);
+				}
+			}
+			this.lights = explicit.size === order.length && new Set(explicit.values()).size === order.length
+				? explicit
+				: channels(xml, order);
+		}
 		else check((this.board.pinSimulation || this.board.sensors.length || extraParts(this.board).length) && xml, '未识别仿真器件');
 		const switches = (await parts()).map(p => this.switchFor(id(p))).filter(p => !!p);
 		const controls = Array.from(xml.matchAll(/<item\s[^>]*itemtype="Switch"[^>]*>/g), m => m[0]);

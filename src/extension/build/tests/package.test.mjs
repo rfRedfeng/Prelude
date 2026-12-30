@@ -1583,11 +1583,11 @@ function rpcFor(h, sdk, frame = 'destination') {
 	async function request(method, params = {}, ok = true) {
 		const id = `accept-${++seq}`;
 		const replies = [];
-		const task = bus.subscribe('prelude-reply-v1', (r) => {
+		const task = bus.subscribe('prelude-reply-v2', (r) => {
 			replies.push(r);
 		});
 		try {
-			await bus.publish('prelude-request-v1', { id, method, params: method === 'status' ? {} : { frame, ...params } });
+			await bus.publish('prelude-request-v2', { protocolVersion: 2, id, actionId: id, origin: 'mcp', method, params: method === 'status' ? {} : { frame, ...params } });
 			for (let i = 0; !replies.length && i < 100; i++) await new Promise(resolve => setImmediate(resolve));
 			assert.equal(replies.length, 1, `${method} 应答数量异常 · ${h.messages.join(' / ')}`);
 			const [reply] = replies;
@@ -1878,14 +1878,15 @@ if (compat) {
 		await rpc('open', { ref: 'LA2' }, false);
 		assert.ok((await rpc('open', { ref: 'LA1' })).opened);
 		assert.equal(h.readings.phase, 'armed');
-		await rpc('start');
+		await rpc('start', { paused: true });
 		const { startedAt, segment } = await rpc('capture', { ref: 'LA1', ms: 100 });
 		const query = { ref: 'LA1', startedAt, id: segment.id, index: 0 };
 		await rpc('samples', query, false);
 		await rpc('advance', { us: 100000 });
 		const measured = await rpc('result');
 		assert.ok(measured.instruments[0].segment.done && measured.instruments[0].segment.count > 1);
-		assert.ok(h.readings.acceptance);
+		assert.equal(h.readings.runState, 'paused');
+		assert.ok(h.readings.runId);
 		const first = await rpc('samples', query);
 		assert.ok(first.rows.some(r => r[1] < 0.1 && r[2] === null && r[3] > 3));
 		await rpc('samples', { ...query, startedAt: 'old' }, false);
@@ -3265,23 +3266,31 @@ if (compat) {
 		assert.equal(models.find(m => m.id === sensor.profile)?.category, 'sensor');
 		await request('firmware', { example: 'thermal' });
 		assert.equal((await request('status')).running, false);
-		await request('start');
+		await request('start', { paused: true });
 		await request('advance', { frame: 'other', us: 100 }, false);
 		const initial = await request('result');
-		assert.equal(initial.mode, 'acceptance');
-		assert.equal(initial.clock, 'independent');
+		assert.equal(initial.mode, 'unified');
+		assert.equal(initial.clock, 'unified');
+		assert.equal(initial.state, 'paused');
+		assert.ok(initial.runId);
+		assert.ok(initial.sampleSeq >= 1);
 		assert.equal(initial.nativeErc, 'not-run');
 		assert.equal(initial.us, 0);
+		const runId = initial.runId;
+		let sampleSeq = initial.sampleSeq;
 		let reads = initial.sensor.reads;
 		let us = 0;
 		for (const [value, lit] of [[22.5, false], [30, true], [28, false]]) {
-			await request('input', { ref: sensor.ref, name: 'temperature', value });
-			await request('advance', { us: 200000 });
+			await request('input', { runId, ref: sensor.ref, name: 'temperature', value });
+			const stepped = await request('advance', { runId, us: 200000 });
 			us += 200000;
+			assert.equal(stepped.advancedUs, 200000);
+			assert.ok(stepped.sampleSeq > sampleSeq);
+			sampleSeq = stepped.sampleSeq;
 			await h.tick();
-			const result = await request('result');
+			const result = await request('result', { runId });
+			assert.equal(result.runId, runId);
 			assert.equal(result.us, us);
-			assert.equal(result.advancedUs, 200000);
 			assert.ok(result.sensor.reads > reads);
 			reads = result.sensor.reads;
 			assert.ok(result.uart.includes(`THERMO: T=${value.toFixed(2)} C GPIO7=${Number(lit)} LED=${lit ? 'ON' : 'OFF'}`));
@@ -3292,31 +3301,63 @@ if (compat) {
 			assert.ok(Math.abs(pin.volts - (lit ? 3.195 : 0)) < 0.005);
 			assert.ok(Math.abs(lamp.ma - (lit ? 3.514 : 0)) < 0.005);
 		}
-		await request('stop');
-		assert.equal((await request('status')).running, false);
-		assert.equal(frames.length, 0, '独立验收不能向顶部仿真发送原生波形');
-		await request('advance', { us: 100 }, false);
-		await request('start');
+		// Stale runId rejected on pause/stop.
+		await request('pause', { runId: 'stale-run' }, false);
+		await request('stop', { runId: 'stale-run' }, false);
+		// Legacy v1 status is read-only; v1 write is rejected with protocol_mismatch.
+		const bus = sdk.sys_MessageBus;
+		const v1Replies = [];
+		const v1Task = bus.subscribe('prelude-reply-v1', r => v1Replies.push(r));
+		try {
+			await bus.publish('prelude-request-v1', { id: 'v1-s', method: 'status', params: {} });
+			await bus.publish('prelude-request-v1', { id: 'v1-w', method: 'start', params: { frame } });
+			for (let i = 0; v1Replies.length < 2 && i < 100; i++) await new Promise(resolve => setImmediate(resolve));
+			assert.equal(v1Replies.length, 2);
+			assert.equal(v1Replies[0].ok, true);
+			assert.equal(v1Replies[0].data.writeBlocked, true);
+			assert.equal(v1Replies[1].ok, false);
+			assert.equal(v1Replies[1].code, 'protocol_mismatch');
+		}
+		finally {
+			v1Task.cancel();
+		}
+		// Host SESSION_START while already running keeps the same unified runId without resetting.
 		const hostStart = { netlist: '<circuit><item itemtype="Led" CircId="Led-20"/></circuit>' };
 		await h.pull('SESSION_START', hostStart);
-		assert.equal((await request('status')).running, true);
-		assert.equal((await request('status')).hostActive, false);
-		await request('stop');
+		assert.equal((await request('status')).runId, runId);
+		assert.equal((await request('result', { runId })).us, us);
+		// Resume -> tick -> pause -> stop using unified runId.
+		await request('resume', { runId });
+		await h.tick();
+		const runningRes = await request('result', { runId });
+		assert.ok(runningRes.us > us);
+		await request('pause', { runId });
+		const pausedUs = (await request('result', { runId })).us;
+		await h.tick();
+		assert.equal((await request('result', { runId })).us, pausedUs);
+		await request('stop', { runId });
+		assert.equal((await request('status')).running, false);
+		assert.equal((await request('status')).state, 'idle');
+		assert.equal(frames.length, 0, '未获原生独占确认时不能向顶部仿真发送原生波形');
+		await request('advance', { us: 100 }, false);
+		// Host-started unified session also responds to MCP status/result/pause.
 		await h.pull('SESSION_START', hostStart);
-		assert.equal((await request('status')).hostActive, true);
-		const firstHost = await request('result');
-		assert.equal(firstHost.clock, 'native');
-		assert.equal(firstHost.mode, 'playback');
+		const hostStatus = await request('status');
+		assert.equal(hostStatus.hostActive, true);
+		assert.ok(hostStatus.runId);
+		const firstHost = await request('result', { runId: hostStatus.runId });
+		assert.equal(firstHost.clock, 'unified');
+		assert.equal(firstHost.mode, 'unified');
 		await h.tick();
 		const next = await request('status');
 		assert.equal(next.hostClock.phase, 'running');
 		assert.ok(next.hostClock.us > firstHost.us);
 		await h.pull('SESSION_PAUSE', {});
-		assert.equal((await request('result')).paused, true);
+		assert.equal((await request('result', { runId: hostStatus.runId })).paused, true);
 		await h.tick();
-		assert.equal((await request('result')).us, next.hostClock.us);
-		await request('advance', { us: 100 }, false);
-		await request('start', {}, false);
+		assert.equal((await request('result', { runId: hostStatus.runId })).us, next.hostClock.us);
+		await request('advance', { runId: hostStatus.runId, us: 100 }, false);
+		assert.equal((await request('start')).idempotent, true);
 		await h.pull('SESSION_STOP', {});
 		assert.equal((await request('status')).hostActive, false);
 		assert.equal(writes(), before);

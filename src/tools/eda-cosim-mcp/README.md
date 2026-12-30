@@ -4,21 +4,22 @@
 
 `initialize` 返回的 `serverInfo.version` 与同一源码版本的 Prelude 插件同步。该值表示本地适配器的版本，不代表当前客户端已安装的版本。`protocolVersion` 仍按 MCP 协议协商。
 
-## 接口和时钟
+## 接口和统一运行时（协议 v2）
 
-本地适配器提供 17 个工具。以 `--list` 及[参数定义](contracts.py)核对字段。
+本地适配器提供 **23 个工具**（通过 `prelude-request-v2` / `prelude-reply-v2` 与插件唯一图页控制器通信，`protocolVersion: 2`）。旧版 v1 插件仅允许 `cosim_status` 做只读探测，所有写/控制命令均拒写。以 `--list` 及[参数定义](contracts.py)核对字段。
 
 | 用途 | 工具 |
 | --- | --- |
 | 定位与状态 | `cosim_sessions`、`cosim_status` |
 | 空白仿真页 | `cosim_place_thermal` |
 | 原图与仿真页 | `cosim_convert`、`cosim_bindings`、`cosim_apply`、`cosim_preflight` |
-| 器件窗口、固件 | `cosim_open`、`cosim_firmware` |
-| 独立验收 | `cosim_start`、`cosim_input`、`cosim_advance`、`cosim_result`、`cosim_stop` |
+| 图纸编辑与回读 | `cosim_sheet_preview`、`cosim_sheet_apply` |
+| 器件窗口、固件 | `cosim_open`、`cosim_firmware`、`cosim_cancel_upload` |
+| 统一运行控制 | `cosim_start`、`cosim_pause`、`cosim_resume`、`cosim_input`、`cosim_advance`、`cosim_result`、`cosim_stop`、`cosim_close_page` |
 | 主控调试 | `cosim_page_debug` |
 | 分段电压采集 | `cosim_capture`、`cosim_samples` |
 
-`running` 仅指独立验收，`hostActive` 表示图页会话。`hostClock.control` 和结果的 `control` 为 `prelude` 时由主控面板或菜单启动，为 `eda` 时跟随宿主事件。两者均使用 Prelude 求解时间，`clock:native` 为保留的图页模式标识，不保证与 EDA 工具栏读数相同。在匹配的活动页返回 `hostClock.phase` 和 `hostClock.us`。阶段为 `inactive`、`starting`、`running`、`paused` 或 `stalled`。用两次读数确认时间是否前进。Prelude 已运行时可用 `cosim_input` 按位号调整传感器的温湿度，用 `cosim_result` 读取 `clock:native` 的结果。等待固件完成新的一次测量。此时不能用 `cosim_advance` 推进，也不接受修改电阻或开关。独立验收则为 `clock:independent`，不代表客户端原生 ERC 已通过或灯体动画已展示。
+五个入口（EDA 顶部、Prelude 菜单、主控面板、MCP、`cosim eda` CLI）共享同一个 `Controller` 运行状态机（`idle -> starting -> running <-> paused -> stopping -> idle`）和唯一的 `runId` / `sampleSeq`。`cosim_start` 支持可选 `paused=true` 停在 0 µs 暂停态；`cosim_stop`、`cosim_pause`、`cosim_resume`、`cosim_input`、`cosim_advance`、`cosim_result`、`cosim_capture`、`cosim_samples`、`cosim_page_debug` 均支持传入 `runId` 防止误控旧运行。`cosim_cancel_upload` 仅取消未完成的固件上传，`cosim_close_page` 才解除图页绑定。`mode` 与 `clock` 均为 `unified`。
 
 ## 图页调试
 

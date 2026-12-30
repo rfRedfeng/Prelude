@@ -4,11 +4,13 @@ import { fileURLToPath } from 'node:url';
 
 // Keep desktop access opt-in at process startup. The Python adapter owns the
 // existing validation, firmware transfer and lazy connection to the EDA host.
-export async function openEditor(version) {
+export async function openEditor(version, { origin = 'mcp' } = {}) {
   const python = process.env.PRELUDE_PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
   const adapter = fileURLToPath(new URL('../eda-cosim-mcp/server.py', import.meta.url));
   const child = spawn(python, ['-B', adapter, '--stdio'], {
-    stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true,
+    stdio: ['pipe', 'pipe', 'inherit'],
+    windowsHide: true,
+    env: { ...process.env, PRELUDE_ORIGIN: origin },
   });
   const closed = new Promise(resolve => child.once('close', resolve));
   const replies = createInterface({ input: child.stdout, crlfDelay: Infinity })[Symbol.asyncIterator]();

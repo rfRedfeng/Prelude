@@ -41,7 +41,7 @@ args = ["D:/Prelude/src/tools/cosim-mcp/server.mjs", "--eda", "--resources", "D:
 
 - 使用 Node.js 24.14+ 的 24.x。`--resources` 指向与固件清单匹配的资源目录。按键灯示例可改为含有 `button.bin` 与 `stm32f103.wasm` 的目录。
 - `--eda` 授予图页访问能力。需 Python 3.10+，解释器位置可用 `PRELUDE_PYTHON` 指定。使用图页前启用嘉立创专业版中的 Prelude，客户端安装在非默认位置时设置 `LCEDA_PRO_EXE`。
-- 重启连接，通过 `tools/list` 可看到 28 个工具。仅做本地验证时去掉 `--eda`，无需 Python，客户端无法通过请求自行开启图页权限。
+- 重启连接，通过 `tools/list` 可看到 34 个工具（11 个离线电路工具 + 23 个图页控制器 v2 工具）。仅做本地验证时去掉 `--eda`，无需 Python，客户端无法通过请求自行开启图页权限。
 
 ### 自动验收和调试固件
 
@@ -62,11 +62,11 @@ node src/tools/debug/demo.mjs c6-gpio
 
 继续使用上面的连接。读取工程数据前确认分享范围。图页操作超时后先检查工程状态，避免重复写入。
 
-1. `cosim_sessions` → `cosim_status` 定位窗口、工程和图框。用 `cosim_bindings` 核对实例与网络，`cosim_preflight` 预检。转换、放置或应用映射会写图，只在获准的工程副本上使用。
-2. 若需恢复内置程序，先确认图页未在运行且有写入授权。给 `cosim_firmware` 指定 `session`、`frame`、主控 `ref` 和 `example`。01、02、03 的值分别为 `thermal`、`pwm`、`displays`，[04 F429 综合实验](buses.md)用 `buses`。导入自编固件时，用 `path` 替代 `example`。STM32 接受 `.bin` 和 Intel HEX `.hex`，ESP 使用合并 BIN。图页 MCP 输入文件上限为 4 MiB。固件绑定和开始运行分开操作。
-3. 如果 `hostActive` 为真且图页已就绪，检查 `cosim_status` 中的 `hostClock.control`。`prelude` 表示从主控面板或「Prelude → 运行」启动，`eda` 表示由原生播放事件启动。这个字段只记录启动来源。用 `hostClock.phase`、`hostClock.us` 和 `cosim_result` 核对 Prelude 的实际进度。4.1.128 的原生播放栏不会跟随扩展状态通知。若使用了[可选 Windows 助手](troubleshooting.md#顶部播放与联算)，请先停止两端并退出助手，再切换到 MCP 独立验收。
-4. 要由 MCP 独立控制该页，调用 `cosim_start`，用 `cosim_input` 改变输入。`cosim_advance` 的 `us` 是本次推进的**相对增量**。用 `cosim_result` 看日志和电流，必要时用 `cosim_capture`、`cosim_samples` 读取分段电压。
-5. 图页支持 `pageDebug` 且主控有调试能力时，用 `cosim_page_debug` 的 `inspect`、`step`、`runToPC` 检查指定 UID。最后 `cosim_stop`。图页运行、手动调试和 MCP 验收互斥。
+1. `cosim_sessions` → `cosim_status` 定位窗口、工程、图框、`protocolVersion=2`、`sheetVersion` 与统一状态（`state`、`runId`、`sampleSeq`）。用 `cosim_bindings` 核对实例、网络和连接摘要，`cosim_preflight` 预检。直接绘制的仿真页可用 `cosim_sheet_preview` 预览增删改线，再用 `cosim_sheet_apply`（携带 `sheetVersion`）事务写入并回读核对。
+2. 若需恢复内置程序，先确认图页 `state=idle` 且有写入授权。给 `cosim_firmware` 指定 `session`、`frame`、主控 `ref` 和 `example`。01、02、03 的值分别为 `thermal`、`pwm`、`displays`，[04 F429 综合实验](buses.md)用 `buses`。导入自编固件时，用 `path` 替代 `example`。STM32 接受 `.bin` 和 Intel HEX `.hex`，ESP 使用合并 BIN。取消未完成的上传请用 `cosim_cancel_upload`。
+3. 五个入口（EDA 顶部、Prelude 菜单、主控面板、MCP、`cosim eda` CLI）共享同一个图页控制器与 `runId`。用 `cosim_start`（可选 `paused=true` 停在 0 µs 暂停态）、`cosim_pause`、`cosim_resume`、`cosim_stop`（带 `runId` 仅停自己拥有的运行）控制同一次仿真。解除图页绑定请用 `cosim_close_page`。
+4. 在已暂停且非宿主托管的统一运行中，可用 `cosim_advance` 按相对微秒增量推进，或用 `cosim_page_debug` 的 `inspect`、`step`、`runToPC` 检查指定 UID。`cosim_input` 与 `cosim_result`（含 `mode=unified`、`clock=unified`、`sampleSeq`）直接作用于同一运行。
+5. CLI 亦可直接复用同一图页适配器：`node cli/cosim.mjs eda status --session S`、`node cli/cosim.mjs eda start --session S --frame F --paused true`、`node cli/cosim.mjs eda stop --session S --frame F --runId <id>`。CLI 退出仅关闭本地桥接，不停止 EDA 内的运行，断联绝不降级离线。
 
 **给 AI 的任务示例**
 

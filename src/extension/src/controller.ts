@@ -1,4 +1,4 @@
-import type { Request } from './automation.ts';
+import type { ActionReceipt, Origin, Request, RunState } from './automation.ts';
 import type { Board } from './board.ts';
 import type { Input, Variation } from './environment.ts';
 import type { ImageCommand } from './firmware-files.ts';
@@ -6,7 +6,8 @@ import type { Image } from './firmware.ts';
 import type { NativePage } from './native.ts';
 import type { Plan } from './port-engine.ts';
 import type { Simulation } from './session.ts';
-import { adjust } from './adjustments.ts';
+import { adjust, adjustLoad } from './adjustments.ts';
+import { advanceInstructions, inspectClock, inspectCore, readRam } from '../../core/runtime/debug.ts';
 import type { GeneratorConfig } from '../../core/devices/signal-generator.ts';
 import { generatorConfig, generatorProfile } from '../../core/devices/signal-generator.ts';
 import { isAnalyzer } from './analyzer-device.ts';
@@ -42,6 +43,8 @@ import { busAdapter, definition } from './registry.ts';
 import { isScope } from './scope-device.ts';
 import { RemoteCoordinator } from './remote.ts';
 import { readPage } from './sheet.ts';
+import type { SramRequest } from './readings.ts';
+import { observations, sramReading } from './readings.ts';
 import { meterPins, WireEngine } from './signals/engine.ts';
 import { EmptyValues } from './simulation-values.ts';
 import { standalonePlan } from './standalone.ts';
@@ -106,6 +109,13 @@ export class Controller {
 		},
 		view: this.draft ?? this.native,
 		host: this.hostActive || !!this.sim || !!this.native?.connected,
+		runState: this.runState,
+		runId: this.runId,
+		lastRunId: this.lastRunId,
+		runControl: this.runControl,
+		sampleSeq: this.sampleSeq,
+		fault: this.fault,
+		lastAction: this.lastAction,
 		playback: this.hostActive ? this.sim : undefined,
 		stalled: this.ticker.stalled,
 		paused: this.paused,
@@ -126,6 +136,22 @@ export class Controller {
 				this.history.record(`${part.ref} 绑定镜像 · ${image.name}`);
 			this.sendReadings();
 		},
+		startRun: (origin, options) => this.startRun(origin, options),
+		pauseRun: (origin, expectedRunId) => this.pauseRun(origin, expectedRunId),
+		resumeRun: (origin, expectedRunId) => this.resumeRun(origin, expectedRunId),
+		stopRun: (origin, expectedRunId) => this.stopRun(origin, expectedRunId),
+		closePage: async () => {
+			const frame = this.native?.map.frame ?? this.draft?.frame;
+			const prevRunId = this.runId ?? null;
+			await this.dispose();
+			return { closed: true, frame, stoppedRunId: prevRunId };
+		},
+		advanceRun: (us, expectedRunId) => this.advanceRun(us, expectedRunId),
+		debugRun: (uid, op, core, address, expectedRunId) => this.debugRun(uid, op, core, address, expectedRunId),
+		inputRun: (ref, name, value, expectedRunId) => this.inputRun(ref, name, value, expectedRunId),
+		resultRun: (memory, expectedRunId) => this.resultRun(memory, expectedRunId),
+		captureRun: (ref, ms, expectedRunId) => this.captureRun(ref, ms, expectedRunId),
+		samplesRun: (ref, startedAt, id, index, expectedRunId) => this.samplesRun(ref, startedAt, id, index, expectedRunId),
 	}));
 
 	private panels = new PanelChannel(this.history, () => ({
@@ -134,8 +160,13 @@ export class Controller {
 		image: this.image,
 		images: this.firmware.images,
 		flashFaults: this.firmware.faults,
-		sim: this.sim ?? this.remote.current,
-		acceptance: this.remote.running,
+		sim: this.sim,
+		acceptance: false,
+		runState: this.runState,
+		runId: this.runId,
+		sampleSeq: this.sampleSeq,
+		control: this.native?.followHost ? 'eda' : this.runControl,
+		fault: this.fault,
 		busy: this.disposed || this.transferring || this.waitingForUpdate,
 		wiringEdited: this.wiringEdited,
 		standalone: this.standalone,
@@ -151,6 +182,16 @@ export class Controller {
 
 	private electrical = defaults();
 	private hostActive = false;
+	private runState: RunState = 'idle';
+	private runId?: string;
+	private lastRunId?: string;
+	private runControl?: Origin;
+	private sampleSeq = 0;
+	private runSeq = 0;
+	private startGeneration = 0;
+	private advancing = false;
+	private fault?: { message: string; hostState: string; solverState: string; at: string };
+	private lastAction?: ActionReceipt;
 	private playback = new NativePlayback(tell);
 	private debugOwner?: string;
 	private hostRevision = 0;
@@ -177,11 +218,11 @@ export class Controller {
 					if (!view || this.disposed || this.transferring || this.waitingForUpdate)
 						return;
 					if (command.action === 'poll')
-						return panel.receive(command, this.panels.slots, view.board, this.sim ?? this.remote.current, false);
+						return panel.receive(command, this.panels.slots, view.board, this.sim, false);
 					return this.enqueue(async () => {
 						if (this.disposed || this.native !== view || !await view.active())
 							return;
-						panel.receive(command, this.panels.slots, view.board, this.sim, this.remote.running || this.wiringEdited || (this.hostActive && !this.sim));
+						panel.receive(command, this.panels.slots, view.board, this.sim, this.wiringEdited || (this.hostActive && !this.sim));
 					});
 				}
 				if (command.type === 'rpc')
@@ -197,8 +238,8 @@ export class Controller {
 						// drawing can change while the host is dispatching the event.
 						if (view !== this.native || this.waitingForUpdate || this.transferring || !await view.active()) return;
 						const kind = command.kind;
-						if (this.remote.running || this.debugOwner) {
-							if (kind === 'SESSION_START') tell('请先结束当前调试或 MCP 验收，再从顶部启动联算');
+						if (this.debugOwner) {
+							if (kind === 'SESSION_START') tell('请先结束当前调试，再从顶部启动联算');
 							return;
 						}
 						if (kind === 'SESSION_STATE_QUERY') {
@@ -206,9 +247,13 @@ export class Controller {
 							return;
 						}
 						if (kind === 'SESSION_START') {
-							if (this.hostActive) return;
+							if (this.hostActive || this.runState === 'running' || this.runState === 'paused') return;
+							this.runControl = 'eda';
+							this.runId = `run-${++this.runSeq}-${Date.now().toString(36)}`;
+							this.sampleSeq = 0;
+							this.runState = 'starting';
 						}
-						else if (!this.hostActive) {
+						else if (!this.hostActive && this.runState === 'idle') {
 							if (kind === 'SESSION_STOP') this.playback.observe(kind, 'stopped');
 							return;
 						}
@@ -222,8 +267,6 @@ export class Controller {
 				return this.enqueue(async () => {
 					if (!this.native || !await this.native.active())
 						return;
-					if (this.remote.running && command.type !== 'select' && command.type !== 'acquisition' && command.type !== 'pinGuide')
-						return tell('正在进行 MCP 验收，请先结束验收再修改');
 					if (command.type === 'select')
 						this.history.select(command.uid);
 					const sim = this.sim;
@@ -293,7 +336,7 @@ export class Controller {
 						return void await this.monitor('@meter');
 					if (integrated && command.type === 'acquisition' && instrument) {
 						try {
-							if (!this.native.connected && !this.remote.running)
+							if (!this.native.connected && this.runState === 'idle')
 								await this.refreshAnalyzer();
 							const device = this.native.instrument(owner);
 							if (!device || !device.clips.some(c => c.channel === 'GND') || device.clips.length < 2)
@@ -469,7 +512,7 @@ export class Controller {
 	// A valid page may still have a sensor without bus lines or a loose probe.
 	async inspectSelected(uid: string) {
 		const view = this.native;
-		const editing = !!view?.map.direct && !view.connected && !this.remote.running;
+		const editing = !!view?.map.direct && !view.connected && this.runState === 'idle';
 		if (editing) {
 			const meter = view.instrument(uid);
 			if (meter && (meter.clips.length < 2 || !meter.clips.some(pin => pin.channel === 'GND'))
@@ -493,11 +536,11 @@ export class Controller {
 
 	async monitor(uid = this.history.selected, refreshed = false) {
 		try {
-			if (integrated && this.native && !this.hostActive && !this.remote.running
+			if (integrated && this.native && !this.hostActive && this.runState === 'idle'
 				&& this.native.board.controllers.some(c => c.part.uid === uid) && !await this.native.active(true)) {
 				return;
 			}
-			if (!refreshed && this.native && this.native.instrument(uid) && !this.native.connected && !this.remote.running)
+			if (!refreshed && this.native && this.native.instrument(uid) && !this.native.connected && this.runState === 'idle')
 				await this.refreshAnalyzer();
 			return await this.panels.show(uid);
 		}
@@ -553,7 +596,7 @@ export class Controller {
 				// During repeat placement Pro can expose the next cursor preview
 				// with the same designator. Inspect only on an intentional second
 				// click. Start and preflight still validate the entire drawing.
-				const editing = integrated && !view.connected && !this.remote.running;
+				const editing = integrated && !view.connected && this.runState === 'idle';
 				if (editing && !doubleClick())
 					return;
 				if (view.map.direct && editing) {
@@ -577,7 +620,7 @@ export class Controller {
 				let sw = view.switchFor(ids[0]);
 				if (!part && sim?.engine && view.connected && !view.followHost)
 					sw = await view.switchForDesignator(ids[0]);
-				if (!part && !sw && integrated && !view.connected && !this.remote.running && !view.instruments.some(item => item.body.id === primitive)) {
+				if (!part && !sw && integrated && !view.connected && this.runState === 'idle' && !view.instruments.some(item => item.body.id === primitive)) {
 					// Host library placement may not generate a primitive event.
 					const items = await eda.sch_PrimitiveComponent.getAll('part' as ESCH_PrimitiveComponentType, false);
 					const item = items.find(p => p.getState_PrimitiveId() === primitive);
@@ -623,6 +666,344 @@ export class Controller {
 		return !this.hostActive ? 'stopped' : this.paused ? 'paused' : 'running';
 	}
 
+	private assertRunId(expectedRunId?: string, allowIdle = false) {
+		if (!expectedRunId)
+			return;
+		if (!this.runId) {
+			if (allowIdle && this.lastRunId === expectedRunId)
+				return;
+			throw Object.assign(new Error('当前没有活动运行，运行编号已失效'), { code: 'run_mismatch' });
+		}
+		if (this.runId !== expectedRunId)
+			throw Object.assign(new Error('运行编号不匹配，拒绝操作旧运行'), { code: 'run_mismatch' });
+	}
+
+	private recordAction(origin: Origin, method: string, status: ActionReceipt['status'], message?: string, code?: string) {
+		this.lastAction = {
+			actionId: `${origin}-${method}-${Date.now().toString(36)}`,
+			origin,
+			method,
+			status,
+			runId: this.runId,
+			state: this.runState,
+			sampleSeq: this.sampleSeq,
+			hostState: this.native?.followHost ? (this.paused ? 'paused' : 'running') : 'detached',
+			solverState: this.fault ? 'fault' : !this.sim ? 'idle' : this.paused ? 'paused' : 'running',
+			...(code ? { code } : {}),
+			...(message ? { message } : {}),
+			at: new Date().toISOString(),
+		};
+	}
+
+	async startRun(origin: Origin, options: { paused?: boolean; netlist?: string } = {}) {
+		const view = this.native;
+		if (!view)
+			throw new Error('请先打开已绑定的仿真页');
+		if (this.runState === 'running' || this.runState === 'paused') {
+			return {
+				idempotent: true,
+				runId: this.runId,
+				state: this.runState,
+				sampleSeq: this.sampleSeq,
+				control: view.followHost ? 'eda' : (this.runControl ?? origin),
+				paused: this.paused,
+				startedAt: this.history.run?.startedAt,
+				sheetVersion: view.sheetVersion || undefined,
+			};
+		}
+		if (this.runState === 'starting') {
+			return {
+				pending: true,
+				runId: this.runId,
+				state: 'starting',
+				sampleSeq: this.sampleSeq,
+			};
+		}
+		const generation = ++this.startGeneration;
+		const id = `run-${++this.runSeq}-${Date.now().toString(36)}`;
+		this.runId = id;
+		this.runControl = origin;
+		this.runState = 'starting';
+		this.sampleSeq = 0;
+		this.fault = undefined;
+		this.recordAction(origin, 'start', 'pending');
+		try {
+			await this.integratedEvent(view, 'SESSION_START', options.netlist ? { netlist: options.netlist } : {}, ++this.hostRevision, origin !== 'eda', {
+				paused: options.paused === true,
+				generation,
+				throwOnError: true,
+			});
+			if (this.startGeneration !== generation || !this.sim) {
+				this.recordAction(origin, 'start', 'rejected', '启动已被停止请求取消');
+				throw new Error('启动已被停止请求取消');
+			}
+			this.recordAction(origin, 'start', 'completed');
+			return this.resultRun();
+		}
+		catch (error) {
+			if (this.startGeneration === generation) {
+				const message = error instanceof Error ? error.message : String(error);
+				this.fault = { message, hostState: 'detached', solverState: 'fault', at: new Date().toISOString() };
+				this.recordAction(origin, 'start', 'rejected', message);
+			}
+			throw error;
+		}
+		finally {
+			this.schedule();
+			this.sendReadings();
+		}
+	}
+
+	async pauseRun(origin: Origin, expectedRunId?: string) {
+		this.assertRunId(expectedRunId);
+		if (this.runState === 'idle' || !this.sim)
+			throw new Error('当前没有运行中的仿真');
+		if (this.runState === 'paused')
+			return this.resultRun();
+		await this.integratedEvent(this.native!, 'SESSION_PAUSE', {}, this.hostRevision, origin !== 'eda');
+		this.recordAction(origin, 'pause', 'completed');
+		this.schedule();
+		this.sendReadings();
+		return this.resultRun();
+	}
+
+	async resumeRun(origin: Origin, expectedRunId?: string) {
+		this.assertRunId(expectedRunId);
+		if (this.runState === 'idle' || !this.sim)
+			throw new Error('当前没有运行中的仿真');
+		if (this.runState === 'running')
+			return this.resultRun();
+		await this.integratedEvent(this.native!, 'SESSION_RESUME', {}, this.hostRevision, origin !== 'eda');
+		this.recordAction(origin, 'resume', 'completed');
+		this.schedule();
+		this.sendReadings();
+		return this.resultRun();
+	}
+
+	async stopRun(origin: Origin, expectedRunId?: string) {
+		if (expectedRunId) {
+			if (this.runId && this.runId !== expectedRunId)
+				throw Object.assign(new Error('运行编号不匹配，拒绝停止其他运行'), { code: 'run_mismatch' });
+			if (!this.runId) {
+				if (this.lastRunId === expectedRunId)
+					return { stopped: true, alreadyStopped: true, runId: expectedRunId, state: 'idle', hostActive: false };
+				throw Object.assign(new Error('运行编号不匹配，拒绝停止未知运行'), { code: 'run_mismatch' });
+			}
+		}
+		this.startGeneration++;
+		const previousRunId = this.runId ?? this.lastRunId ?? null;
+		if (this.runState === 'idle' && !this.hostActive && !this.sim) {
+			this.recordAction(origin, 'stop', 'completed');
+			return { stopped: true, alreadyStopped: true, runId: previousRunId, state: 'idle', hostActive: false };
+		}
+		this.runState = 'stopping';
+		await this.firmware.checkpoint(this.sim);
+		await this.halt();
+		if (this.native) {
+			await this.native.reset();
+			this.prepared = this.native.board;
+		}
+		this.recordAction(origin, 'stop', 'completed');
+		this.schedule();
+		this.sendReadings();
+		return { stopped: true, runId: previousRunId, state: this.runState, hostActive: false };
+	}
+
+	async advanceRun(us: number, expectedRunId?: string) {
+		this.assertRunId(expectedRunId);
+		const sim = this.sim;
+		const view = this.native;
+		if (!sim?.engine || !view || this.runState !== 'paused')
+			throw new Error('仅允许在已暂停的统一运行中推进时间');
+		if (view.followHost)
+			throw new Error('当前由宿主时钟驱动且无法同步推进，已拒绝');
+		if (this.advancing)
+			throw new Error('当前正在推进仿真时钟');
+		if (!Number.isSafeInteger(us) || us < 1 || us > 250000)
+			throw new Error('每次推进 1 ～ 250000 整数微秒');
+		this.advancing = true;
+		const activeRunId = this.runId;
+		try {
+			const start = sim.cpu.cycles();
+			const mhz = sim.cpu.cycles_per_us();
+			const end = start + us * mhz;
+			let now = start;
+			const wasPaused = sim.engine.paused;
+			sim.engine.paused = false;
+			try {
+				while (now < end) {
+					if (this.sim !== sim || this.runId !== activeRunId)
+						throw new Error('推进期间运行已停止');
+					const steps = (end - now) / (sim.engine.stepUs * mhz);
+					runInterval(sim, steps, false);
+					const next = sim.cpu.cycles();
+					if (next <= now || next > end || !Number.isSafeInteger(next))
+						throw new Error('仿真时钟未按预期推进');
+					now = next;
+				}
+			}
+			finally {
+				sim.engine.paused = wasPaused;
+			}
+			const advancedUs = (now - start) / mhz;
+			this.sampleSeq++;
+			this.history.sample(sim);
+			await view.renderDisplays(sim, true);
+			this.sendReadings();
+			return { ...this.resultRun(), advancedUs };
+		}
+		finally {
+			this.advancing = false;
+		}
+	}
+
+	async debugRun(uid: string, op: 'inspect' | 'step' | 'runToPC', core = 0, address?: number, expectedRunId?: string) {
+		this.assertRunId(expectedRunId);
+		const sim = this.sim;
+		const view = this.native;
+		if (!sim || !view || this.runState !== 'paused')
+			throw new Error('仅允许在已暂停的统一运行中调试');
+		if (op !== 'inspect' && view.followHost)
+			throw new Error('当前由宿主时钟驱动且无法同步单步，已拒绝');
+		const engine = sim.engine;
+		const cpu = sim.processors?.find(p => p.binding.part.uid === uid)?.cpu;
+		const debug = cpu?.debug;
+		if (!cpu || !debug || !(engine instanceof WireEngine))
+			throw new Error('请指定已加载调试内核的主控 UID');
+		if (!['inspect', 'step', 'runToPC'].includes(op) || (op === 'step' && address !== undefined))
+			throw new Error('无效的调试操作或参数');
+		if (op === 'runToPC' && (!debug.pc || typeof address !== 'number' || !Number.isSafeInteger(address)
+			|| address < 0 || address > 0xffffffff || address % (debug.pcAlignment ?? 1)))
+			throw new Error('指令地址无效或未对齐');
+		const before = inspectCore(debug, core);
+		const memory = op === 'inspect' && address !== undefined ? readRam(debug, address, 16) : undefined;
+		let progress;
+		const start = cpu.cycles();
+		if (op !== 'inspect') {
+			if (this.advancing)
+				throw new Error('当前正在推进仿真时钟');
+			this.advancing = true;
+			try {
+				const target = address === undefined ? undefined : { address, maxSteps: 1000 };
+				progress = advanceInstructions(cpu, until => {
+					engine.runUntil(sim, until);
+					if (cpu.fault) throw Error(cpu.fault);
+				}, target, core);
+				this.sampleSeq++;
+				this.history.sample(sim);
+				await view.renderDisplays(sim, true);
+				this.sendReadings();
+			}
+			finally {
+				this.advancing = false;
+			}
+		}
+		const advancedUs = (cpu.cycles() - start) / cpu.cycles_per_us();
+		const snapshot = progress ? inspectCore(debug, core) : before;
+		return {
+			...this.resultRun(),
+			advancedUs,
+			debug: {
+				uid, coreCount: debug.coreCount ?? 1, pcAlignment: debug.pcAlignment ?? 1, ram: debug.ram,
+				...snapshot, clock: inspectClock(cpu, snapshot.registers), memory, progress,
+			},
+		};
+	}
+
+	async inputRun(ref: string, name: string, value: number, expectedRunId?: string) {
+		this.assertRunId(expectedRunId);
+		const sim = this.sim;
+		if (!sim || (this.runState !== 'running' && this.runState !== 'paused'))
+			throw new Error('请先启动仿真');
+		const resistor = sim.board.resistors.find(p => p.ref === ref);
+		if (resistor) {
+			if (name !== 'ohms')
+				throw new Error('电阻仅接受 ohms');
+			adjustLoad(sim, resistor.uid, value);
+			this.sendReadings();
+			return this.resultRun();
+		}
+		const sw = sim.board.switches.find(p => p.ref === ref);
+		if (sw) {
+			if (name !== 'closed' || (value !== 0 && value !== 1))
+				throw new Error('开关仅接受 closed = 0 或 1');
+			if (sim.closed.has(sw.uid) !== Boolean(value))
+				sim.toggle(sw.uid);
+			this.history.record(`${sw.ref} ${value ? '联算闭合' : '联算断开'}`);
+			this.sendReadings();
+			return this.resultRun();
+		}
+		const part = sim.board.sensors.find(p => p.ref === ref);
+		if (!part)
+			throw new Error('找不到对应的可调器件');
+		const result = adjust({ type: 'input', uid: part.uid, name, value }, {
+			session: sim,
+			board: sim.board,
+			standalone: this.standalone,
+			electrical: this.electrical,
+			settings: this.settings,
+			variations: this.variations,
+			record: msg => this.history.record(msg),
+		});
+		if (result?.kind !== 'sensor')
+			throw new Error(result?.kind === 'error' ? result.message : '未能设置传感器');
+		this.sendReadings();
+		return this.resultRun();
+	}
+
+	captureRun(ref: string, ms: number, expectedRunId?: string) {
+		this.assertRunId(expectedRunId);
+		const view = this.native;
+		const device = view?.instruments.find(item => item.body.ref === ref);
+		if (!this.sim || !device || device.clips.length < 2 || !device.clips.some(c => c.channel === 'GND'))
+			throw new Error('请先连接分析仪的参考地和信号线，并启动仿真');
+		const recorder = this.history.recorderFor(device);
+		recorder.request(ms);
+		return { runId: this.runId, sampleSeq: this.sampleSeq, startedAt: this.history.run?.startedAt, ...recorder.status(false) };
+	}
+
+	samplesRun(ref: string, startedAt: string, id: number, index: number, expectedRunId?: string) {
+		this.assertRunId(expectedRunId);
+		const view = this.native;
+		const device = view?.instruments.find(item => item.body.ref === ref);
+		if (!this.sim || !device)
+			throw new Error('请先连接分析仪并启动仿真');
+		const recorder = this.history.recorderFor(device);
+		const chunk = startedAt && startedAt === this.history.run?.startedAt && recorder.chunk(id, index);
+		if (!chunk)
+			throw new Error('采集还未完成、记录已更换或分块编号无效');
+		return { ...chunk, runId: this.runId, sampleSeq: this.sampleSeq, startedAt };
+	}
+
+	resultRun(memory?: SramRequest, expectedRunId?: string) {
+		this.assertRunId(expectedRunId);
+		const sim = this.sim;
+		if (!sim)
+			throw new Error('当前没有活动运行');
+		const view = this.native;
+		return {
+			runId: this.runId,
+			sampleSeq: this.sampleSeq,
+			state: this.runState,
+			mode: 'unified' as const,
+			clock: 'unified' as const,
+			control: view?.followHost ? 'eda' : (this.runControl ?? 'prelude'),
+			paused: this.paused,
+			startedAt: this.history.run?.startedAt,
+			sheetVersion: view?.sheetVersion || undefined,
+			nativeErc: 'not-run' as const,
+			...observations(sim),
+			...(memory && { memory: sramReading(sim, memory) }),
+			instruments: (view?.instruments ?? []).map(device => ({
+				ref: device.body.ref,
+				kind: device.kind,
+				runId: this.runId,
+				startedAt: this.history.run?.startedAt,
+				...this.history.recorderFor(device).status(false),
+			})),
+		};
+	}
+
 	private async runPage(action: RunAction) {
 		const view = this.native!;
 		if (this.debugOwner) return tell('请先结束指令调试');
@@ -643,6 +1024,13 @@ export class Controller {
 		const linked = view.followHost;
 		const event = events[action];
 		try {
+			if (action === 'startPrelude') {
+				this.runId = `run-${++this.runSeq}-${Date.now().toString(36)}`;
+				this.runControl = 'menu';
+				this.runState = 'starting';
+				this.sampleSeq = 0;
+				this.fault = undefined;
+			}
 			await this.integratedEvent(view, event, {}, ++this.hostRevision, true);
 			if ((action !== 'startPrelude' || this.hostActive) && await view.active()) {
 				const notified = this.reportPlayback();
@@ -656,8 +1044,16 @@ export class Controller {
 		}
 	}
 
-	private async integratedEvent(view: NativePage, kind: string, data: Record<string, unknown>, revision: number, local = false) {
+	private async integratedEvent(
+		view: NativePage,
+		kind: string,
+		data: Record<string, unknown>,
+		revision: number,
+		local = false,
+		options?: { paused?: boolean; generation?: number; throwOnError?: boolean },
+	) {
 		if (kind === 'SESSION_STOP') {
+			this.startGeneration++;
 			await this.halt();
 			await view.reset();
 			this.prepared = view.board;
@@ -668,6 +1064,8 @@ export class Controller {
 			if (this.debugOwner)
 				await this.stopLocal();
 			this.hostActive = true;
+			this.runState = 'starting';
+			const gen = options?.generation ?? this.startGeneration;
 			try {
 				this.remote.ensureFirmwareReady();
 				if (!this.image && view.board.controllers.length === 1)
@@ -687,16 +1085,31 @@ export class Controller {
 				}
 				const first = completeImages(view.board, this.firmware.images);
 				this.wiringEdited = false;
-				if (revision !== this.hostRevision)
+				if (revision !== this.hostRevision || gen !== this.startGeneration) {
+					await this.halt();
 					return;
+				}
 				view.ownsOutput = true;
 				view.followHost = !local;
 				view.forwardMeters = compatibility && !local && view.measuredNets.size > 0;
-				// The integrated build uses one pin-level electrical solver for
-				// every circuit, including lamp-only and user-defined GPIO links.
 				await this.boot(first);
 				if (!this.sim?.engine)
 					throw new Error(view.map.direct ? '请核对本页主控与固件' : '主控绑定已变化，请重新转换');
+				if (revision !== this.hostRevision || gen !== this.startGeneration) {
+					await this.halt();
+					return;
+				}
+				if (options?.paused) {
+					this.paused = view.paused = this.sim.engine.paused = true;
+					this.runState = 'paused';
+					if (this.sim.engine instanceof WireEngine)
+						runInterval(this.sim, 0, false);
+				}
+				else {
+					this.paused = view.paused = this.sim.engine.paused = false;
+					this.runState = 'running';
+				}
+				this.sampleSeq = Math.max(1, this.sampleSeq);
 				if (revision === this.hostRevision && view.followHost && compatibility)
 					await view.prepareContacts();
 				if (revision === this.hostRevision && view.followHost && !compatibility)
@@ -707,6 +1120,8 @@ export class Controller {
 				await view.reset();
 				this.prepared = view.board;
 				this.hostActive = false;
+				if (options?.throwOnError)
+					throw error;
 				tell('联算未启动 · ' + errorText(error));
 			}
 		}
@@ -716,6 +1131,7 @@ export class Controller {
 		else if (kind === 'SESSION_PAUSE' || kind === 'SESSION_RESUME') {
 			if (this.paused === (kind === 'SESSION_PAUSE')) return;
 			this.paused = view.paused = this.sim.engine.paused = kind === 'SESSION_PAUSE';
+			this.runState = this.paused ? 'paused' : 'running';
 			if (this.paused) {
 				this.com.disconnect();
 				await view.renderDisplays(this.sim, true);
@@ -728,8 +1144,6 @@ export class Controller {
 				return;
 			this.sim.toggle(uid);
 			this.history.record(view.board.switches.find(p => p.uid === uid)!.ref + (data.updateValueStr ? ' 触片闭合' : ' 触片断开'));
-			// Give each accepted edge a solver interval before another queued
-			// edge can overwrite the input. Paused contacts wait for a step.
 			view.selectionUpdated();
 			if (!this.paused)
 				await this.samplePorts(this.sim, 64);
@@ -769,9 +1183,14 @@ export class Controller {
 	async halt() {
 		if (this.hostActive) syncPlaybackMenu('STOPPED');
 		this.hostActive = false;
+		if (this.runId) {
+			this.lastRunId = this.runId;
+			this.runId = undefined;
+		}
+		this.runState = 'idle';
+		this.runControl = undefined;
 		this.debugOwner = undefined;
 		this.com.disconnect();
-		await this.firmware.checkpoint(this.remote.current);
 		this.remote.stop();
 		this.prepared = undefined;
 		if (this.native && this.sim && !this.sim.engine && await this.native.active()) {
@@ -1118,8 +1537,8 @@ export class Controller {
 				const { project, frame, client, link, id } = q.params;
 				const view = this.native;
 				if (!view || !client || !link || this.disposed || this.transferring || this.waitingForUpdate
-					|| this.debugOwner || this.remote.running || view.map.project !== project || view.map.frame !== frame
-					|| !await view.active()) throw Error('请检查当前图页、调试与验收状态');
+					|| this.debugOwner || view.map.project !== project || view.map.frame !== frame
+					|| !await view.active()) throw Error('请检查当前图页和调试状态');
 				if (link === 'attach') {
 					if (this.sim || view.connected) throw Error('请先停止联算');
 					this.remote.ensureFirmwareReady();
@@ -1129,14 +1548,10 @@ export class Controller {
 				if (link === 'attach' || link === 'detach') this.sendReadings();
 				return result;
 			}
-			if (q.method === 'start' && this.playback.state)
-				throw Error('请先退出 Windows 播放联动，再开始独立验收');
-			if (q.method === 'stop' && q.params.frame === this.native?.map.frame)
-				await this.firmware.checkpoint(this.remote.current);
 			return await this.remote.execute(q);
 		}
 		finally {
-			if (['input', 'start', 'advance', 'page_debug', 'stop'].includes(q.method))
+			if (['input', 'start', 'pause', 'resume', 'advance', 'page_debug', 'stop'].includes(q.method))
 				this.sendReadings();
 		}
 	}
@@ -1188,7 +1603,7 @@ export class Controller {
 		if (!view.raw || !page)
 			throw new Error('无法取得原图器件');
 		const active = async () => !this.disposed && !this.transferring && !this.waitingForUpdate
-			&& !this.sim && !this.remote.running && !this.hostActive && view === (this.draft ?? this.native) && await view.active();
+			&& !this.sim && this.runState === 'idle' && !this.hostActive && view === (this.draft ?? this.native) && await view.active();
 		return this.mapping ??= new BindingPanel(view.raw, JSON.stringify([page.parentProjectUuid, page.uuid]), async (board, choices) => {
 			if (!await active())
 				throw new Error('仿真状态已变化');
@@ -1208,8 +1623,6 @@ export class Controller {
 	async execute(command: Command | ImageCommand, interactive = true, uid?: string) {
 		if (integrated && !uid && (isImageCommand(command) || command === 'unload'))
 			return tell('请双击要操作的主控');
-		if (this.remote.running && command !== 'stop')
-			return tell('请先停止 MCP 验收');
 		if (this.transferring)
 			return tell('正在核验仿真图，请稍候');
 		if (command === 'transfer' || command === 'stage') {
@@ -1322,8 +1735,10 @@ export class Controller {
 		const view = this.native!;
 		const before = sim.cpu.cycles();
 		const packet = runInterval(sim, count, view.forwardMeters);
-		if (sim.cpu.cycles() > before)
+		if (sim.cpu.cycles() > before) {
+			this.sampleSeq++;
 			this.ticker.progress();
+		}
 		this.history.sample(sim);
 		await view.renderOutputs(sim, packet);
 	}
@@ -1333,7 +1748,7 @@ export class Controller {
 			return;
 		if (this.native) {
 			const doc = await eda.dmt_SelectControl.getCurrentDocumentInfo();
-			if (!doc && this.native.map.direct && !this.hostActive && !this.remote.running && !await this.native.tabOpen())
+			if (!doc && this.native.map.direct && !this.hostActive && this.runState === 'idle' && !await this.native.tabOpen())
 				return this.dispose();
 			if (this.page && doc?.tabId === this.page.tabId) {
 				if (!this.waitingForUpdate) {
@@ -1346,7 +1761,7 @@ export class Controller {
 			if (this.waitingForUpdate || (doc?.documentType != null && doc.documentType !== 9))
 				return this.dispose();
 		}
-		const review = this.reviewPending && !this.hostActive && !this.sim && !this.remote.running;
+		const review = this.reviewPending && !this.hostActive && !this.sim && this.runState === 'idle';
 		if (review)
 			this.reviewPending = false;
 		if (!(await this.stillHere(review)))

@@ -61,7 +61,7 @@ test('重复使用器件包时，目标、电源、引脚映射、引擎能力�
 	a.describeEngine(target.engine).assets.length = 0;
 	assert.deepEqual(b.targets.get(device.id).power, target.power);
 	assert.equal(b.targets.get(device.id).terminals.get('PA5'), 5);
-	assert.deepEqual(b.targets.get(device.id).extensions, ['.bin']);
+	assert.deepEqual(b.targets.get(device.id).extensions, ['.hex', '.bin']);
 	assert.equal('thermal' in b.targets.get(device.id), false);
 	assert.equal(a.definition(device.id).pins.length, 48);
 	assert.equal(b.definition(device.id).pins.length, 48);

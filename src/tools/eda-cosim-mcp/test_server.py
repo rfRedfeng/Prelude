@@ -1,4 +1,4 @@
-"""Transport tests. No real EDA process, project or firmware is used."""
+"""Transport tests (protocol v2). No real EDA process, project or firmware is used."""
 import asyncio
 import io
 import json
@@ -18,7 +18,7 @@ class Host:
         self.requests = []
         self.lines = []
         self.returncode = None
-        self.reply = lambda q: {"id": q["id"], "ok": True, "data": {"frame": "f"}}
+        self.reply = lambda q: {"id": q["id"], "protocolVersion": 2, "ok": True, "data": {"frame": "f"}}
 
     def write(self, line):
         message = json.loads(line)
@@ -81,7 +81,7 @@ class Tests(unittest.IsolatedAsyncioTestCase):
         manifest = Path(__file__).resolve().parents[2] / "extension/extension.json"
         self.assertEqual(replies[2]["result"]["serverInfo"]["version"],
                          json.loads(manifest.read_text(encoding="utf-8"))["version"])
-        self.assertEqual(len(replies[3]["result"]["tools"]), 17)
+        self.assertEqual(len(replies[3]["result"]["tools"]), 23)
         self.assertEqual(json.loads(replies[4]["result"]["content"][0]["text"]), [{"session": "s"}])
         self.assertEqual(replies[5]["result"]["structuredContent"]["frame"], "f")
         self.assertTrue(replies[6]["result"]["isError"])
@@ -103,7 +103,7 @@ class Tests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(default["content"]["type"], "text")
         text = default["content"]["text"]
         for word in ("cosim_status", "cosim_bindings", "cosim_preflight", "cosim_input", "cosim_result", "cosim_stop",
-                     "22.5、29、30、29、28", "200000", "ESP32-S3", "IO38", "未验证"):
+                     "runId", "paused=true", "22.5、29、30、29、28", "200000", "ESP32-S3", "IO38", "未验证"):
             self.assertIn(word, text)
         custom = await prompt("get", name=name, arguments={"sensor": "TH-9", "lamp": "LED18"})
         text = custom["result"]["messages"][0]["content"]["text"]
@@ -117,13 +117,37 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(reply["error"]["code"], -32602)
         self.spawn.assert_not_awaited()
 
+    async def test_v1_status_probe_and_write_rejection(self):
+        seen = []
+        def reply(q):
+            seen.append(q)
+            if len(seen) == 1:
+                return {"id": q["id"], "ok": False, "code": "timeout", "error": "timeout"}
+            return {"id": q["id"], "ok": True, "data": {"frame": "old-f", "page": "lab"}}
+        self.host.reply = reply
+        result = await self.client.call("cosim_status", {"session": "s"})
+        self.assertEqual(result["protocolVersion"], 1)
+        self.assertEqual(result["compatible"], False)
+        self.assertEqual(result["writeBlocked"], True)
+        self.assertEqual(result["upgradeRequired"], True)
+        self.assertEqual(len(seen), 2)
+
+        # Non-status calls strictly require protocolVersion == 2.
+        self.host.reply = lambda q: {"id": q["id"], "ok": True, "data": {"frame": "f"}}
+        with self.assertRaisesRegex(server.ToolError, "协议 v2"):
+            await self.client.call("cosim_start", self.frame)
+
+        self.host.reply = lambda q: {"id": q["id"], "ok": False, "code": "protocol_mismatch", "error": "mismatch"}
+        with self.assertRaisesRegex(server.ToolError, "不匹配"):
+            await self.client.call("cosim_start", self.frame)
+
     async def test_open_and_capture_are_explicit(self):
         for ref in ("U15", "TH2", "LA1"):
             await self.client.call("cosim_open", {**self.frame, "ref": ref})
         analyzer = {**self.frame, "ref": "LA1"}
         for ms in (1, 5000, 0):
             await self.client.call("cosim_capture", {**analyzer, "ms": ms})
-        self.host.reply = lambda q: {"id": q["id"], "ok": True, "data": {"rows": [[1000000, 0, 3.3, None, None]]}}
+        self.host.reply = lambda q: {"id": q["id"], "protocolVersion": 2, "ok": True, "data": {"rows": [[1000000, 0, 3.3, None, None]]}}
         for index in (0, 127):
             result = await self.client.call("cosim_samples", {**analyzer, "startedAt": "stamp", "id": 1, "index": index})
             self.assertEqual(result["rows"], [[1000000, 0, 3.3, None, None]])
@@ -155,6 +179,8 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             ("convert", {"project": "p", "source": "src", "manual": True}),
             ("bindings", {"frame": "f"}),
             ("preflight", {"frame": "f"}),
+            ("sheet_preview", {"frame": "f", "ops": [{"op": "set_value", "ref": "R1", "value": "1k"}]}),
+            ("sheet_apply", {"frame": "f", "sheetVersion": "sv1-00000000-00000000", "ops": [{"op": "wire", "from": "U1.1", "to": "R1.1"}]}),
             ("open", {"frame": "f", "ref": literal}),
             ("capture", {"frame": "f", "ref": literal, "ms": 10}),
             ("samples", {"frame": "f", "ref": "LA1", "startedAt": literal, "id": 5, "index": 1}),
@@ -163,10 +189,16 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             ("firmware", {"frame": "f", "example": "pwm"}),
             ("firmware", {"frame": "f", "example": "displays"}),
             ("firmware", {"frame": "f", "example": "buses"}),
-            ("start", {"frame": "f"}),
-            ("page_debug", {"frame": "f", "uid": "U1", "core": 1, "op": "runToPC", "address": 0x40000457}), ("advance", {"frame": "f", "us": 250000}),
+            ("start", {"frame": "f", "paused": True}),
+            ("pause", {"frame": "f", "runId": "r1"}),
+            ("resume", {"frame": "f", "runId": "r1"}),
+            ("page_debug", {"frame": "f", "uid": "U1", "core": 1, "op": "runToPC", "address": 0x40000457}),
+            ("advance", {"frame": "f", "us": 250000}),
             ("input", {"frame": "f", "name": literal, "ref": "SW5", "value": 0}),
-            ("result", {"frame": "f"}), ("stop", {"frame": "f"}),
+            ("result", {"frame": "f"}),
+            ("stop", {"frame": "f", "runId": "r1"}),
+            ("cancel_upload", {"frame": "f"}),
+            ("close_page", {"frame": "f"}),
         ]:
             await self.client.call("cosim_" + method, {"session": "s", **params})
             item = self.host.requests[-1]["params"]["arguments"]["input"]
@@ -175,6 +207,9 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(item["timeout"], 120000)
             self.assertEqual(item["code"], server.CODE)
             self.assertNotIn(literal, item["code"])
+            self.assertEqual(item["args"]["protocolVersion"], 2)
+            self.assertEqual(item["args"]["origin"], "mcp")
+            self.assertTrue(item["args"]["actionId"])
             self.assertEqual(item["args"]["method"], method)
             self.assertEqual(item["args"]["params"], params)
 
@@ -187,6 +222,8 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             ("cosim_stop", {"session": "s"}), ("cosim_status", {"session": "s", "extUuid": "test"}),
             ("cosim_apply", {**self.frame, "bindings": {"__proto__": {"profile": "ignore", "pins": {}}}}),
             ("cosim_input", {**self.frame, "ref": "X", "name": "x", "value": float("nan")}),
+            ("cosim_sheet_apply", {**self.frame, "ops": []}),
+            ("cosim_sheet_preview", {**self.frame, "ops": [{"op": "invalid"}]}),
             ("cosim_firmware", {**self.frame, "path": "a.txt"}),
             ("cosim_firmware", {**self.frame, "path": "//remote/f.bin"}),
             ("cosim_firmware", {**self.frame, "path": r"\\remote\f.hex"}),
@@ -207,7 +244,7 @@ class Tests(unittest.IsolatedAsyncioTestCase):
         def reply(q):
             p = q["params"]
             sent.append(p)
-            return {"id": q["id"], "ok": True, "data": {
+            return {"id": q["id"], "protocolVersion": 2, "ok": True, "data": {
                 "ref": "IC8", "uid": "chip-a" if len(sent) == 1 else "chip-b",
                 "next": p["offset"] + len(p["hex"]) // 2}}
         self.host.reply = reply
@@ -219,7 +256,7 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(sent), 2)
             self.assertEqual(sent[1]["uid"], "chip-a")
             self.assertEqual(sent[1]["ref"], "IC8")
-        self.host.reply = lambda q: {"id": q["id"], "ok": True, "data": {"ref": "U1", "uid": "chip-b"}}
+        self.host.reply = lambda q: {"id": q["id"], "protocolVersion": 2, "ok": True, "data": {"ref": "U1", "uid": "chip-b"}}
         with self.assertRaisesRegex(server.ToolError, "主控"):
             await self.client.call("cosim_firmware", {**self.frame, "example": "thermal", "ref": "IC8"})
 
@@ -237,18 +274,18 @@ class Tests(unittest.IsolatedAsyncioTestCase):
                 block = bytes.fromhex(params["hex"])
                 self.assertLessEqual(len(block), 128 * 1024)
                 chunks.append(block)
-                return {"id": q["id"], "ok": True, "data": {**params, "next": params["offset"] + len(block)}}
+                return {"id": q["id"], "protocolVersion": 2, "ok": True, "data": {**params, "next": params["offset"] + len(block)}}
             self.host.reply = accept
             args = {**self.frame, "path": str(path)}
             receipt = await self.client.call("cosim_firmware", args)
             self.assertEqual(receipt, {"name": path.name, "size": len(raw), "frame": "f", "next": len(raw)})
             self.assertEqual(b"".join(chunks), raw)
-            self.host.reply = lambda q: {"id": q["id"], "ok": True, "data": {"next": 0}}
+            self.host.reply = lambda q: {"id": q["id"], "protocolVersion": 2, "ok": True, "data": {"next": 0}}
             before = len(self.host.requests)
             with self.assertRaisesRegex(server.ToolError, "偏移"):
                 await self.client.call("cosim_firmware", args)
             self.assertEqual(len(self.host.requests), before + 1)
-            self.host.reply = lambda q: {"id": q["id"], "ok": False, "error": q["params"]["hex"]}
+            self.host.reply = lambda q: {"id": q["id"], "protocolVersion": 2, "ok": False, "error": q["params"]["hex"]}
             with self.assertRaises(server.ToolError) as caught:
                 await self.client.call("cosim_firmware", args)
             self.assertNotIn("abab", str(caught.exception))
@@ -270,7 +307,7 @@ class Tests(unittest.IsolatedAsyncioTestCase):
                 block = bytes.fromhex(params["hex"])
                 self.assertLessEqual(len(block), server.CHUNK)
                 received.extend(block)
-                return {"id": q["id"], "ok": True, "data": {"uid": "chip-a", "next": len(received)}}
+                return {"id": q["id"], "protocolVersion": 2, "ok": True, "data": {"uid": "chip-a", "next": len(received)}}
 
             self.host.reply = accept
             receipt = await self.client.call("cosim_firmware", {**self.frame, "uid": "chip-a", "path": str(path)})
@@ -290,7 +327,7 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             self.spawn.assert_not_awaited()
 
     async def test_cli_and_example_receipt(self):
-        self.host.reply = lambda q: {"id": q["id"], "ok": True, "data": {
+        self.host.reply = lambda q: {"id": q["id"], "protocolVersion": 2, "ok": True, "data": {
             "frame": "f", "example": "thermal", "image": {"bytes": [1, 2, 3]}, "hex": "010203"}}
         with patch.object(sys, "stdout", new=io.TextIOWrapper(io.BytesIO())) as stdout:
             status = await server.main(["cosim_firmware", json.dumps({**self.frame, "example": "thermal"})])
@@ -298,10 +335,10 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(json.loads(stdout.buffer.getvalue()), {"frame": "f", "example": "thermal"})
 
     async def test_errors_and_no_retry(self):
-        self.host.reply = lambda q: {"id": "wrong", "ok": True}
+        self.host.reply = lambda q: {"id": "wrong", "protocolVersion": 2, "ok": True}
         with self.assertRaisesRegex(server.ToolError, "不匹配"):
             await self.client.call("cosim_start", self.frame)
-        self.host.reply = lambda q: {"id": q["id"], "ok": False, "error": "图框已变"}
+        self.host.reply = lambda q: {"id": q["id"], "protocolVersion": 2, "ok": False, "error": "图框已变"}
         with self.assertRaisesRegex(server.ToolError, "图框已变"):
             await self.client.call("cosim_start", self.frame)
         with patch.object(self.client, "_host_call", side_effect=asyncio.TimeoutError) as send:

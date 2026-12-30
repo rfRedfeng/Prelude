@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { capabilities, diagnostic, execute, load, validate } from './index.mjs';
+import { runEda } from './eda.mjs';
 import { fail } from './input.mjs';
 
 export async function main([command, ...args]) {
@@ -8,8 +9,12 @@ export async function main([command, ...args]) {
     return { version };
   }
   if (command === 'capabilities' && !args.length) return capabilities();
+  if (command === 'eda') {
+    const [sub, ...rest] = args;
+    return runEda(sub, rest);
+  }
   if (!['validate', 'run', 'verify'].includes(command))
-    fail('argument', 'command', '用法 cosim --version | capabilities | validate | run | verify');
+    fail('argument', 'command', '用法 cosim --version | capabilities | validate | run | verify | eda <subcommand>');
   const allowed = ['--circuit', '--assets', '--resources'];
   if (command !== 'validate') allowed.push('--case');
   if (command === 'verify') allowed.push('--out');

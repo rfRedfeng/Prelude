@@ -5,7 +5,6 @@ import test from 'node:test';
 import { savedSupplies } from '../../src/devices.ts';
 import { canonicalWire, savedWireOrder } from '../../src/instrument-wires.ts';
 import { decode } from '../../../core/measurement/decode.mjs';
-import { Acceptance } from '../../src/acceptance.ts';
 import { bindingState, compileBindings } from '../../src/bindings.ts';
 import { FirmwareBank } from '../../src/firmware-bank.ts';
 import { targets } from '../../src/firmware.ts';

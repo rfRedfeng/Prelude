@@ -1,4 +1,4 @@
-"""CLI acceptance tests using only scripted replies. Never start an EDA host."""
+"""CLI acceptance tests using only scripted replies (unified protocol v2). Never start an EDA host."""
 import asyncio
 from copy import deepcopy
 import json
@@ -16,14 +16,15 @@ SOURCE = ["--source", "private-source"]
 class FakeClient:
     def __init__(self):
         self.calls = []
-        self.status = dict(page="paired", project=BASE[-1], source=SOURCE[-1], frame=FRAME[-1],
-                           running=False, hostActive=False)
+        self.status = dict(protocolVersion=2, page="paired", project=BASE[-1], source=SOURCE[-1], frame=FRAME[-1],
+                           state="idle", running=False, hostActive=False)
         self.bindings = {
             "rows": [{"ref": "U2", "choice": {"profile": "s"}}, {"ref": "LED1", "choice": {"profile": "l"}}],
             "models": [{"id": "s", "category": "sensor"}, {"id": "l", "category": "led"}],
         }
         self.data = {
-            "mode": "acceptance", "clock": "independent", "us": 0, "advancedUs": 0, "uart": "private-log\n",
+            "mode": "unified", "clock": "unified", "runId": "run-test-1", "sampleSeq": 1,
+            "state": "paused", "us": 0, "advancedUs": 0, "uart": "private-log\n",
             "sensor": {"ref": "U2", "reads": 0, "inputs": [{"name": "temperature", "value": 0}]},
             "leds": [{"ref": "D8", "lit": False}, {"ref": "LED1", "lit": False, "ma": 0}],
             "pins": [{"io": 6}, {"io": 7, "mode": "输出", "connected": True, "high": False, "volts": 0}],
@@ -65,16 +66,20 @@ class FakeClient:
         if method == "firmware":
             return {"name": "private-file.bin", "size": 10}
         if method == "start":
+            assert args.get("paused") is True
             return deepcopy(self.data)
         if method == "input":
+            assert args["runId"] == "run-test-1"
             assert args["ref"] == "U2" and args["name"] == "temperature"
             self.temp = args["value"]
-            return {}
+            return deepcopy(self.data)
         if method == "advance":
+            assert args["runId"] == "run-test-1"
             self.step += 1
             d = self.data
             d["us"] += args["us"]
             d["advancedUs"] = args["us"]
+            d["sampleSeq"] += 1
             d["sensor"]["inputs"][0]["value"] = self.temp
             d["sensor"]["reads"] += 2
             if self.temp >= 30:
@@ -89,8 +94,10 @@ class FakeClient:
             self.after(self.step, d)
             return deepcopy(d)
         if method == "result":
+            assert args["runId"] == "run-test-1"
             return deepcopy(self.data)
         if method == "stop":
+            assert args["runId"] == "run-test-1"
             return {"stopped": self.stopped}
         raise AssertionError(method)
 
@@ -113,13 +120,15 @@ class CaseTests(unittest.IsolatedAsyncioTestCase):
     async def test_paired(self):
         result = await self.check()
         self.assertTrue(result["ok"], result)
+        self.assertEqual(result["clock"], "unified")
         self.assertEqual(result["preflight"], "unavailable")
         self.assertTrue(result["stopped"])
+        self.assertEqual(result["runId"], "run-test-1")
         self.assertEqual([row["led"]["lit"] for row in result["steps"]], [False, False, True, True, False])
         self.assertEqual([row["temperature"] for row in result["steps"]], [22.5, 29, 30, 29, 28])
         self.assertEqual(result["steps"][-1]["us"], 1000000)
         self.assertEqual(self.methods(), ["status", "bindings", "firmware", "start", "result"] +
-                         ["input", "advance", "result"] * 5 + ["stop"])
+                         ["input", "advance"] * 5 + ["stop"])
         self.assertEqual(dict(self.fake.calls)["firmware"]["example"], "thermal")
 
     async def test_direct_lab_does_not_convert(self):
@@ -165,7 +174,7 @@ class CaseTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_status_blocks_writes(self):
         for key, value in (("project", "wrong"), ("frame", "wrong"), ("page", "draft"), ("page", "unpaired"),
-                           ("running", True), ("hostActive", True)):
+                           ("running", True), ("hostActive", True), ("state", "running"), ("protocolVersion", 1)):
             with self.subTest(key=key), patch.dict(self.fake.status, {key: value}):
                 self.fake.calls.clear()
                 report = await self.check()
@@ -231,6 +240,7 @@ class CaseTests(unittest.IsolatedAsyncioTestCase):
             "output": lambda d: d["pins"][1].update(mode="输入"),
             "voltage": lambda d: d["pins"][1].update(volts=0),
             "clock": lambda d: d.update(us=d["us"] - 1),
+            "sampleSeq": lambda d: d.update(sampleSeq=d["sampleSeq"] - 1),
             "newReads": lambda d: d["sensor"].update(reads=d["sensor"]["reads"] - 2),
             "temperature": lambda d: d["sensor"]["inputs"][0].update(value=29),
         }
@@ -240,7 +250,7 @@ class CaseTests(unittest.IsolatedAsyncioTestCase):
                 self.fake.after = lambda step, data: mutate(data) if step == 3 else None
                 report = await self.check()
                 self.assertEqual(report["outcome"], "failed")
-                self.assertTrue(report["stopped"])
+                self.assertTrue(result_stopped := report["stopped"])
                 self.assertEqual(report["steps"][-1]["failed"], [key])
 
     async def test_uart_only_and_truncated_history(self):
