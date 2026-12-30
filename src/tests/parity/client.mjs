@@ -33,10 +33,11 @@ function sameEvidence(report, command) {
     assert.deepEqual(report[field], command[field]);
 }
 
-async function connect(t, resources) {
+async function connect(t, resources, { eda = false, env = {} } = {}) {
   const args = [join(root, 'tools/cosim-mcp/server.mjs')];
+  if (eda) args.push('--eda');
   if (resources) args.push('--resources', resources);
-  const child = spawn(process.execPath, args, { cwd: tmpdir(), timeout: 25000, stdio: ['pipe', 'pipe', 'inherit'] });
+  const child = spawn(process.execPath, args, { cwd: tmpdir(), env: { ...process.env, ...env }, timeout: 25000, stdio: ['pipe', 'pipe', 'inherit'] });
   const closed = once(child, 'close');
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
   t.after(async () => {
@@ -70,7 +71,7 @@ async function connect(t, resources) {
     if (errorCode) assert.equal(result.structuredContent.error.code, errorCode);
     return result.structuredContent;
   }
-  return { call, raw, send };
+  return { call, raw, send, init: result };
 }
 
 export { root, json, temporary, cli, sameEvidence, connect };

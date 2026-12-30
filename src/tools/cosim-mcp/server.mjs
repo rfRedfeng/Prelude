@@ -1,3 +1,5 @@
+import { parseArgs } from 'node:util';
+import { openEditor } from './editor.mjs';
 import { once } from 'node:events';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { createTools, catalog } from './tools.mjs';
@@ -32,6 +34,13 @@ async function* lines(input) {
 
 export async function serve(input, output, options) {
   const call = createTools(options);
+  const editor = options?.eda ? await openEditor(VERSION) : null;
+  const tools = editor ? [...catalog, ...editor.tools] : catalog;
+  const pageNames = new Set(editor?.tools.map(tool => tool.name));
+  if (new Set(tools.map(tool => tool.name)).size !== tools.length) {
+    await editor?.close();
+    throw Error('MCP 工具重名');
+  }
   let initialized = false;
   async function dispatch(line) {
     if (line === null) return error(null, -32600, 'Request exceeds 1 MiB');
@@ -49,11 +58,20 @@ export async function serve(input, output, options) {
       initialized = true;
       result = {
         protocolVersion: versions.includes(params.protocolVersion) ? params.protocolVersion : versions.at(-1),
-        capabilities: { tools: {} }, serverInfo: { name: 'cosim', version: VERSION },
+        capabilities: editor ? { tools: {}, prompts: {} } : { tools: {} },
+        serverInfo: { name: 'prelude', version: VERSION },
       };
     } else if (method === 'ping') result = {};
     else if (!initialized) return error(id, -32002, 'Initialize first');
-    else if (method === 'tools/list') result = { tools: catalog };
+    else if (method === 'tools/list') result = { tools };
+    else if (editor && (method === 'prompts/list' || method === 'prompts/get' ||
+      (method === 'tools/call' && pageNames.has(params.name)))) {
+      try {
+        return await editor.request({ jsonrpc: '2.0', id, method, params });
+      } catch {
+        return error(id, -32603, '图页连接中断，未自动重试。请核对图页状态后重启 Prelude MCP');
+      }
+    }
     else if (method === 'tools/call') {
       if (!catalog.some(tool => tool.name === params.name)) return error(id, -32602, 'Unknown tool');
       result = await call(params.name, params.arguments === undefined ? {} : params.arguments);
@@ -67,18 +85,25 @@ export async function serve(input, output, options) {
     }
   } finally {
     call.close();
+    await editor?.close();
   }
 }
 
 if (import.meta.main) {
-  const args = process.argv.slice(2);
-  if (args.length && !(args.length === 2 && args[0] === '--resources' && args[1].trim())) {
-    console.error('Usage: node tools/cosim-mcp/server.mjs [--resources DIR]');
-    process.exitCode = 2;
-  } else {
+  try {
+    const { values } = parseArgs({ options: { resources: { type: 'string' }, eda: { type: 'boolean' } } });
+    if (values.resources !== undefined && !values.resources.trim()) throw Error('资源目录不能为空');
     const input = createReadStream(null, { fd: 0, autoClose: false });
     const output = createWriteStream(null, { fd: 1, autoClose: false });
-    await serve(input, output, { root: args[1] });
-    output.end();
+    try {
+      await serve(input, output, { root: values.resources, eda: values.eda });
+    } finally {
+      input.destroy();
+      output.end();
+    }
+  } catch (e) {
+    console.error(e.message);
+    console.error('Usage: node tools/cosim-mcp/server.mjs [--resources DIR] [--eda]');
+    process.exitCode = 2;
   }
 }

@@ -9,11 +9,11 @@ import { root } from './client.mjs';
 const manifest = 'extension/extension.json', editor = 'tools/eda-cosim-mcp/server.py';
 const independent = 'tools/cosim-mcp/server.mjs';
 
-test('产品版本同步扩展与两个 MCP，拒绝单端漂移且不改原文件', t => {
+test('产品版本同步插件、CLI、Prelude MCP 与图页适配器，拒绝单端漂移且不改原文件', t => {
   const cwd = mkdtempSync(join(tmpdir(), 'cosim-version-'));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   const target = path => join(cwd, path);
-  for (const file of ['tools/version.py', manifest, editor, independent]) {
+  for (const file of ['tools/version.py', 'cli/version.mjs', manifest, editor, independent]) {
     mkdirSync(dirname(target(file)), { recursive: true });
     copyFileSync(join(root, file), target(file));
   }
@@ -28,6 +28,7 @@ test('产品版本同步扩展与两个 MCP，拒绝单端漂移且不改原文�
   const bump = run('patch');
   assert.equal(bump.status, 0, bump.stderr);
   assert.equal(JSON.parse(read(manifest)).version, next);
+  assert.ok(read('cli/version.mjs').includes("version = '" + next + "'"));
   assert.ok(read(editor).includes('VERSION = "' + next + '"'));
   assert.ok(read(independent).includes("const VERSION = '" + next + "';"));
   writeFileSync(target(independent), read(independent).replace("const VERSION = '" + next, "const VERSION = '" + current));

@@ -29,7 +29,20 @@ function compare(actual) {
   assert.deepEqual(extra.inputSchema.properties.op.enum, ['inspect', 'step', 'runToPC']);
   after.delete('cosim_page_debug');
   assert.deepEqual([...after.keys()].sort(), [...before.keys()].sort());
-  for (const [name, tool] of before) {
+  for (let [name, tool] of before) {
+    if (name === 'cosim_result') {
+      // The optional SRAM read leaves the original required fields unchanged.
+      tool = structuredClone(tool);
+      tool.description += '支持 SRAM 读回的主控可用 memory 按 ref 指定，最多 128 字节。';
+      tool.inputSchema.properties.memory = {
+        type: 'object', additionalProperties: false, required: ['ref', 'address', 'bytes'],
+        properties: {
+          ref: { type: 'string', minLength: 1 },
+          address: { type: 'integer', minimum: 0x20000000, maximum: 0x2002ffff },
+          bytes: { type: 'integer', minimum: 1, maximum: 128 },
+        },
+      };
+    }
     assert.deepEqual(after.get(name), tool, `${name} 的说明或输入契约已变化，请核对 K01 快照`);
   }
 }
@@ -44,13 +57,13 @@ function run(flag, stdin = 'ignore') {
     timeout: 10000,
     stdio: [stdin, 'pipe', 'pipe'],
   });
-  if (result.error?.code === 'ENOENT') assert.fail('未验证，找不到 python3 或旧版 MCP 目录');
-  if (result.error) assert.fail(`未验证，旧版 MCP ${flag} 无法完成，${result.error.code}`);
-  assert.equal(result.status, 0, `旧版 MCP ${flag} 执行失败，请单独检查 server.py`);
+  if (result.error?.code === 'ENOENT') assert.fail('未验证，找不到 python3 或图页适配器 目录');
+  if (result.error) assert.fail(`未验证，图页适配器 ${flag} 无法完成，${result.error.code}`);
+  assert.equal(result.status, 0, `图页适配器 ${flag} 执行失败，请单独检查 server.py`);
   return result.stdout;
 }
 
-test('K01 嘉立创 MCP 保留原 16 个工具，仅新增图页调试', () => {
+test('K01 图页适配器 保留原 16 个工具，增加图页调试与可选 SRAM 读回', () => {
   compare(JSON.parse(run('--list')));
 });
 
