@@ -7,11 +7,13 @@ const branch = process.env.DOCS_SOURCE_REF || 'main'
 export default defineConfig({
   lang: 'zh-CN',
   title: 'Prelude',
+  head: [['link', { rel: 'icon', href: (process.env.DOCS_BASE || '/') + 'prelude.svg' }]],
   description: '嵌入式固件与电路联算的使用手册',
   base: process.env.DOCS_BASE || '/',
   lastUpdated: false,
   srcExclude: ['node_modules/**'],
   themeConfig: {
+    logo: '/prelude.svg',
     nav: [
       { text: '快速开始', link: '/quickstart' },
       { text: '开发者', link: '/developer' },

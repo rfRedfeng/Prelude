@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <title>Prelude</title>
+  <defs>
+    <linearGradient id="night" x1="0" y1="0" x2=".8" y2="1">
+      <stop stop-color="#133861"/><stop offset=".62" stop-color="#091932"/><stop offset="1" stop-color="#050d1d"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="url(#night)"/>
+  <g stroke-width="24" stroke-linecap="round">
+    <path stroke="#dafbff" d="M64 52v152"/>
+    <path stroke="#b2f3ff" d="M106 73v110"/>
+    <path stroke="#88e9ff" d="M148 94v68"/>
+    <path stroke="#67defa" d="M190 115v26"/>
+  </g>
+</svg>
