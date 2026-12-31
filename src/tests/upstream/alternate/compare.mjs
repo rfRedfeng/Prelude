@@ -15,7 +15,7 @@ const manifest = json('probes/manifest.json');
 const stockOnly = process.argv.includes('--stock');
 const portOnly = process.argv.includes('--prelude');
 assert(!(stockOnly && portOnly));
-const boot = stockOnly ? undefined : (await import('../../../kernel/machine/st.ts')).bootMachine;
+const boot = stockOnly ? undefined : (await import('../../../kernel/stm32/machine/st.ts')).bootMachine;
 const assets = new Map();
 async function asset(name) {
   if (!assets.has(name)) assets.set(name, await readFile(new URL('../../debug-engines/' + name, base)));

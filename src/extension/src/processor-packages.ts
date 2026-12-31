@@ -1,6 +1,6 @@
 // Build-time registration only. No EDA page or firmware is opened here.
 import { legacyEnvironment } from '../../kernel/sdk.ts';
-import { installSTM32 } from '../../kernel/stm32-install.ts';
+import { installSTM32 } from '../../kernel/stm32/install.ts';
 import { installFamilies } from '../../kernel/families/index.ts';
 import { debugEngines } from './signals/esp-profiles.ts';
 

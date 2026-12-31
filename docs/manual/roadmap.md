@@ -9,7 +9,7 @@
 | 示例与稳定性 | [温控灯](quickstart.md)、[PWM](pwm.md)、[双屏](displays.md)、[三总线](buses.md) | 一键放置与固件自动绑定、导入配套工程、保存重开、固件替换、反复启停、同名主控跨工程切换和双仪器重叠采集。记录失败频次与内存趋势 |
 | 社区复现 | [登记与验收](components.md#把实验接入-ci)、文档站和 Issue 模板 | 在全新环境执行命令并核对报告。公开与提交审核前检查真实访问地址和未决限制 |
 
-以上是验收目标。实际通过范围见[验证记录](https://github.com/rfRedfeng/Prelude/blob/main/docs/验证状态.md)。后续变更优先修复可复现的问题，按既有引擎和模型接口扩展。
+以上是验收目标。实际通过范围见[验证记录](https://github.com/rfRedfeng/Prelude/blob/main/docs/validation/验证状态.md)。后续变更优先修复可复现的问题，按既有引擎和模型接口扩展。
 
 ## 后续器件建议
 

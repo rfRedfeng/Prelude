@@ -4,7 +4,7 @@
 
 ## 第一步，判断是否需要开启
 
-![旧版 Prelude 在 EDA 窗口中显示的浅蓝色本机 Flash 提示](./guide/flash-warning.png)
+![旧版 Prelude 在 EDA 窗口中显示的浅蓝色本机 Flash 提示](guide/flash-warning.png)
 
 *上图是旧版提示。它说明本机 Flash 存储不可用，仍可继续体验示例。新版请看主控面板中固件名下方的状态。*
 
@@ -22,11 +22,11 @@
 2. 在嘉立创 EDA 专业版**桌面客户端**顶部打开「设置 → 扩展 → 扩展管理器」。另一版菜单入口为「高级 → 扩展管理器」。请按当前界面选择，参见[官方导入指南](https://prodocs.lceda.cn/cn/api/guide/how-to-start.html)。
 3. 在「已安装」中选中 **Prelude**，核对版本为 **1.0.0**，点击「配置」标签。
 
-![在扩展管理器中选择 Prelude 1.0.0 并找到「配置」标签](./guide/prelude-config.png)
+![在扩展管理器中选择 Prelude 1.0.0 并找到「配置」标签](guide/prelude-config.png)
 
 4. 在配置页勾选「**允许外部交互**」。如果同时看到「显示在顶部菜单」，该选项只控制菜单是否显示。
 
-![嘉立创 EDA 专业版 4.1.128 配置页的「允许外部交互」开关](./guide/permissions.png)
+![嘉立创 EDA 专业版 4.1.128 配置页的「允许外部交互」开关](guide/permissions.png)
 
 5. 确认开关已启用，按客户端提示应用设置，重新打开工程。若旧窗口仍提示权限不足，保存工程后完全退出并重启 EDA。
 

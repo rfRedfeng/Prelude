@@ -1,5 +1,5 @@
 import type { EnginePackage, ModelEnvironment } from '../sdk.ts';
-import { installVariants, stm32Package, stm32Parts } from '../stm32.ts';
+import { installVariants, stm32Package, stm32Parts } from '../stm32/parts.ts';
 import { F429 } from './chip.ts';
 import { device, target } from './target.ts';
 

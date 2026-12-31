@@ -39,7 +39,7 @@
 node --test --test-isolation=none tests/esp/esp.test.mjs
 ```
 
-[测试](../../tests/esp/esp.test.mjs)从 [C3](../../tests/esp/c3.assets.json)、[S3](../../tests/esp/s3.assets.json)、[双主控](../../tests/esp/dual.assets.json)清单读取摘要。三份电路只包含合成接线。测试不依赖扩展目录、HTML 或网络。ROM 和固件需另行准备，仅在本地使用。缺少对应字节时该实验无法验证。[ESP 构建脚本](../c3/build.py)给出 Wasm 上游版本和构建步骤，ROM 与固件的来源和分发权限需单独核对。
+[测试](../../tests/esp/esp.test.mjs)从 [C3](../../tests/esp/c3.assets.json)、[S3](../../tests/esp/s3.assets.json)、[双主控](../../tests/esp/dual.assets.json)清单读取摘要。三份电路只包含合成接线。测试不依赖扩展目录、HTML 或网络。ROM 和固件需另行准备，仅在本地使用。缺少对应字节时该实验无法验证。[ESP 构建脚本](cpu/build.py)给出 Wasm 上游版本和构建步骤，ROM 与固件的来源和分发权限需单独核对。
 
 - 两个温控实验分别运行各自的镜像。每步 200 ms，22.5 → 30 → 28 °C，每步均检查新增 SHT31 读数、GPIO、D1 电流及新产生的固件日志。错误架构或引擎被拒绝。
 - 双 C3 的 U9 从 IO5 发送短、长脉冲。IC8 从 IO6 接收，IO7 跟随，IO4 指示长脉冲。两者通过 1 kΩ 串联电阻及 10 kΩ 下拉相连。360 µs 时只有 D3 亮，720 µs 时 D3、D7 均亮。另一会话断开 R1 后，发送端仍有脉冲，接收端两个灯始终熄灭。停止前一会话后，断线会话仍能独立推进。

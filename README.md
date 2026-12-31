@@ -25,7 +25,7 @@
 >
 > 原生播放入口和 LED 持续显示仍在适配。欢迎通过 [Issues](https://github.com/rfRedfeng/Prelude/issues/new/choose) 提交复现步骤或参与开发。
 >
-> [源码构建](src/README.md) · [原生联动限制](docs/原生接入证据.md) · [实机记录](docs/发布验收.md) · [贡献指南](CONTRIBUTING.md)
+> [源码构建](src/README.md) · [原生联动限制](docs/原生接入证据.md) · [实机记录](docs/validation/发布验收.md) · [贡献指南](CONTRIBUTING.md)
 
 **Prelude 是一款面向嘉立创 EDA 专业版的非官方嵌入式仿真插件。** 在板子打样前，你可以把编译好的 ESP-IDF 或 STM32 HAL 程序装进原理图上的主控，改变传感器输入、拨动开关、测量电流，看程序和电路怎样相互影响。离开编辑器，同一套仿真核心也可以通过命令行和 MCP 重复执行实验。
 
@@ -79,7 +79,7 @@ node src/cli/cosim.mjs capabilities
 
 **只需启动一次。** 主控面板和顶部「Prelude → 运行」控制同一轮联算。可以在面板开始，再用菜单暂停、继续和停止。若 EDA 的圆形播放按钮提示安装其他仿真引擎，关闭提示，确认原生仿真已停止，再从主控开始。
 
-Windows 专业版 4.1.128 检测到已启用的原版 SimulIDE 时，从 Prelude 启停会请求对应的顶部操作。用顶部暂停，再从主控或 MCP 继续，运行编号应保持不变。原版同时输出时，连续运行的原生 LED 可能闪烁，请核对支路电流。仅装 Prelude 时可从主控、菜单或 MCP 联算，原生灯体和圆形播放栏受宿主引擎检查限制。详见[实测记录](docs/发布验收.md)。
+Windows 专业版 4.1.128 检测到已启用的原版 SimulIDE 时，从 Prelude 启停会请求对应的顶部操作。用顶部暂停，再从主控或 MCP 继续，运行编号应保持不变。原版同时输出时，连续运行的原生 LED 可能闪烁，请核对支路电流。仅装 Prelude 时可从主控、菜单或 MCP 联算，原生灯体和圆形播放栏受宿主引擎检查限制。详见[实测记录](docs/validation/发布验收.md)。
 
 **MCP 和 CLI 直接控制当前图页。** 打开 [图页访问](docs/manual/headless.md#检查当前图页)，确认工程和图框后调用 `cosim_start`。默认持续运行，带 `paused=true` 可逐段推进。EDA 圆形播放栏由宿主管理，见[顶部播放与联算](docs/manual/troubleshooting.md#顶部播放与联算)。
 
@@ -108,7 +108,7 @@ Windows 专业版 4.1.128 检测到已启用的原版 SimulIDE 时，从 Prelude
 
 **再做一次故障实验。** 停机，保存测试副本。只把 LED 支路从 IO7 移到 IO8，保持固件不变。重新升到 30 °C，查看日志、IO7 电压和灯的支路电流。程序仍然控制 IO7，灯却接在 IO8。把线接回去再试一次。
 
-[安装与回退](docs/安装指南.md) · [从空白页接线](docs/manual/quickstart.md) · [导入示例工程](docs/示例工程手册.md) · [常见问题](docs/常见问题.md)
+[安装与回退](docs/guides/安装指南.md) · [从空白页接线](docs/manual/quickstart.md) · [导入示例工程](docs/guides/示例工程手册.md) · [常见问题](docs/guides/常见问题.md)
 
 ## 在自己的原理图上运行
 
@@ -338,7 +338,7 @@ args = ["D:/Prelude/src/tools/cosim-mcp/server.mjs", "--eda", "--resources", "D:
 
 ## 参与开发
 
-Prelude 采用[三层架构](docs/architecture.md)。想加一颗传感器、换一个主控引擎，或者把仿真接进自己的工具，可以从不同目录开始。
+Prelude 采用[三层架构](docs/development/architecture.md)。想加一颗传感器、换一个主控引擎，或者把仿真接进自己的工具，可以从不同目录开始。
 
 | 层次 | 职责 | 代码入口 |
 | --- | --- | --- |
@@ -365,11 +365,11 @@ npm --prefix docs/manual ci --ignore-scripts
 npm --prefix docs/manual run build
 ```
 
-基础检查还需要 Bash 和 Python 3.12。构建完整插件需要另行准备固定版本的引擎、ROM 和示例固件，按[资源清单](src/REBUILD-INPUTS.sha256)核对摘要。按[发布流程](docs/releases.md)运行 `bash tools/marketplace.sh`，目标文件为 `out/marketplace/Prelude-v1.0.0.eext`。开发包、测试包与源码归档分开保管。
+基础检查还需要 Bash 和 Python 3.12。构建完整插件需要另行准备固定版本的引擎、ROM 和示例固件，按[资源清单](src/REBUILD-INPUTS.sha256)核对摘要。按[发布流程](docs/validation/releases.md)运行 `bash tools/marketplace.sh`，目标文件为 `out/marketplace/Prelude-v1.0.0.eext`。开发包、测试包与源码归档分开保管。
 
 ### 如何判断新固件或传感器通过了验收
 
-在 PR 的 **Checks** 中打开 **Firmware and sensors**。CI 会从源码构建仿真引擎和固件，按登记用例跑正常电路，再逐次断开一根信号线。维护者可以下载 `prelude-acceptance`，在 `report.json` 里核对本次提交的固件、型号和首次偏差。在本地装好 [Arm GCC 和 Rust 等依赖](docs/acceptance.md)后，从仓库根目录运行同一条命令。
+在 PR 的 **Checks** 中打开 **Firmware and sensors**。CI 会从源码构建仿真引擎和固件，按登记用例跑正常电路，再逐次断开一根信号线。维护者可以下载 `prelude-acceptance`，在 `report.json` 里核对本次提交的固件、型号和首次偏差。在本地装好 [Arm GCC 和 Rust 等依赖](docs/validation/acceptance.md)后，从仓库根目录运行同一条命令。
 
 ```bash
 bash tools/accept.sh
@@ -381,7 +381,7 @@ bash tools/accept.sh
 | [F429 外部中断](src/examples/f429/generator/acceptance.json) | 5 步检查 PH2 电平和中断计数 | 断开 FG1 的 OUT 后，200 µs 时应有的第一个中断没有发生 |
 | [F429 多总线](src/examples/f429/sensor-buses/acceptance.json) | 19 步检查 I²C、单线、SPI 和 Flash | 逐个断开 BH1750、BMP280、DHT11、L3GD20 和 W25Q32JV 的信号线，核对各自的首个异常读数 |
 
-**通过条件**　正常步骤全部命中、每次断线都在预期位置失败、会话已停止、受检查的器件登记没有遗漏。缺固件、缺观测、断线仍通过都会使检查失败。新增固件请附 `acceptance.json` 和构建脚本。只跑已有示例无法证明新固件有效。[怎样登记用例和审核报告](docs/acceptance.md)
+**通过条件**　正常步骤全部命中、每次断线都在预期位置失败、会话已停止、受检查的器件登记没有遗漏。缺固件、缺观测、断线仍通过都会使检查失败。新增固件请附 `acceptance.json` 和构建脚本。只跑已有示例无法证明新固件有效。[怎样登记用例和审核报告](docs/validation/acceptance.md)
 
 **想参加但还不写代码？** 可以[报告故障](https://github.com/rfRedfeng/Prelude/issues/new?template=bug.yml)、[提出实验或教程建议](https://github.com/rfRedfeng/Prelude/issues/new?template=feature.yml)，或给已有用例补上断线、错址和边界输入。请使用脱敏的最小电路，保留软件版本和复现步骤。
 
@@ -391,6 +391,6 @@ bash tools/accept.sh
 
 安装前用 `SHA256SUMS` 检查整包。安装后在仿真页选「Prelude → 帮助 → 环境自检」，核对安装身份、宿主接口、器件库和资源清单。异常时选择「导出诊断报告」，检查 `Prelude-diagnostics.json`，仅分享脱敏后与问题有关的字段。
 
-[验收记录](docs/验证状态.md)区分自动化测试、模拟宿主和真实客户端。读数以已实现的指令、外设与电气模型为限，实板时序、信号完整性、射频性能和生产可靠性需要另行测量。另见[兼容性与已知问题](docs/manual/compatibility.md)和[发布路线图](docs/manual/roadmap.md)。
+[验收记录](docs/validation/验证状态.md)区分自动化测试、模拟宿主和真实客户端。读数以已实现的指令、外设与电气模型为限，实板时序、信号完整性、射频性能和生产可靠性需要另行测量。另见[兼容性与已知问题](docs/manual/compatibility.md)和[发布路线图](docs/manual/roadmap.md)。
 
 **Maplen.**　Prelude 自有源码采用 [Apache-2.0](LICENSE)。独立版沿用宿主的仿真图页类型，不打包原 SimulIDE 扩展。第三方引擎、ROM、Wasm、固件、SDK 与素材各有分发条件。复用和分发前请核对 [NOTICE](NOTICE)、[许可与来源](licenses/README.md)及对应源码要求。

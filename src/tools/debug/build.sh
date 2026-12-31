@@ -10,7 +10,7 @@ fi
 rustc --version
 python3 kernel/stm32f1/hal/build-core.py --debug-dir "$dest"
 for chip in c3 s3; do
-    python3 kernel/c3/build.py "$chip" --debug-dir "$dest"
+    python3 kernel/esp/cpu/build.py "$chip" --debug-dir "$dest"
 done
 python3 tools/debug/resources.py
 python3 kernel/families/build-stm.py

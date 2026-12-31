@@ -51,7 +51,7 @@
 
 在仓库根目录运行 `bash tools/check.sh` 检查登记和接口，再用 `bash tools/accept.sh` 编译固件并执行正常与断线用例。准备 Node.js 24.14+ 的 24.x、Python 3.12、Arm GNU 工具链、curl 和 Rust 的 `wasm32-unknown-unknown` 目标。首次构建需联网下载固定版本的处理器源码。
 
-参考 `src/examples/f429/sensor-buses/acceptance.json`。新建用例时在同目录提供 `build.sh`、`circuit.json` 与 `check.case.json`。在 PR 检查中打开 `Firmware and sensors`，核对 `prelude-acceptance` 报告中自己的固件绑定、断线后第一次偏差和 `missing` 列表。完整登记规则见仓库 `docs/acceptance.md`。
+参考 `src/examples/f429/sensor-buses/acceptance.json`。新建用例时在同目录提供 `build.sh`、`circuit.json` 与 `check.case.json`。在 PR 检查中打开 `Firmware and sensors`，核对 `prelude-acceptance` 报告中自己的固件绑定、断线后第一次偏差和 `missing` 列表。完整登记规则见仓库 `docs/validation/acceptance.md`。
 
 ## 从原图接入商城器件
 
@@ -88,10 +88,10 @@ node --test --test-isolation=none tests/registry/*.test.mjs
 
 型号表和封装脚序承担不同职责。下列路径相对于 `src/`。
 
-1. 在 `kernel/stm32.ts` 为每款实体芯片登记一行，依次给出 T6 型号主体、商城编号、脚数、Flash 和连续主 SRAM 的 KiB 数。用 ST 数据手册核对封装和容量。型号和料号必须唯一。虚拟转接不带商城身份。
+1. 在 `kernel/stm32/parts.ts` 为每款实体芯片登记一行，依次给出 T6 型号主体、商城编号、脚数、Flash 和连续主 SRAM 的 KiB 数。用 ST 数据手册核对封装和容量。型号和料号必须唯一。虚拟转接不带商城身份。
 2. 在 `kernel/stm32f1/hal/variants.ts` 或 `kernel/stm32f4/variants.ts` 复用或补充**按脚号排列**的封装。检查供电、启动脚、GPIO 和未连接脚。如果某封装的同脚数变体脚序不同，应单独登记脚序。商城中附加的复用功能别名只用于原图核对，放在 `extension/src/catalogue.ts`，不会给求解器增加外设。
-3. `kernel/stm32-install.ts` 供插件和独立求解共同调用。引擎通过 `installProcessor` 注册，兼容封装通过 `installProfile` 复用后端。每个实体型号有自己的目标 ID。旧 C8、IG 保留基准引擎和原始资源，其余型号使用相应系列的分容量 Wasm。引擎只接受登记过的目标，实例通过 UID、profile 和 target 绑定。新指令集或寄存器行为需要先实现对应后端。
-4. `core/registry/index.ts` 的 `describeProcessor` 为绑定面板和 CLI 提供同一组型号、封装、引擎及容量字段。用 `node tools/prelude/stm32.mjs --write` 从实际装配结果更新[型号表](./stm32.md)，去掉 `--write` 可检查漂移。
+3. `kernel/stm32/install.ts` 供插件和独立求解共同调用。引擎通过 `installProcessor` 注册，兼容封装通过 `installProfile` 复用后端。每个实体型号有自己的目标 ID。旧 C8、IG 保留基准引擎和原始资源，其余型号使用相应系列的分容量 Wasm。引擎只接受登记过的目标，实例通过 UID、profile 和 target 绑定。新指令集或寄存器行为需要先实现对应后端。
+4. `core/registry/index.ts` 的 `describeProcessor` 为绑定面板和 CLI 提供同一组型号、封装、引擎及容量字段。用 `node tools/prelude/stm32.mjs --write` 从实际装配结果更新[型号表](stm32.md)，去掉 `--write` 可检查漂移。
 
 ### 回归步骤
 

@@ -105,7 +105,7 @@ def check(package, profile, version, manifest):
                   if n.startswith("dist/") and (n.endswith((".wasm", ".bin", ".rom")) or n == "dist/example-layouts.json")}
         require(declared == actual and len(declared) == len(lock["assets"]), "资源摘要或数量不符")
         require(set(json.loads(z.read("dist/example-layouts.json"))) == {"pwm", "displays", "buses"}, "示例布局不完整")
-        for name in ("debug-assets.json", "families/assets.json", "machine/assets.json"):
+        for name in ("debug-assets.json", "families/assets.json", "stm32/machine/assets.json"):
             for key, expected in json.loads((SRC / "kernel" / name).read_bytes()).items():
                 require(sha256(z.read("dist/" + key)).hexdigest() == expected, "登记资源不符 " + key)
     subprocess.run([sys.executable, SRC / "tools/prelude/prepare.py", "--verify-eext", package], check=True)

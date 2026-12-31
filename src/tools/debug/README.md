@@ -178,7 +178,7 @@ node tools/debug/demo.mjs s31
 
 - **重编示例固件**。CubeMX 工程见 `tests/upstream/cube/README.md`，ESP-IDF 项目见 `tests/upstream/esp/README.md`。两份说明分别列出所用 SDK、编译步骤及回归命令。
 - **重编常规引擎**。在完整开发环境执行 `bash tools/debug/build.sh`，重建 C3、S3、F103 及常规调试引擎、242 份 STM32 GPIO 程序和 ESP 启动示例。准备 Rust 1.101.0、wasm32-unknown-unknown 目标、GNU Arm Embedded 工具链、esp-rom-elfs 20260528 目录（可设 `ESP_ROM_DIR`）、`lab/c3-core/core.tar.gz` 和 `lab/stm32-f1/hal/core.tgz`。P4 rev3 启动示例可复用随包文件，或执行 `bash tests/upstream/esp/build.sh p4rev3-hello` 生成。F429 专用模型复用课堂内核。
-- **重编 STM32 上游整机**。按 `tests/upstream/alternate/README.md` 准备固定归档 `lab/upstream/alternate/stm32.tgz`，备好 Rust 的离线依赖、wasm32-unknown-unknown 目标与 wasm-bindgen 0.2.126（可设 `WASM_BINDGEN` 指定可执行文件）。在已安装扩展构建依赖的环境运行 `python3 kernel/machine/build.py`。若还需刷新演示清单，先按 ESP-IDF 说明生成八项本地测试数据，再执行 `node tools/debug/machines.mjs`。该命令会更新 `lab/debug-engines/` 中的示例。
+- **重编 STM32 上游整机**。按 `tests/upstream/alternate/README.md` 准备固定归档 `lab/upstream/alternate/stm32.tgz`，备好 Rust 的离线依赖、wasm32-unknown-unknown 目标与 wasm-bindgen 0.2.126（可设 `WASM_BINDGEN` 指定可执行文件）。在已安装扩展构建依赖的环境运行 `python3 kernel/stm32/machine/build.py`。若还需刷新演示清单，先按 ESP-IDF 说明生成八项本地测试数据，再执行 `node tools/debug/machines.mjs`。该命令会更新 `lab/debug-engines/` 中的示例。
 
 Prelude MCP 测试使用真实 stdio 进程。离线界面与模拟宿主测试不能替代 Windows 原生客户端验收。本指南的命令行结果不涵盖原生客户端或实物板卡，客户端实测范围以对应版本的验收记录为准。第三方材料与外发限制见[许可说明](../../../licenses/README.md)。
 

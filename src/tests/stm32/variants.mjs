@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHost } from '../../cli/assembly.mjs';
 import { capabilities } from '../../cli/index.mjs';
-import { stm32Parts } from '../../kernel/stm32.ts';
+import { stm32Parts } from '../../kernel/stm32/parts.ts';
 
 const host = createHost();
 const { models, app } = host;

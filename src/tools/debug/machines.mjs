@@ -12,7 +12,7 @@ const hash = data => createHash('sha256').update(data).digest('hex');
 const template = load('core/circuit/examples/button.json');
 const probes = load('lab/upstream/alternate/probes/manifest.json');
 const cube = load('tests/upstream/cube/images.json');
-const resources = load('kernel/machine/assets.json');
+const resources = load('kernel/stm32/machine/assets.json');
 for (const [file, digest] of Object.entries(resources))
   if (hash(readFileSync(new URL(file, dir))) !== digest) throw Error(file);
 const index = {};

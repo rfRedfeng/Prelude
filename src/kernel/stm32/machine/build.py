@@ -3,7 +3,7 @@ from pathlib import Path
 import hashlib, os, shutil, subprocess, tarfile
 
 here = Path(__file__).resolve().parent
-root = here.parents[1]
+root = here.parents[2]
 lab = root/'lab/upstream'
 archive = lab/'alternate/stm32.tgz'
 commit = 'f17ac92af57f3759c33c51e3f2dd080ded3f8971'

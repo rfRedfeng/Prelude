@@ -9,18 +9,18 @@ Prelude 自有源码采用 Apache-2.0。第三方代码和数据保留各自的�
 | 组件及上游 | 实际使用方式 | 许可与保留材料 |
 | --- | --- | --- |
 | [嘉立创扩展 SDK](https://github.com/easyeda/easyeda-api-sdk) 1.6.32 | 修改注册入口、菜单、资源装配与打包逻辑。使用 `@jlceda/pro-api-types` 0.4.30 做类型检查，npm 版本见[依赖锁](../src/extension/package-lock.json) | [Apache-2.0](SDK-LICENSE.txt)。保留 SDK 声明，遵守上游商标说明。项目名称、图标和发布者不得暗示官方背书 |
-| [esp32sim](https://github.com/mikroverk/esp32sim/tree/60e94fc398c7435fa393fff00d0f5fc1f31202f5) | 从固定 Rust 源码重建八个 ESP 目标配置，修改 MMIO 调度、双核推进、GPIO、I²C、UART 和调试接口 | [MIT](esp32sim-MIT.txt)。见 [C3/S3](../src/kernel/c3/build.py)和[其他目标](../src/kernel/families/build-esp.py)的补丁 |
+| [esp32sim](https://github.com/mikroverk/esp32sim/tree/60e94fc398c7435fa393fff00d0f5fc1f31202f5) | 从固定 Rust 源码重建八个 ESP 目标配置，修改 MMIO 调度、双核推进、GPIO、I²C、UART 和调试接口 | [MIT](esp32sim-MIT.txt)。见 [C3/S3](../src/kernel/esp/cpu/build.py)和[其他目标](../src/kernel/families/build-esp.py)的补丁 |
 | [esp-emulator 1.2.0](https://github.com/espressif/esp-emulator/releases/tag/v1.2.0) | 官方 Wasm 归档中的 CPU 模块、JS 绑定、SHT31 模型、协议文件和上游许可。原件按摘要恢复 | [Apache-2.0](../LICENSE)。保留 [协议绑定内嵌声明](ESP-PROTOCOL-NOTICES.txt)和归档中的 LICENSE |
 | [esp-rom-elfs 20260528](https://github.com/espressif/esp-rom-elfs/releases/tag/20260528) | 直接使用八份指定硅版本的 ELF 字节。`.rom` 是资源名，配置见[获取脚本](../src/tools/prelude/prepare.py) | Espressif [明确授权 ELF 对象文件](https://github.com/espressif/esp-rom-elfs#copyrights-and-license)使用 Apache-2.0。ROM 源码未公开。保留[ROM 内第三方声明](firmware/ESP-IDF-COPYRIGHT.txt) |
 | [STM32F1-emulator](https://github.com/danish9661/STM32F1-emulator/tree/1ac029b74482a3dd74ccddd6b42fd2a18dc96741) | 复用 CPU/内存实现，调整指令融合、时钟、寄存器观察与异常路径，构建 F103、F4 和系列调试 Wasm | [MIT](STM32F1-emulator-MIT.txt)。[F103 构建](../src/kernel/stm32f1/hal/build-core.py) · [F4 构建](../src/kernel/stm32f4/cpu/build.py) |
-| [stm32-emu](https://github.com/danish9661/stm32-emu/tree/f17ac92af57f3759c33c51e3f2dd080ded3f8971) | 重建整机 Wasm 和 JS，调整 GPIO 读回、定时器、休眠与调度截止点。未打包上游游戏、演示内容或网络网关 | [MIT](../src/kernel/machine/STM32-EMU-LICENSE.txt)。[构建与修改](../src/kernel/machine/build.py) · [锁定的 Rust 依赖及补充声明](Rust-NOTICES.txt) |
-| [pako 1.0.11](https://github.com/nodeca/pako/tree/1.0.11) | 整机 JS 的 DEFLATE 解压。源文件见 `kernel/machine/engine.mjs`，由[生成器](../src/kernel/machine/vendor.mjs)构建 | [MIT](../src/kernel/machine/PAKO-LICENSE.txt)。保留生成器和许可 |
+| [stm32-emu](https://github.com/danish9661/stm32-emu/tree/f17ac92af57f3759c33c51e3f2dd080ded3f8971) | 重建整机 Wasm 和 JS，调整 GPIO 读回、定时器、休眠与调度截止点。未打包上游游戏、演示内容或网络网关 | [MIT](../src/kernel/stm32/machine/STM32-EMU-LICENSE.txt)。[构建与修改](../src/kernel/stm32/machine/build.py) · [锁定的 Rust 依赖及补充声明](Rust-NOTICES.txt) |
+| [pako 1.0.11](https://github.com/nodeca/pako/tree/1.0.11) | 整机 JS 的 DEFLATE 解压。源文件见 `kernel/stm32/machine/engine.mjs`，由[生成器](../src/kernel/stm32/machine/vendor.mjs)构建 | [MIT](../src/kernel/stm32/machine/PAKO-LICENSE.txt)。保留生成器和许可 |
 | [ST 引脚数据](https://github.com/STMicroelectronics/STM32_open_pin_data) V3.0 | [生成脚本](../src/kernel/families/st-data.py)把选定封装和 GPIO 数据转为[目标表](../src/kernel/families/stm32.json)。已提交生成结果 | [BSD-3-Clause](../src/kernel/families/ST-PIN-LICENSE.txt)，保留版权、条件和免责声明 |
 | SensorSim | 独立对照服务，使用各自的模型和运行时安装流程 | [MIT](../src/service/sensorsim/LICENSE) |
 
 ## STM32 寄存器描述
 
-整机模型使用 50 份 CMSIS-SVD。构建器逐份检查原始 XML 中的 `SPDX-License-Identifier: Apache-2.0`，按原始字节压缩并保留版权声明，生成[资源摘要](../src/kernel/machine/assets.json)。48 份来自上述固定版 stm32-emu 的 `site/vendor/`。该版的 F103、F407 文件无内嵌许可，改用附有 ST 版权和 Apache-2.0 声明的 [STM32CubeIDE 文件镜像](https://github.com/fullyautomated/st-svd/tree/68cdcb4b913ad356422034f1965d9d287395f12a)。源地址和 SHA-256 固定在获取脚本。
+整机模型使用 50 份 CMSIS-SVD。构建器逐份检查原始 XML 中的 `SPDX-License-Identifier: Apache-2.0`，按原始字节压缩并保留版权声明，生成[资源摘要](../src/kernel/stm32/machine/assets.json)。48 份来自上述固定版 stm32-emu 的 `site/vendor/`。该版的 F103、F407 文件无内嵌许可，改用附有 ST 版权和 Apache-2.0 声明的 [STM32CubeIDE 文件镜像](https://github.com/fullyautomated/st-svd/tree/68cdcb4b913ad356422034f1965d9d287395f12a)。源地址和 SHA-256 固定在获取脚本。
 
 | 资源名 | 对应 ST 数据 | 变更范围 |
 | --- | --- | --- |

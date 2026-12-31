@@ -1,5 +1,5 @@
-import { stm32Firmware } from '../stm32-image.ts';
-import { machines, bootMachine, inspectMachine } from '../machine/st.ts';
+import { stm32Firmware } from '../stm32/image.ts';
+import { machines, bootMachine, inspectMachine } from '../stm32/machine/st.ts';
 import type { Definition, ModelEnvironment, ProcessorPackage } from '../sdk.ts';
 import { bootSt, inspectSt, stModels } from './st.ts';
 import { bootEsp, espModels, espPins, inspectEsp } from './esp.ts';

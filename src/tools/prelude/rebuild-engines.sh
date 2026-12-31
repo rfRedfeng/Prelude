@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Recompile the Wasm engines in a separate development checkout. The vendor
-# step also regenerates kernel/machine/{engine.mjs,assets.json,chips.json}.
+# step also regenerates kernel/stm32/machine/{engine.mjs,assets.json,chips.json}.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 python3 tools/prelude/prepare.py --upstream "$@"
@@ -20,13 +20,13 @@ bash examples/f429/build.sh
 bash examples/f429/sensor/build.sh
 
 for target in c3 s3; do
-    python3 kernel/c3/build.py "$target" --debug-dir "$PWD/lab/debug-engines"
+    python3 kernel/esp/cpu/build.py "$target" --debug-dir "$PWD/lab/debug-engines"
 done
 mkdir -p lab/c3-core/build
 cp lab/debug-engines/build/LICENSE lab/c3-core/build/
 python3 kernel/families/build-esp.py
 
-# kernel/machine/build.py builds offline and requires Cargo's registry to be
+# kernel/stm32/machine/build.py builds offline and requires Cargo's registry to be
 # populated. Fetch the exact lockfile graph before invoking the build script.
 manifest=lab/upstream/dependencies
 mkdir -p "$manifest/src"
@@ -36,7 +36,7 @@ for input in Cargo.toml Cargo.lock; do
         "stm32-emu-f17ac92af57f3759c33c51e3f2dd080ded3f8971/stm32-periph-wasm/$input" > "$manifest/$input"
 done
 cargo fetch --manifest-path "$manifest/Cargo.toml" --target wasm32-unknown-unknown --locked
-python3 kernel/machine/build.py
+python3 kernel/stm32/machine/build.py
 # The nine ESP demos and one F429 bus demo use separate build recipes
 # in rebuild-firmware.sh. Do not accept partial engine input checks.
 grep -vE '  lab/(prelude-examples|mqtt-thermal|thermal-s3|c3-core/(demo|lamps))/' REBUILD-INPUTS.sha256 |

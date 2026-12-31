@@ -7,7 +7,7 @@ import subprocess
 import tarfile
 
 here = Path(__file__).resolve().parent
-work = here.parents[1] / 'lab/c3-core'
+work = here.parents[2] / 'lab/c3-core'
 source = work / 'core.tar.gz'
 parser = argparse.ArgumentParser()
 parser.add_argument('chip', choices=['c3', 's3'], nargs='?', default='c3')

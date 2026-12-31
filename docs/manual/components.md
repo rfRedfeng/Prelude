@@ -43,6 +43,6 @@ node docs/manual/examples/engine.mjs src/lab/debug-engines/stm32f103.wasm
 ## 把实验接入 CI
 
 1. 在 `src/examples/<系列>/<实验>/` 提交源码、`build.sh`、`circuit.json`、`check.case.json` 和 `acceptance.json`。参考[外部中断登记](https://github.com/rfRedfeng/Prelude/blob/main/src/examples/f429/generator/acceptance.json)。
-2. 从仓库根运行 `bash tools/check.sh`，再按[验收指南](https://github.com/rfRedfeng/Prelude/blob/main/docs/acceptance.md)准备 Arm GCC 与 Rust 并执行 `bash tools/accept.sh`。每次只断开一个信号端子，保持原固件和判据。
+2. 从仓库根运行 `bash tools/check.sh`，再按[验收指南](https://github.com/rfRedfeng/Prelude/blob/main/docs/validation/acceptance.md)准备 Arm GCC 与 Rust 并执行 `bash tools/accept.sh`。每次只断开一个信号端子，保持原固件和判据。
 3. 在 PR 的 **Firmware and sensors** 报告中，确认本次固件、引擎、器件都出现。整仓 `ok` 应为真，`missing` 应为空。正常步骤须通过，故障对照须在指定时刻和位置失败且 `controls[].ok` 为真。缺资源无法算通过。
 4. 在客户端对照一次正常、故障和恢复，另验停止释放、同图双实例与重开。提交时分开写自动化结果、客户端环境和未验证范围。

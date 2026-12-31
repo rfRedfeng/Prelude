@@ -1,6 +1,6 @@
 // Only trusted host code installs packages. Neither drawings nor run files select modules.
 import { createAssembler, createEnvironment, installPassives, nodal } from '../core/api/index.ts';
-import { installSTM32 } from '../kernel/stm32-install.ts';
+import { installSTM32 } from '../kernel/stm32/install.ts';
 import { installFamilies } from '../kernel/families/index.ts';
 import { installDevices } from '../core/devices/catalogue.ts';
 import { installSht31 } from '../core/devices/sht31.ts';

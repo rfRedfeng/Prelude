@@ -3,13 +3,13 @@ import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { deflateRawSync } from 'node:zlib';
-import { CHIPS } from '../../lab/upstream/machine/site/stm32f4.js';
+import { CHIPS } from '../../../lab/upstream/machine/site/stm32f4.js';
 
-const require = createRequire(new URL('../../extension/package.json', import.meta.url));
+const require = createRequire(new URL('../../../extension/package.json', import.meta.url));
 const { buildSync } = require('esbuild');
 const base = 'lab/upstream/machine/';
 const src = name => readFileSync(base + name, 'utf8');
-const emit = (name, data) => writeFileSync('kernel/machine/' + name, data);
+const emit = (name, data) => writeFileSync('kernel/stm32/machine/' + name, data);
 const pins = {};
 function asset(name, data) {
     writeFileSync('lab/debug-engines/' + name, data);

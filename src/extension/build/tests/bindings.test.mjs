@@ -286,7 +286,7 @@ test('原图商城料号按封装脚号自动转换，冒用料号或错脚必�
 		names[1] = 'PC13-OTHER';
 		assert.equal(row(code, mpn, names).origin, 'unbound');
 	}
-	const { stm32Parts } = await import('../../../kernel/stm32.ts');
+	const { stm32Parts } = await import('../../../kernel/stm32/parts.ts');
 	for (const { lcsc, mpn, count } of stm32Parts) {
 		const [profile, def] = registry.entries('device').find(([, spec]) => spec.match.mpn === mpn);
 		const names = def.pins.map(p => p.label);
