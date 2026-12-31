@@ -1,1 +1,1 @@
-export * from '../../../kernel/esp/c3-image.ts';
+export * from '../../../kernel/ESP/c3-image.ts';

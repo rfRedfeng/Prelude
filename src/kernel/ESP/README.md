@@ -1,5 +1,16 @@
 # ESP 芯片组件与离线复核
 
+[内核总览](../README.md) · [完整来源和许可](../../../licenses/README.md)
+
+| 型号 | 装配路径 | 已覆盖范围 |
+| --- | --- | --- |
+| ESP32-C3、ESP32-S3 | [引脚模型](package.ts) · [CPU 构建](cpu/build.py) | GPIO、I²C、UART、温控与调试 |
+| ESP32、ESP32-C5、ESP32-C6、ESP32-P4、ESP32-S31 | [目标配置](esp.json) · [调试内核](esp.ts) · [构建](build-esp.py) | ROM 启动、UART0 和 GPIO 2/4/5，P4 分两个修订版 |
+
+两条路径复用 [mikroverk/esp32sim](https://github.com/mikroverk/esp32sim/tree/60e94fc398c7435fa393fff00d0f5fc1f31202f5)（[MIT](../../../licenses/esp32sim-MIT.txt)）。Prelude 在构建时适配 MMIO、双核调度、GPIO 与调试。ROM 来自 [Espressif esp-rom-elfs](https://github.com/espressif/esp-rom-elfs)，兼容运行路径另用 [esp-emulator](https://github.com/espressif/esp-emulator/releases/tag/v1.2.0)。两者的 Apache-2.0 声明及第三方材料见[来源清单](../../../licenses/README.md)。
+
+## C3 与 S3 的引脚级验证
+
 [入口](index.ts)的 `installEsp(models)` 向指定注册环境安装 C3 和 S3。只需单个目标时可调用 `models.installProcessor(espPackage('C3'))`。装配器根据主控 UID 绑定镜像，并只读取该引擎声明的 Wasm 和 ROM。图纸、文件访问及网络均由外层处理。
 
 | 实验 | 主控目标与独立引擎 | 需要的本地文件，路径相对 `lab/` |
@@ -39,7 +50,7 @@
 node --test --test-isolation=none tests/esp/esp.test.mjs
 ```
 
-[测试](../../tests/esp/esp.test.mjs)从 [C3](../../tests/esp/c3.assets.json)、[S3](../../tests/esp/s3.assets.json)、[双主控](../../tests/esp/dual.assets.json)清单读取摘要。三份电路只包含合成接线。测试不依赖扩展目录、HTML 或网络。ROM 和固件需另行准备，仅在本地使用。缺少对应字节时该实验无法验证。[ESP 构建脚本](../c3/build.py)给出 Wasm 上游版本和构建步骤，ROM 与固件的来源和分发权限需单独核对。
+[测试](../../tests/esp/esp.test.mjs)从 [C3](../../tests/esp/c3.assets.json)、[S3](../../tests/esp/s3.assets.json)、[双主控](../../tests/esp/dual.assets.json)清单读取摘要。三份电路只包含合成接线。测试不依赖扩展目录、HTML 或网络。ROM 和固件需另行准备，仅在本地使用。缺少对应字节时该实验无法验证。[ESP 构建脚本](cpu/build.py)给出 Wasm 上游版本和构建步骤，ROM 与固件的来源和分发权限需单独核对。
 
 - 两个温控实验分别运行各自的镜像。每步 200 ms，22.5 → 30 → 28 °C，每步均检查新增 SHT31 读数、GPIO、D1 电流及新产生的固件日志。错误架构或引擎被拒绝。
 - 双 C3 的 U9 从 IO5 发送短、长脉冲。IC8 从 IO6 接收，IO7 跟随，IO4 指示长脉冲。两者通过 1 kΩ 串联电阻及 10 kΩ 下拉相连。360 µs 时只有 D3 亮，720 µs 时 D3、D7 均亮。另一会话断开 R1 后，发送端仍有脉冲，接收端两个灯始终熄灭。停止前一会话后，断线会话仍能独立推进。

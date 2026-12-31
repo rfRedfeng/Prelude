@@ -2,8 +2,8 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { familyPackages } from '../../../kernel/families/index.ts';
-import { espModels } from '../../../kernel/families/esp.ts';
-import { espPackage } from '../../../kernel/esp/package.ts';
+import { espModels } from '../../../kernel/ESP/esp.ts';
+import { espPackage } from '../../../kernel/ESP/package.ts';
 
 const root = new URL('../../../', import.meta.url);
 const dir = new URL('lab/upstream/esp/fixtures/', root);

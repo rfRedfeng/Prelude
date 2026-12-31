@@ -1,4 +1,4 @@
-import type { Definition, EnginePackage, ModelEnvironment, Target, TimedChip } from './sdk.ts';
+import type { Definition, EnginePackage, ModelEnvironment, Target, TimedChip } from '../sdk.ts';
 
 // The sole part list for EDA, CLI and tests. Values refer to LQFP T6 and
 // contiguous main SRAM only (not CCM, backup RAM or any external memory).

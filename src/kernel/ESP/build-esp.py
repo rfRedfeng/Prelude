@@ -30,7 +30,7 @@ with tarfile.open(src) as tar:
                 assert raw.count(hook)==1
                 raw=raw.replace(hook,b'        if S::CORES == 2 { return self.cosim_smp(target, quantum); }\n'+hook)
                 start=b'    pub fn run_until_cycle(&mut self, target: u64) -> RunUntil {'
-                raw=raw.replace(start,(here.parent/'c3/smp.rs').read_bytes().replace(b'let now = self.bus.cycles();',b'let now = self.run_steps;')+b'\n'+start)
+                raw=raw.replace(start,(here/'cpu/smp.rs').read_bytes().replace(b'let now = self.bus.cycles();',b'let now = self.run_steps;')+b'\n'+start)
             if str(path)=='esp32s31/src/bus.rs':
                 raw=raw.replace(b'    sram: Vec<u8>, lp:', b'    pub sram: Vec<u8>, lp:')
             f=stage/path
@@ -41,7 +41,7 @@ with tarfile.open(src) as tar:
                 (stage/path.name).write_bytes(tar.extractfile(member).read())
 for key in (sys.argv[1:] or configs):
     crate,soc,region,base,rev,boot=configs[key]
-    config=(here.parent/'c3/Cargo.toml').read_text().split('[features]')[0].replace('cosim-c3','esp-debug')
+    config=(here/'cpu/Cargo.toml').read_text().split('[features]')[0].replace('cosim-c3','esp-debug')
     config+='[dependencies]\nesp-soc = {path="esp-soc"}\nselected = {path="'+crate+'",package="'+crate+'"}\n'
     config+='[profile.release]\nopt-level=3\nstrip=true\npanic="abort"\n'
     (stage/'Cargo.toml').write_text(config)

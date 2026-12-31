@@ -1,1 +1,1 @@
-export * from '../../../kernel/esp/i2c-master.ts';
+export * from '../../../kernel/ESP/i2c-master.ts';

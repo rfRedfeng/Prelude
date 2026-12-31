@@ -56,7 +56,7 @@ test('同一候选包使用独立扩展身份、菜单及启动入口', async (t
 
 test('F103 引擎和温控镜像符合当前构建的固定摘要，随附许可', async () => {
 	const { resources } = JSON.parse(await source('examples/baseline/versions.json'));
-	for (const manifest of ['debug-assets.json', 'families/assets.json', 'machine/assets.json']) {
+	for (const manifest of ['debug-assets.json', 'families/assets.json', 'stm32/machine/assets.json']) {
 		const assets = JSON.parse(await source('kernel/' + manifest));
 		for (const [file, digest] of Object.entries(assets)) {
 			const bytes = await resource('dist/' + file);

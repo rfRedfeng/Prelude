@@ -1,23 +1,26 @@
-# MCU 内核开发与验收
+# MCU 内核
 
-2026-12-29 · 接口 v1 · 本地集成插件已注册 STM32F103C8T6 的 [硬件 I²C1 / HAL 内核](stm32f1/hal/README.md)，普通包保持原范围。下文保留较早的 GPIO 软件 I²C 实验和共同开发规范。
+[源码目录](../README.md) · [芯片支持清单](../../docs/manual/chips.md) · [扩展开发](../../docs/manual/developer.md)
 
-## 软件 I²C 对照实验
+从芯片型号找到执行后端，再核对固件格式和引脚能力。下表的路径相对于本目录。
 
-用 [ARM GCC 编译脚本](stm32f1/build.sh)构建[按键灯、温控灯与不支持外设的反例](stm32f1/firmware/lights.c)。使用 [STM32F1-emulator](https://github.com/danish9661/STM32F1-emulator) 的 [3.3.0 发布包](https://www.npmjs.com/package/stm32f1-emu/v/3.3.0)，按 [ST 数据手册](https://www.st.com/resource/en/datasheet/stm32f103c8.pdf)和 [RM0008](https://www.st.com/resource/en/reference_manual/rm0008-stm32f101xx-stm32f102xx-stm32f103xx-and-stm32f107xx-reference-manual-stmicroelectronics.pdf)选定 LQFP48 和 GPIO 寄存器。使用主 Flash BIN、20 KiB SRAM 和 64 KiB Flash，检查栈顶对齐、容量及 Thumb 复位向量。裸 BIN 无法唯一证明芯片型号。
+| 目标 | 登记与运行入口 | 构建与验证 |
+| --- | --- | --- |
+| ESP32、C5、C6、P4、S31 | [调试目标](ESP/esp.json) · [引擎](ESP/esp.ts) | [调试内核构建](ESP/build-esp.py) |
+| ESP32-C3、S3 | [ESP 适配](ESP/index.ts) · [固件装载](ESP/flash-import.ts) | [共享 Rust 内核](ESP/cpu/build.py) · [离线验证](ESP/README.md) |
+| STM32 通用 | [型号与封装](stm32/parts.ts) · [登记](stm32/install.ts) · [HEX 与 BIN](stm32/image.ts) | [芯片表](../../docs/manual/stm32.md) |
+| STM32F1 | [目标](stm32f1/target.ts) · [硬件 I²C](stm32f1/hal/index.ts) | [HAL](stm32f1/hal/README.md) · [软件 I²C 对照](stm32f1/README.md) |
+| STM32F4 | [入口](stm32f4/index.ts) · [片内外设](stm32f4/devices/) | [CPU 构建](stm32f4/cpu/README.md) |
+| STM32 整机 | [整机适配](stm32/machine/st.ts) · [目标表](stm32/machine/chips.json) | [重建](stm32/machine/build.py) |
+| 其他系列 | [系列装配](families/index.ts) · [ESP](ESP/esp.ts) · [STM32](families/st.ts) | [ESP 构建](ESP/build-esp.py) · [STM32 构建](families/build-stm.py) |
 
-开发机使用 Node 24、Bash、curl、tar、arm-none-eabi-gcc 和 objcopy。本次 GCC 13.2.1。浏览器检查另需安装 extension 的开发依赖、Python Playwright 和 Chromium。以下在仓库根执行。
+主控通过[端口契约](port.ts)交换引脚驱动和采样。节点电压和支路电流由[电路求解器](../core/solver/)计算。实验模型的接入范围见[独立实验](../experiments/README.md)。
 
-```sh
-bash kernel/stm32f1/check.sh
-bash kernel/stm32f1/check.sh --browser
-extension/node_modules/.bin/tsc -p kernel/tsconfig.json
-(cd extension && npm run typecheck)
-```
+## 上游项目与修改
 
-[检查脚本](stm32f1/check.sh)首次获取固定版本 npm 归档，离线时可预置 lab/stm32-f1/core.tgz。校验 SHA-512 后只提取许可、Wasm 和底层绑定。[预处理](stm32f1/prepare.mjs)再核对 SHA-256，按实例封装 wasm-bindgen 的模块全局变量。绑定及二进制生成在忽略目录。未使用上游 emulator.js 的固定 RAM 写入、指令跳过或虚拟外设回填。正式分发应保留生成的 LICENSE.stm32f1 并核对依赖许可。编译器、Node 和 Python 属于开发环境，浏览器运行时不启动服务。
-
-[浏览器检查](stm32f1/browser-check.py)把两份测试固件、Wasm 和现有电路引擎打成一份测试脚本，在离线的空白 Chromium 上执行。没有使用 EDA 客户端。这一步检查本地打包与执行依赖，无法验证 EDA 扩展大小、资源读取或宿主权限。
+- [ESP 内核](ESP/README.md)复用 esp32sim，另用 Espressif 的 ROM 和兼容仿真组件。
+- [STM32F1-emulator](https://github.com/danish9661/STM32F1-emulator) 提供 F1、F4 等模型的 CPU 和内存实现。Prelude 调整指令执行、时钟及调试观察，保留 [MIT 声明](../../licenses/STM32F1-emulator-MIT.txt)。
+- [stm32-emu](https://github.com/danish9661/stm32-emu) 用于整机模型，适配 GPIO 读回、定时器和串口。[pako](https://github.com/nodeca/pako) 负责解压。构建输入及 MIT、ST 引脚数据、SVD、HAL 和 CMSIS 声明见[组件清单](../../licenses/README.md)。
 
 ## 新增或替换一个主控
 
@@ -52,22 +55,4 @@ const sim = await createTimedRuntime({ ...config, engines });
 1. 参照[主控端口](port.ts)。开始时计数为零，run(now) 不前进。收到未来截止时间必须前进且不能越界，输出或模式变更必须在下一次采样前返回 event.pads。外设可通过 next 和 update 声明截止点。单核执行错误应当停机并报告，禁止跳过异常指令继续成功。
 2. pad 表达推挽、开漏释放、高阻和上下拉。驱动电阻为正。receive 的电平和电压表由宿主复用，需要缓存时复制。固件和外设的下一次读取取决于同一个节点解。电路有独立求解器，禁止在内核内另建同名 LED 或 SHT31。
 3. 每实例独立 RAM、引脚及计数，停机释放引用。多主控仍受[同频调度](../extension/src/signals/processors.ts)限制。不同时间精度和频率的组合另验。功能时钟不得用于保证硬实时。
-4. 新目标至少用[通用契约检查](contract.mjs)跑一个持续轮询的真实固件，核验推进、驱动、输入、隔离与释放，并补齐下表中适用的电路反例。缺模型、无观测、未运行或超时不能记为通过。新声明的每种外设要有独立探头、正例和断线或错参反例。
-
-## F103 软件 I²C 验收结果
-
-[合成器件和网表](stm32f1/fixture.mjs)经过现有 convert、targets.bind、createTimedRuntime、WireEngine 与节点求解器。电流取自 D1 支路，传感器与逻辑分析仪沿用插件实现。[自动验收](stm32f1/acceptance.test.mjs)从原始电压调用插件的分析仪解码器。没有使用用户私有原理图。
-
-| 项目 | 复现条件与结果 |
-| --- | --- |
-| 按键灯 | PA0 外接 10 kΩ 下拉，触点接 3.3 V。PA5 串 330 Ω 接 LED，松开、按下、松开得到 0、3.514、0 mA。换 1 kΩ 后约 1.250 mA。开关接到别的网络无效 |
-| 温控灯 | PB6 接 SCL，PB7 接 SDA，各用 10 kΩ 上拉。软件 I²C 读取 0x44，命令 2C 06，等待时钟拉伸，固件检查两组 CRC 后按 29 °C 阈值控制 PA5。30、28、30 °C 得到约 3.514、0、3.514 mA。30 °C 首次回读 6D B6 8D 73 33 01，末字节由主控 NACK 结束 |
-| 负例 | 断开 SDA、传感器改到 0x45、互换两根线，主控侧可见地址 NACK，没有有效新读数，灯灭。串 0 Ω 与开关后可断开、接通、再次断开和恢复。SDA 对地 100 pF 能完成读取，100 nF 在同样 25 ms 功能时间窗口内无有效读数 |
-| 引擎切换 | 同一固件与网表按 UID 选用 120 Ω 输出阻抗的包装实现，330 Ω 灯电流降至约 2.83 mA，默认引擎不变。验证可替换接口，尚无第二款独立 ARM 核心的对照 |
-| 拒绝条件 | 断供、错引擎、初始栈越界、复位向量错误、重复注册、无效端子、缺资源、版本不兼容应被拒绝。硬件 I²C1 CR1 写测试触发带 PC 的异常 |
-
-### 软件 I²C 对照内核的限制
-
-只验证裸机 GPIO 轮询。固定按每微秒 8 条指令调度，逐指令检查写入。上游指令数不等同于实际周期。电气模型采用现有通用参数，未实测校准。本适配器能拒绝捕获到的未支持写入，不能完整检测未建模读取。未验收硬件 I²C、任意 HAL 固件、复用、PLL、中断、DMA、复位波形或实时速度。
-
-硬件 I²C1 版本另用上游指令核和自己的寄存器模型。两种实现分开注册与验证。正式集成入口只选硬件版本。详见[硬件模型和接口](stm32f1/hal/README.md)。
+4. 新目标至少用[通用契约检查](contract.mjs)跑一个持续轮询的真实固件，核验推进、驱动、输入、隔离与释放，并补齐对应测试中适用的电路反例。缺模型、无观测、未运行或超时不能记为通过。新声明的每种外设要有独立探头、正例和断线或错参反例。

@@ -75,7 +75,7 @@ test('缺少构建资源或摘要不匹配时，仅分压可通过，进程退�
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   // Isolate the replay from any locally cached firmware, including on developer machines.
   for (const path of ['examples/baseline', 'tests/baseline', 'extension/src', 'sensor-sdk', 'core',
-    'kernel/port.ts', 'kernel/sdk.ts', 'kernel/stm32f1', 'kernel/esp', 'adapters']) {
+    'kernel/port.ts', 'kernel/sdk.ts', 'kernel/stm32f1', 'kernel/stm32', 'kernel/ESP', 'adapters']) {
     if (!existsSync(new URL(path, root))) continue;
     cpSync(new URL(path, root), join(dir, path), { recursive: true });
   }

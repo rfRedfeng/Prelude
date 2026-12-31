@@ -1,7 +1,7 @@
 // Run in an isolated local project through the desktop client's invoke API.
 // The caller supplies only assets from the candidate and the chosen example.
 import { createAssembler, createEnvironment, installPassives } from '../../core/api/index.ts';
-import { installEsp } from '../../kernel/esp/index.ts';
+import { installEsp } from '../../kernel/ESP/index.ts';
 import { installDisplays } from '../../core/devices/displays.ts';
 import { installSht31 } from '../../core/devices/sht31.ts';
 import { readBoard, readPage } from '../../extension/src/sheet.ts';

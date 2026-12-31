@@ -1,4 +1,4 @@
-import { event, type AssetReader, type TimedChip } from '../port.ts';
+import { event, type AssetReader, type TimedChip } from '../../port.ts';
 import { bind, createEmulator, inflateRaw } from './engine.mjs';
 import chips from './chips.json' with { type: 'json' };
 

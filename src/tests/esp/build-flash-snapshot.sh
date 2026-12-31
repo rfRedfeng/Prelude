@@ -18,11 +18,11 @@ if [[ $mode != firmware ]]; then
         export PATH="$CARGO_HOME/bin:$PATH"
     fi
     # Keep build.py's normal outputs and the pinned legacy assets intact.
-    mkdir -p "$work/kernel" "$work/lab/c3-core"
-    cp -r "$root/kernel/c3" "$work/kernel/"
+    mkdir -p "$work/kernel/ESP" "$work/lab/c3-core"
+    cp -r "$root/kernel/ESP/cpu" "$work/kernel/ESP/"
     cp "$root/lab/c3-core/core.tar.gz" "$work/lab/c3-core/"
     for chip in c3 s3; do
-        python3 "$work/kernel/c3/build.py" "$chip" --flash-snapshot
+        python3 "$work/kernel/ESP/cpu/build.py" "$chip" --flash-snapshot
         cp "$work/lab/c3-core/$chip.wasm" "$out/"
     done
 fi

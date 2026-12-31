@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
-import { parseEspManifest } from '../../kernel/esp/flash-manifest.ts';
+import { parseEspManifest } from '../../kernel/ESP/flash-manifest.ts';
 
 const encode = value => new TextEncoder().encode(value);
 const fromJSON = data => parseEspManifest('flasher_args.json', encode(JSON.stringify(data)));

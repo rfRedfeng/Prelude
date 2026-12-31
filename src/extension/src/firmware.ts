@@ -1,6 +1,6 @@
 import type { BundledExample } from './firmware-examples.ts';
 import type { Image as CoreImage } from '../../kernel/sdk.ts';
-import { installEspTargets } from '../../kernel/esp/package.ts';
+import { installEspTargets } from '../../kernel/ESP/package.ts';
 import { legacyEnvironment } from '../../kernel/sdk.ts';
 import { debugEngines, pinEngines } from './signals/esp-profiles.ts';
 

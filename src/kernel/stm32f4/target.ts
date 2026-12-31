@@ -1,5 +1,5 @@
-import { stm32Firmware } from '../stm32-image.ts';
-import { stm32Parts } from '../stm32.ts';
+import { stm32Firmware } from '../stm32/image.ts';
+import { stm32Parts } from '../stm32/parts.ts';
 import type { Target, Definition } from '../sdk.ts';
 
 // STM32F429IGT6, DS9405 LQFP176. Repeated supply pads remain independently checkable.

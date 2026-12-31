@@ -319,7 +319,7 @@ test('包内全部菜单具备入口、许可完整、无工程快照或额外�
 	assert.equal(bundle.includes('f411ce'), fork);
 	assert.equal(bundle.includes('esp32s31'), fork);
 	if (fork) {
-		const pins = { ...JSON.parse(readFileSync('../kernel/families/assets.json')), ...JSON.parse(readFileSync('../kernel/machine/assets.json')) };
+		const pins = { ...JSON.parse(readFileSync('../kernel/families/assets.json')), ...JSON.parse(readFileSync('../kernel/stm32/machine/assets.json')) };
 		for (const [name, digest] of Object.entries(pins)) {
 			const file = 'dist/' + name;
 			assert.equal(createHash('sha256').update(await zip.file(file).async('uint8array')).digest('hex'), digest);

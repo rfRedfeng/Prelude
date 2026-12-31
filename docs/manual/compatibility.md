@@ -25,7 +25,7 @@ Windows 专业版 4.1.128 检测到已启用的原版 SimulIDE 时，从 Prelude
 | 环境 | 准备与限制 |
 | --- | --- |
 | 嘉立创 EDA 专业版桌面端 | 宿主版本需符合安装包 `extension.json` 的 `engines.eda`。在普通原理图中转换，使用宿主的 SimulIDE 类型图页承载仿真接线 |
-| 已装原版 SimulIDE | Prelude 有独立扩展标识和运行菜单。保留原版和工程备份。仅运行 Prelude 时，从主控或菜单启动一次即可。客户端并存、升级和卸载的验证情况以[验收记录](https://github.com/rfRedfeng/Prelude/blob/main/docs/验证状态.md)为准 |
+| 已装原版 SimulIDE | Prelude 有独立扩展标识和运行菜单。保留原版和工程备份。仅运行 Prelude 时，从主控或菜单启动一次即可。客户端并存、升级和卸载的验证情况以[验收记录](https://github.com/rfRedfeng/Prelude/blob/main/docs/validation/验证状态.md)为准 |
 | 早期集成测试包 | 曾与原版共用身份。保留旧包和工程副本，先辨明扩展来源，避免对原版执行卸载或替换。旧包配置和固件需重新核对 |
 | CLI、MCP 和 CI | 命令行使用 Node.js 24.14+ 的 24.x。图页工具还需 Python 3.10+ 和专业版客户端。无头测试使用独立的资源目录，详见[接入流程](headless.md) |
 

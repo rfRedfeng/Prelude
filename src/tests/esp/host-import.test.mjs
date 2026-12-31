@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import test from 'node:test';
 import { readBuild, readSelection, withBuildReceipt } from '../../extension/src/firmware-import.ts';
-import { espPackage } from '../../kernel/esp/package.ts';
+import { espPackage } from '../../kernel/ESP/package.ts';
 
 const c3 = espPackage('C3').target;
 const json = 'flasher_args.json', args = 'flash_args';

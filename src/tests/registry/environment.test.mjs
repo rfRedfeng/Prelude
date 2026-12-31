@@ -24,7 +24,7 @@ test('独立装配不读取扩展、EDA 类型、传感器定义或工具链', a
 	const root = new URL('../../', import.meta.url);
 	const tmp = mkdtempSync(join(tmpdir(), 'cosim-registry-'));
 	t.after(() => rmSync(tmp, { recursive: true, force: true }));
-	for (const dir of ['core/contracts/', 'core/registry/', 'kernel/', 'kernel/stm32f1/', 'kernel/stm32f1/hal/', 'sensor-sdk/']) {
+	for (const dir of ['core/contracts/', 'core/registry/', 'kernel/', 'kernel/stm32/', 'kernel/stm32f1/', 'kernel/stm32f1/hal/', 'sensor-sdk/']) {
 		const files = readdirSync(new URL(dir, root));
 		for (const file of files.filter(n => dir === 'sensor-sdk/' ? n.endsWith('.mjs') : n.endsWith('.ts'))) {
 			const url = new URL(dir + file, root);

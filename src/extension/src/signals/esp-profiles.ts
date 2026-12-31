@@ -1,4 +1,4 @@
-export { c3Module, gpioTerminals, s3Adapter } from '../../../kernel/esp/profiles.ts';
+export { c3Module, gpioTerminals, s3Adapter } from '../../../kernel/ESP/profiles.ts';
 
 declare const COSIM_DEBUG: boolean;
 export const debugEngines = typeof COSIM_DEBUG !== 'undefined' && COSIM_DEBUG;

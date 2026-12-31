@@ -1,4 +1,4 @@
-import type { Density } from '../stm32.ts';
+import type { Density } from '../stm32/parts.ts';
 import type { ProcessorEngine, TimedChip } from '../port.ts';
 import { event } from '../port.ts';
 import { target } from './target.ts';

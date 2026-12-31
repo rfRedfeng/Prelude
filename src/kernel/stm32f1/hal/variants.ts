@@ -1,5 +1,5 @@
 import type { ModelEnvironment, ProcessorPackage } from '../../sdk.ts';
-import { installVariants, stm32Package, stm32Parts } from '../../stm32.ts';
+import { installVariants, stm32Package, stm32Parts } from '../../stm32/parts.ts';
 import { F103 } from './chip.ts';
 
 // DS5319 and DS5792. OSC_IN/OUT are dedicated on the V and Z packages.

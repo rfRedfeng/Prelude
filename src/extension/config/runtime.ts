@@ -46,9 +46,9 @@ export const runtime: Plugin = {
 			mkdirSync(dir, { recursive: true });
 			{
 				const assets: Record<string, string> = JSON.parse(readFileSync(new URL('../../kernel/families/assets.json', import.meta.url), 'utf8'));
-				Object.assign(assets, JSON.parse(readFileSync(new URL('../../kernel/machine/assets.json', import.meta.url), 'utf8')));
+				Object.assign(assets, JSON.parse(readFileSync(new URL('../../kernel/stm32/machine/assets.json', import.meta.url), 'utf8')));
 				for (const name of ['STM32-EMU-LICENSE.txt', 'PAKO-LICENSE.txt'])
-					writeFileSync(resolve(dir, name), readFileSync(new URL('../../kernel/machine/' + name, import.meta.url)));
+					writeFileSync(resolve(dir, name), readFileSync(new URL('../../kernel/stm32/machine/' + name, import.meta.url)));
 				for (const [file, digest] of Object.entries(assets))
 					writeFileSync(resolve(dir, file), verified(resolve(diagnostics, file), digest));
 				writeFileSync(resolve(dir, 'ST-PIN-LICENSE.txt'), readFileSync(new URL('../../kernel/families/ST-PIN-LICENSE.txt', import.meta.url)));

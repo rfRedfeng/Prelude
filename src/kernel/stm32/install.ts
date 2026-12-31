@@ -1,8 +1,8 @@
-import type { ModelEnvironment } from './sdk.ts';
-import { installF103 } from './stm32f1/hal/index.ts';
-import { installF429 } from './stm32f4/index.ts';
-import { i2cErrorIrq } from './stm32f1/hal/chip.ts';
-import { stm32Parts } from './stm32.ts';
+import type { ModelEnvironment } from '../sdk.ts';
+import { installF103 } from '../stm32f1/hal/index.ts';
+import { installF429 } from '../stm32f4/index.ts';
+import { i2cErrorIrq } from '../stm32f1/hal/chip.ts';
+import { stm32Parts } from './parts.ts';
 
 // Both hosts assemble the same packages. A build can omit a whole backend,
 // but can never advertise a physical part without its exact target.

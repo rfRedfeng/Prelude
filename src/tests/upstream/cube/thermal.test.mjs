@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import test from 'node:test';
-import { bootMachine } from '../../../kernel/machine/st.ts';
+import { bootMachine } from '../../../kernel/stm32/machine/st.ts';
 import { event } from '../../../kernel/port.ts';
 import { Sht31, bindSht31 } from '../../../core/devices/sht31.ts';
 import { Ssd1306 } from '../../../core/devices/ssd1306.ts';

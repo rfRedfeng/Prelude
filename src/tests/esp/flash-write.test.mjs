@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { espPackage, writeEspFlash } from '../../kernel/esp/index.ts';
+import { espPackage, writeEspFlash } from '../../kernel/ESP/index.ts';
 
 // Tiny synthetic flash layouts exercise address handling without a compiler.
 function image(offset, magic, payload = 80, chip = 5) {

@@ -12,6 +12,6 @@ python3 -m unittest discover -s service/sensorsim/tests
 
 ## 与插件的接入边界
 
-当前本地集成版已能在扩展内绑定模型、执行固件并求解电路，使用插件无需部署本目录的工具。这里的原生 CLI 单独读取 board.json，执行 check 与 verify 对照。两条路径分别记录输入和结果，详见[当前架构](../../docs/architecture.md)。
+当前本地集成版已能在扩展内绑定模型、执行固件并求解电路，使用插件无需部署本目录的工具。这里的原生 CLI 单独读取 board.json，执行 check 与 verify 对照。两条路径分别记录输入和结果，详见[当前架构](../../docs/development/architecture.md)。
 
 当前安装器提供 SHT31、MH-Z19B、按键和 TMP123 示例。SSD1306、WS2812 和 DHT22 的上游模型接入及画面显示仍待开发。

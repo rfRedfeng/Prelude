@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { bootMachine } from '../../../kernel/machine/st.ts';
+import { bootMachine } from '../../../kernel/stm32/machine/st.ts';
 import { event } from '../../../kernel/port.ts';
 import { stock } from './upstream.mjs';
 

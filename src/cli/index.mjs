@@ -1,7 +1,7 @@
 import { describeProcessor } from '../core/api/index.ts';
-import { machines } from '../kernel/machine/st.ts';
+import { machines } from '../kernel/stm32/machine/st.ts';
 import { stModels } from '../kernel/families/st.ts';
-import { espModels } from '../kernel/families/esp.ts';
+import { espModels } from '../kernel/ESP/esp.ts';
 import { createHost } from './assembly.mjs';
 import { experiment, fail, validateSteps } from './input.mjs';
 

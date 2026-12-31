@@ -9,9 +9,9 @@
 ## 开发分支与提交
 
 1. Fork 仓库，从最新的 `main` 建立短分支，例如 `feat/bh1750`、`fix/i2c-ack` 或 `docs/quickstart`。一个 PR 解决一个问题。
-2. 阅读[三层架构](docs/architecture.md)与[源码构建](src/README.md)。在仓库根目录运行下方的检查。
+2. 阅读[三层架构](docs/development/architecture.md)与[源码构建](src/README.md)。在仓库根目录运行下方的检查。
 3. 按独立功能提交，例如 `fix(measurement): 修复末字节应答采样`。提交内容以源码、测试、公开示例和文档为主。插件、私有图页和固件二进制留在本地。
-4. 向 `main` 提交 PR，关联 Issue，写明受影响入口、验证命令、首次偏差及未测项。维护者复查后合并。版本号和标签由维护者按[发布流程](docs/releases.md)管理。
+4. 向 `main` 提交 PR，关联 Issue，写明受影响入口、验证命令、首次偏差及未测项。维护者复查后合并。版本号和标签由维护者按[发布流程](docs/validation/releases.md)管理。
 
 ```bash
 bash tools/check.sh
@@ -36,7 +36,7 @@ node docs/manual/examples/engine.mjs
 
 ## 新固件和传感器
 
-按[登记与验收指南](docs/acceptance.md)添加固件源码、构建脚本、电路和判据。运行 `bash tools/accept.sh`。在 PR 中指出报告里对应的 `suites[].name`、固件绑定与预期首次偏差。需要修改判据时附规格书依据和变更前后的读数。
+按[登记与验收指南](docs/validation/acceptance.md)添加固件源码、构建脚本、电路和判据。运行 `bash tools/accept.sh`。在 PR 中指出报告里对应的 `suites[].name`、固件绑定与预期首次偏差。需要修改判据时附规格书依据和变更前后的读数。
 
 ## 维护者
 

@@ -4,7 +4,7 @@
 
 [插件装配入口](../../extension/src/processor-packages.ts)注册 F429 内核及完整封装。发行包仅包含本型号的三总线与 OLED 工程固件。双灯、故障和传感器程序是开发者本地夹具，需自行编译和导入。
 
-按[构建说明](../../../docs/releases.md)准备资源。需要覆盖本地导入及调试时，先在 `src` 目录执行 `bash examples/f429/build.sh`，再从仓库根目录执行 `bash tools/marketplace.sh`。没有本地夹具时不会跑这一组外部导入用例。核对打包内容和 CPU 的独立运行时，可在仓库根目录执行以下命令。
+按[构建说明](../../../docs/validation/releases.md)准备资源。需要覆盖本地导入及调试时，先在 `src` 目录执行 `bash examples/f429/build.sh`，再从仓库根目录执行 `bash tools/marketplace.sh`。没有本地夹具时不会跑这一组外部导入用例。核对打包内容和 CPU 的独立运行时，可在仓库根目录执行以下命令。
 
 ```sh
 COSIM_EEXT="$PWD/out/marketplace/Prelude-v1.0.0.eext" node --test src/tests/f429/plugin.mjs
