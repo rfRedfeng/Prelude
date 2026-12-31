@@ -57,6 +57,18 @@ function readWire(item: ISCH_PrimitiveWire) {
 	return canonicalWire({ line: item.getState_Line(), net: item.getState_Net() });
 }
 
+// 4.1.128 repeats CircId as label (Led-19, Switch-28). These IDs
+// belong to this export only. Explicit schematic designators take priority.
+function channelReference(entry: string) {
+	const ref = entry.match(/\sDesignator="([^"]+)"/i)?.[1];
+	if (ref) return ref;
+	const channel = entry.match(/\sCircId="([^"]+)"/)?.[1];
+	for (const [, value] of entry.matchAll(/\s(?:label|name)="([^"]+)"/gi)) {
+		if (value !== channel) return value;
+	}
+	return undefined;
+}
+
 function frameId(all: ISCH_PrimitiveComponent[]) {
 	const frames = all.filter(p => p.getState_ComponentType() === 'sheet');
 	check(frames.length === 1, '无法确认当前图框');
@@ -574,7 +586,7 @@ export class NativePage {
 			const ledItems = Array.from(xml.matchAll(/<item\s[^>]*itemtype="Led"[^>]*>/g), m => m[0]);
 			const parsedLeds = ledItems.map(entry => ({
 				cid: entry.match(/CircId="(Led-\d+)"/)?.[1],
-				label: entry.match(/(?:Designator|label|name)="([^"]+)"/i)?.[1],
+				label: channelReference(entry),
 			}));
 			if (parsedLeds.some(item => item.label !== undefined)) {
 				check(parsedLeds.length === order.length, '网表灯体数量与图页不一致');
@@ -609,7 +621,7 @@ export class NativePage {
 		const parsedSwitches = controls.map(entry => ({
 			key: entry.match(/CircId="(Switch-\d+)"/)?.[1],
 			value: entry.match(/Checked="(true|false)"/)?.[1],
-			label: entry.match(/(?:Designator|label|name)="([^"]+)"/i)?.[1],
+			label: channelReference(entry),
 		}));
 		if (parsedSwitches.some(item => item.label !== undefined)) {
 			const byRef = new Map<string, string>();

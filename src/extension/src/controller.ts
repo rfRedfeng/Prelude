@@ -21,7 +21,7 @@ import { Draft } from './draft.ts';
 import { EditorTicker } from './editor-ticker.ts';
 import { integrated, topic } from './engine-profile.ts';
 import { syncPlaybackMenu } from './playback-menu.ts';
-import { publishPlayback } from './engine-router.ts';
+import { NativePlayback, nativePlaybackAvailable, publishPlayback } from './engine-router.ts';
 import { FlashUnavailable } from './flash-store.ts';
 import { completeImages, FirmwareBank, localFlash, selectProcessor } from './firmware-bank.ts';
 import { asset, imageFor, isImageCommand } from './firmware-files.ts';
@@ -165,7 +165,7 @@ export class Controller {
 		runState: this.runState,
 		runId: this.runId,
 		sampleSeq: this.sampleSeq,
-		control: this.native?.followHost ? 'eda' : this.runControl,
+		control: this.runControl,
 		fault: this.fault,
 		busy: this.disposed || this.transferring || this.waitingForUpdate,
 		wiringEdited: this.wiringEdited,
@@ -193,6 +193,7 @@ export class Controller {
 	private lastAction?: ActionReceipt;
 	private debugOwner?: string;
 	private hostRevision = 0;
+	private readonly playback = new NativePlayback();
 	private wiringEdited = false;
 	private reviewPending = false;
 
@@ -229,8 +230,10 @@ export class Controller {
 					return this.panels.receive(command);
 				if (command.type === 'engine') {
 					const view = this.native;
-					if (!view || this.transferring || this.waitingForUpdate || view.map.frame !== command.frame || view.map.project !== command.project)
+					if (!view || view.map.frame !== command.frame || view.map.project !== command.project)
 						return;
+					if (this.playback.receive(command.kind, command.data)) return;
+					if (this.disposed || this.transferring || this.waitingForUpdate) return;
 					return this.enqueue(async () => {
 						// Check again inside the page queue, including STOP. The active
 						// drawing can change while the host is dispatching the event.
@@ -708,6 +711,29 @@ export class Controller {
 		};
 	}
 
+	private async connectPlayback(view: NativePage) {
+		const sim = this.sim!;
+		const active = async () => this.native === view && await view.active();
+		const data = await this.playback.request('SESSION_START', active);
+		try {
+			if (typeof data.netlist !== 'string' || !data.netlist) throw Error('未收到原生仿真网表');
+			await view.attachHostNetlist(data.netlist);
+			for (const entry of view.contacts.values()) {
+				if (entry.closed !== sim.closed.has(entry.uid)) sim.toggle(entry.uid);
+			}
+			if (sim.engine instanceof WireEngine && view.forwardMeters)
+				sim.engine.setMeters(meterPins(view.board, view.xml, view.resistorOrder, view.measuredNets, view.lights));
+			if (this.paused) await this.playback.request('SESSION_PAUSE', active);
+			await view.prepareContacts();
+			await this.settleZero(sim);
+		}
+		catch (error) {
+			await this.playback.request('SESSION_STOP', active).catch(() => tell('请核对顶部是否已经停机'));
+			view.followHost = false;
+			throw error;
+		}
+	}
+
 	async startRun(origin: Origin, options: { paused?: boolean; netlist?: string } = {}) {
 		const view = this.native;
 		if (!view)
@@ -718,7 +744,7 @@ export class Controller {
 				runId: this.runId,
 				state: this.runState,
 				sampleSeq: this.sampleSeq,
-				control: view.followHost ? 'eda' : (this.runControl ?? origin),
+				control: this.runControl ?? origin,
 				paused: this.paused,
 				startedAt: this.history.run?.startedAt,
 				sheetVersion: view.sheetVersion || undefined,
@@ -750,6 +776,18 @@ export class Controller {
 				this.recordAction(origin, 'start', 'rejected', '启动已被停止请求取消');
 				throw new Error('启动已被停止请求取消');
 			}
+			if (origin !== 'eda' && nativePlaybackAvailable()) {
+				try {
+					await this.connectPlayback(view);
+					if (generation !== this.startGeneration || this.wiringEdited || !this.sim)
+						throw Error('启动已取消或接线发生变化');
+				}
+				catch (error) {
+					await this.halt();
+					this.prepared = view.board;
+					throw error;
+				}
+			}
 			this.recordAction(origin, 'start', 'completed');
 			return this.resultRun();
 		}
@@ -773,6 +811,10 @@ export class Controller {
 			throw new Error('当前没有运行中的仿真');
 		if (this.runState === 'paused')
 			return this.resultRun();
+		if (origin !== 'eda' && this.native?.followHost && nativePlaybackAvailable()) {
+			const view = this.native;
+			await this.playback.request('SESSION_PAUSE', () => view.active());
+		}
 		await this.integratedEvent(this.native!, 'SESSION_PAUSE', {}, this.hostRevision, origin !== 'eda');
 		this.recordAction(origin, 'pause', 'completed');
 		this.schedule();
@@ -786,6 +828,10 @@ export class Controller {
 			throw new Error('当前没有运行中的仿真');
 		if (this.runState === 'running')
 			return this.resultRun();
+		if (origin !== 'eda' && this.native?.followHost && nativePlaybackAvailable()) {
+			const view = this.native;
+			await this.playback.request('SESSION_RESUME', () => view.active());
+		}
 		await this.integratedEvent(this.native!, 'SESSION_RESUME', {}, this.hostRevision, origin !== 'eda');
 		this.recordAction(origin, 'resume', 'completed');
 		this.schedule();
@@ -809,6 +855,13 @@ export class Controller {
 			this.recordAction(origin, 'stop', 'completed');
 			return { stopped: true, alreadyStopped: true, runId: previousRunId, state: 'idle', hostActive: false };
 		}
+		let stopError: Error | undefined;
+		if (origin !== 'eda' && this.native?.followHost && nativePlaybackAvailable()) {
+			const view = this.native;
+			try { await this.playback.request('SESSION_STOP', () => view.active()); }
+			catch (error) { stopError = Error('Prelude 已停止，原生停止未确认 · ' + errorText(error)); }
+			view.followHost = false;
+		}
 		this.runState = 'stopping';
 		await this.firmware.checkpoint(this.sim);
 		await this.halt();
@@ -816,9 +869,10 @@ export class Controller {
 			await this.native.reset();
 			this.prepared = this.native.board;
 		}
-		this.recordAction(origin, 'stop', 'completed');
+		this.recordAction(origin, 'stop', stopError ? 'rejected' : 'completed', stopError?.message);
 		this.schedule();
 		this.sendReadings();
+		if (stopError) throw stopError;
 		return { stopped: true, runId: previousRunId, state: this.runState, hostActive: false };
 	}
 
@@ -828,7 +882,7 @@ export class Controller {
 		const view = this.native;
 		if (!sim?.engine || !view || this.runState !== 'paused')
 			throw new Error('仅允许在已暂停的统一运行中推进时间');
-		if (view.followHost)
+		if (view.followHost && this.runControl === 'eda')
 			throw new Error('当前由宿主时钟驱动且无法同步推进，已拒绝');
 		if (this.advancing)
 			throw new Error('当前正在推进仿真时钟');
@@ -848,7 +902,9 @@ export class Controller {
 					if (this.sim !== sim || this.runId !== activeRunId)
 						throw new Error('推进期间运行已停止');
 					const steps = (end - now) / (sim.engine.stepUs * mhz);
-					runInterval(sim, steps, false);
+					const packet = runInterval(sim, steps, view.forwardMeters);
+					if (view.followHost && (view.forwardMeters || sim.cpu.cycles() === end))
+						await view.renderOutputs(sim, packet, this.runId, this.sampleSeq + 1);
 					const next = sim.cpu.cycles();
 					if (next <= now || next > end || !Number.isSafeInteger(next))
 						throw new Error('仿真时钟未按预期推进');
@@ -861,7 +917,7 @@ export class Controller {
 			const advancedUs = (now - start) / mhz;
 			this.sampleSeq++;
 			this.history.sample(sim);
-			await view.renderDisplays(sim, true, this.runId, this.sampleSeq);
+			if (!view.followHost) await view.renderDisplays(sim, true, this.runId, this.sampleSeq);
 			this.sendReadings();
 			return { ...this.resultRun(), advancedUs };
 		}
@@ -876,7 +932,7 @@ export class Controller {
 		const view = this.native;
 		if (!sim || !view || this.runState !== 'paused')
 			throw new Error('仅允许在已暂停的统一运行中调试');
-		if (op !== 'inspect' && view.followHost)
+		if (op !== 'inspect' && view.followHost && this.runControl === 'eda')
 			throw new Error('当前由宿主时钟驱动且无法同步单步，已拒绝');
 		const engine = sim.engine;
 		const cpu = sim.processors?.find(p => p.binding.part.uid === uid)?.cpu;
@@ -902,10 +958,13 @@ export class Controller {
 					engine.runUntil(sim, until);
 					if (cpu.fault) throw Error(cpu.fault);
 				}, target, core);
-				this.sampleSeq++;
-				this.history.sample(sim);
-				await view.renderDisplays(sim, true, this.runId, this.sampleSeq);
-				this.sendReadings();
+				if (view.followHost) await this.settleZero(sim);
+				else {
+					this.sampleSeq++;
+					this.history.sample(sim);
+					await view.renderDisplays(sim, true, this.runId, this.sampleSeq);
+					this.sendReadings();
+				}
 			}
 			finally {
 				this.advancing = false;
@@ -1063,11 +1122,15 @@ export class Controller {
 			else if (action === 'stopPrelude') {
 				await this.stopRun(origin);
 			}
-			if ((action !== 'startPrelude' || this.hostActive) && await view.active()) {
+			if (!nativePlaybackAvailable() && (action !== 'startPrelude' || this.hostActive) && await view.active()) {
 				const notified = this.reportPlayback();
 				if (linked) tell('已控制 Prelude 联算。请用 EDA 顶部播放键同步控制原生引擎');
 				else if (!notified) tell('Prelude 联算状态已更新，无法通知 EDA 顶部，请以主控面板为准');
 			}
+		}
+		catch (error) {
+			this.recordAction(origin, action, 'rejected', errorText(error));
+			tell('控制未完成 · ' + errorText(error));
 		}
 		finally {
 			this.schedule();
@@ -1085,6 +1148,7 @@ export class Controller {
 	) {
 		if (kind === 'SESSION_STOP') {
 			this.startGeneration++;
+			view.followHost = false;
 			await this.halt();
 			await view.reset();
 			this.prepared = view.board;
@@ -1188,7 +1252,14 @@ export class Controller {
 			this.runState = this.paused ? 'paused' : 'running';
 			if (this.paused) {
 				this.com.disconnect();
-				await view.renderDisplays(this.sim, true, this.runId, this.sampleSeq);
+				// The editor stops its display loop on PAUSE. Flush the last
+				// solved lamp sample once after its 30 Hz status throttle.
+				if (view.followHost && view.lights.size && this.sim.engine.lightSamples.size) {
+					await new Promise<void>(resolve => setTimeout(resolve, 40));
+					if (view === this.native && view.ownsOutput && await view.active())
+						await view.renderOutputs(this.sim, {}, this.runId, this.sampleSeq);
+				}
+				else await view.renderDisplays(this.sim, true, this.runId, this.sampleSeq);
 			}
 			this.history.record(this.paused ? '联算暂停' : '联算继续');
 		}
@@ -1237,6 +1308,14 @@ export class Controller {
 	}
 
 	async halt() {
+		// A wiring change, closed panel session or firmware fault can terminate
+		// the solver without stopRun. Only address the still-active owner.
+		const view = this.native;
+		if (view?.followHost && nativePlaybackAvailable()) {
+			try { await this.playback.request('SESSION_STOP', async () => view === this.native && await view.active()); }
+			catch { tell('联算已中断，请核对原图页顶部播放栏是否停止'); }
+			view.followHost = false;
+		}
 		if (this.hostActive) syncPlaybackMenu('STOPPED');
 		this.hostActive = false;
 		if (this.runId) {
@@ -1278,7 +1357,6 @@ export class Controller {
 			return;
 		this.disposed = true;
 		this.ticker.cancel();
-		this.control.cancel();
 		await this.mapping?.close();
 		eda.sch_Event.removeEventListener(tag);
 		if (this.native) {
@@ -1286,7 +1364,8 @@ export class Controller {
 				eda.sch_Event.removeEventListener(engine);
 			eda.sch_Event.removeEventListener(mouse);
 		}
-		await this.halt();
+		try { await this.halt(); }
+		finally { this.control.cancel(); }
 		this.com.baud.clear();
 		this.mqtt.clear();
 		this.firmware.reset();

@@ -19,6 +19,8 @@
 | 主控调试 | `cosim_page_debug` |
 | 分段电压采集 | `cosim_capture`、`cosim_samples` |
 
+`cosim_status.nativePlayback` 记录当前图页已接入的原生状态（`running`、`paused`），未接入为 `detached`。Windows 专业版 4.1.128 检测到已启用的原版 SimulIDE 时，从 Prelude 启停会请求对应的顶部操作。用顶部暂停，再从主控或 MCP 继续，运行编号应保持不变。仅装 Prelude 时可从主控、菜单或 MCP 联算，原生灯体和圆形播放栏受宿主引擎检查限制。
+
 五个入口（EDA 顶部、Prelude 菜单、主控面板、MCP、`cosim eda` CLI）共享同一个 `Controller` 运行状态机（`idle -> starting -> running <-> paused -> stopping -> idle`）和唯一的 `runId` / `sampleSeq`。`cosim_start` 支持可选 `paused=true` 停在 0 µs 暂停态；`cosim_stop`、`cosim_pause`、`cosim_resume`、`cosim_input`、`cosim_advance`、`cosim_result`、`cosim_capture`、`cosim_samples`、`cosim_page_debug` 均支持传入 `runId` 防止误控旧运行。`cosim_cancel_upload` 仅取消未完成的固件上传，`cosim_close_page` 才解除图页绑定。`mode` 与 `clock` 均为 `unified`。
 
 ## 图页调试

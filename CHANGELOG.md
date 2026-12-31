@@ -2,6 +2,7 @@
 
 ## Prelude v1.0.0 · 发布前验收
 
+- 修正原生网表把通道编号重复写入标签时的 LED 和触片匹配。Windows 专业版 4.1.128 在原生通道已启用时可从当前页请求顶部启停，等待对应事件。
 - STM32 支持 Intel HEX 与 BIN 导入。主控只保留「固件日志」，STM32 直接显示串口文本，ESP-IDF 可在同页切换 ESP_LOG 与原始串口。
 
 - 以 `maplen-prelude`、固定 UUID `2e5226685b954c85b44a0765bcf6c44b` 独立注册。宿主保留 SimulIDE 类型图页，操作从「高级 → Prelude」进入。遇到替换原版的提示请取消。

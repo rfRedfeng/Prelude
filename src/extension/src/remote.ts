@@ -161,6 +161,7 @@ export class RemoteCoordinator {
 			hostActive,
 			fault: w.fault ?? null,
 			lastAction: w.lastAction ?? null,
+			nativePlayback: nativeView?.followHost ? (w.paused ? 'paused' : 'running') : 'detached',
 			hostClock: hostActive && ready
 				? {
 						control,

@@ -29,7 +29,7 @@
 
 EDA 自带的圆形播放栏控制原生引擎。Prelude 会[监听宿主事件](https://prodocs.lceda.cn/cn/api/reference/pro-api.sch_event.addsimulationenginepulleventlistener.html)。原生启动时，Prelude 需收到开始事件、匹配工程与配对图页，并通过网表、接线和固件检查。重复开始不会让当前联算复位。如果弹出安装仿真引擎提示或电气规则检查（ERC）未通过，宿主可能没有发出开始事件。请关闭提示，修正接线问题，确认原生仿真已停止，再从主控开始。
 
-旧候选在 4.1.128 上实测，原生播放栏发出的事件可以控制 Prelude。反过来，Prelude 通过[官方接口发送的状态通知](https://prodocs.lceda.cn/cn/api/reference/pro-api.sch_simulationengine.pushdata.html)没有回执，也没有改变原生播放栏状态。**若从原生圆形按钮开始，请用同排按钮暂停、继续和停止**，并核对两端状态。
+Windows 专业版 4.1.128 检测到已启用的原版 SimulIDE 时，从 Prelude 启停会请求对应的顶部操作。用顶部暂停，再从主控或 MCP 继续，运行编号应保持不变。原版同时输出时，连续运行的原生 LED 可能闪烁，请核对支路电流。仅装 Prelude 时可从主控、菜单或 MCP 联算，原生灯体和圆形播放栏受宿主引擎检查限制。同一图页上的操作会等待匹配的事件。若提示「EDA 未确认原生播放操作」，先核对激活的工程与图框，确认没有 ERC 对话框。联动期间避免切换到其他图纸。
 
 ### 暂停或停止后仍在运行
 

@@ -18,6 +18,58 @@ export function publishPlayback(state: 'RUNNING' | 'PAUSED' | 'STOPPED') {
 	finally { publishing = false; }
 }
 
+// Only the desktop implementation verified on 4.1.128 dispatches these
+// UI commands. Without the enabled provider the host opens an install dialog.
+// Read its listener registration only. Never register or execute as that UUID.
+export function nativePlaybackAvailable() {
+	try {
+		return eda.sys_Environment?.getEditorCurrentVersion?.(true) === '4.1.128'
+			&& typeof eda.sys_Window?.openUI === 'function'
+			&& eda.sch_Event.isEventListenerAlreadyExist('da6f02cde1cd4384abe56140588973b1.sim-engine-monitor');
+	}
+	catch { return false; }
+}
+
+type PlaybackEvent = 'SESSION_START' | 'SESSION_PAUSE' | 'SESSION_RESUME' | 'SESSION_STOP';
+const uiAction = {
+	SESSION_START: 'start_sim',
+	SESSION_PAUSE: 'pause_sim',
+	SESSION_RESUME: 'start_sim',
+	SESSION_STOP: 'stop_sim',
+} as const;
+
+// The owner awaits an actual event from its own project and frame. Resolve
+// outside the owner's serial queue, otherwise the command waits on itself.
+export class NativePlayback {
+	private pending?: { kind: PlaybackEvent; finish: (data?: Record<string, unknown>) => void };
+
+	receive(kind: string, data: Record<string, unknown>) {
+		const pending = this.pending;
+		if (!pending || pending.kind !== kind) return false;
+		pending.finish(data);
+		return true;
+	}
+
+	async request(kind: PlaybackEvent, active: () => Promise<boolean>) {
+		if (!await active() || this.pending) throw Error('仿真页已切换或原生控制尚未结束');
+		const reply = await new Promise<Record<string, unknown> | undefined>((resolve) => {
+			const finish = (data?: Record<string, unknown>) => {
+				if (this.pending?.finish !== finish) return;
+				this.pending = undefined;
+				clearTimeout(timer);
+				resolve(data);
+			};
+			const timer = setTimeout(() => finish(), 5000);
+			this.pending = { kind, finish };
+			try { void eda.sys_Window.openUI(uiAction[kind]).catch(() => finish()); }
+			catch { finish(); }
+		});
+		if (!reply || !await active())
+			throw Error('EDA 未确认原生播放操作，请检查图页、ERC 和顶部播放栏');
+		return reply;
+	}
+}
+
 function payload(kind: string, data: Record<string, unknown>) {
 	if (kind === 'SESSION_START')
 		return { netlist: data.netlist ?? data.fileContent ?? data.content ?? data.raw };

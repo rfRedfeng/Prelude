@@ -182,6 +182,20 @@ test('开关按明确位号绑定并拒绝错配/重复/部分标注，contact �
 		};
 		const view = new NativePage(map, board, {});
 		view.rebuild = async () => {};
+		// Real 4.1.128 exports repeat the transient channel as the label.
+		const xml = '<circuit><item itemtype="Led" CircId="Led-19" label="Led-19"/>'
+			+ '<item itemtype="Switch" CircId="Switch-28" label="Switch-28" Checked="false"/>'
+			+ '<item itemtype="Switch" CircId="Switch-29" label="Switch-29" Checked="true"/></circuit>';
+		await view.start(xml);
+		assert.equal(view.lights.get('led1'), 'Led-19');
+		assert.deepEqual(view.contacts.get('Switch-28'), { uid: 'sw1', closed: false });
+		assert.deepEqual(view.contacts.get('Switch-29'), { uid: 'sw2', closed: true });
+		view.ownsOutput = true;
+		await view.attachHostNetlist(xml.replace('label="Switch-28"', 'label="Switch-28" Designator="SW2"')
+			.replace('label="Switch-29"', 'label="Switch-29" Designator="SW1"'));
+		assert.equal(view.contacts.get('Switch-28').uid, 'sw2');
+		await assert.rejects(view.attachHostNetlist(xml.replace('label="Switch-29"', 'label="SW2"')), /映射冲突/);
+		assert.equal(view.contacts.get('Switch-28').uid, 'sw2');
 		// Swapped order with explicit Designator binds accurately.
 		await view.start('<circuit><item itemtype="Led" CircId="Led-20" Designator="LED1"/><item itemtype="Switch" CircId="Switch-41" Designator="SW2" Checked="false"/><item itemtype="Switch" CircId="Switch-40" Designator="SW1" Checked="false"/></circuit>');
 		assert.equal(view.contacts.get('Switch-40').uid, 'sw1');

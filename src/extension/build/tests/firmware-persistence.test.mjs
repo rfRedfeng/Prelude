@@ -266,10 +266,21 @@ async function integratedHost() {
 			task.cancel();
 			return receipt;
 		};
-		const api = () => load(sdk, (fn) => {
+		h.nativeCommands = (dispatch) => {
+			sdk.sys_Environment = { getEditorCurrentVersion: () => '4.1.128' };
+			listeners.set('da6f02cde1cd4384abe56140588973b1.sim-engine-monitor', true);
+			sdk.sys_Window.openUI = dispatch;
+		};
+		const api = () => load(sdk, (fn, delay) => {
+			// Only virtualize the periodic editor ticker. One-shot UI waits
+			// and acknowledgement timeouts need independent cancellation.
+			if (delay !== 20 && delay !== 90 && delay !== 600) return setTimeout(fn, delay);
 			h.tick = fn;
 			return 1;
-		}, () => { h.tick = undefined; }, URL);
+		}, (id) => {
+			if (id === 1) h.tick = undefined;
+			else clearTimeout(id);
+		}, URL);
 		api().activate('onStartupFinished');
 		assert.equal(typeof h.pull, 'function', '有事件接口时应能跟随播放');
 		h.stop = () => api().stop();
@@ -1074,4 +1085,78 @@ test('图页命令直接启动，主控暂停后由同一运行编号继续和�
 	assert.ok((await result()).us > initial.us);
 	await page.request('stop', { runId });
 	assert.equal((await page.request('status')).hostActive, false);
+});
+
+test('4.1.128 菜单和 MCP 等待同图宿主回执，顶部暂停后继续沿用同一轮', async (t) => {
+	const { launch } = await integratedHost();
+	const page = launch(localDisk());
+	t.after(() => page.close());
+	await page.write('U1', 'thermalDemo');
+	const commands = [];
+	let paused = false;
+	page.nativeCommands(async (command) => {
+		commands.push(command);
+		const event = command === 'stop_sim' ? 'SESSION_STOP' : command === 'pause_sim' ? 'SESSION_PAUSE' : paused ? 'SESSION_RESUME' : 'SESSION_START';
+		paused = command === 'pause_sim';
+		await page.pull(event, { netlist: netlist.replace('Led-20"', 'Led-20" label="Led-20"') });
+	});
+	const { runId } = await page.request('start', { paused: true });
+	assert.equal((await page.request('status')).nativePlayback, 'paused');
+	assert.equal((await page.request('advance', { runId, us: 30000 })).us, 30000);
+	assert.ok(page.frames.at(-1)['Led-20']);
+	await page.menu('resumePrelude');
+	await page.tick();
+	const last = page.frames.at(-1)['Led-20'];
+	const pushes = page.frames.length;
+	await page.pull('SESSION_PAUSE', {});
+	assert.equal(page.frames.length, pushes + 1);
+	assert.deepEqual(page.frames.at(-1)['Led-20'], last);
+	paused = true;
+	const before = await page.request('result');
+	assert.equal(before.state, 'paused');
+	assert.equal(before.runId, runId);
+	assert.ok(before.us > 30000);
+	await page.request('resume', { runId });
+	await page.request('pause', { runId });
+	await page.control({ type: 'transport', uid: 'lab-U1', slot: 0, action: 'stopPrelude' });
+	assert.equal((await page.request('status')).state, 'idle');
+	assert.deepEqual(commands, ['start_sim', 'pause_sim', 'start_sim', 'start_sim', 'pause_sim', 'stop_sim']);
+	await page.pull('SESSION_START', { netlist });
+	const native = await page.request('status');
+	assert.equal(native.hostClock.control, 'eda');
+	await page.request('stop', { runId: native.runId });
+	assert.equal(commands.at(-1), 'stop_sim');
+	assert.equal((await page.request('status')).nativePlayback, 'detached');
+});
+
+test('原生拒绝启动可重试，关闭正在联动的图页只发一次停止', async (t) => {
+	const { launch } = await integratedHost();
+	const page = launch(localDisk());
+	t.after(() => page.close());
+	await page.write('U1', 'thermalDemo');
+	page.nativeCommands(async () => { throw Error('cancel'); });
+	await assert.rejects(page.request('start'), /EDA 未确认/);
+	assert.equal((await page.request('status')).state, 'idle');
+	const commands = [];
+	page.nativeCommands(async (command) => {
+		commands.push(command);
+		await page.pull(command === 'stop_sim' ? 'SESSION_STOP' : 'SESSION_START', { netlist });
+	});
+	const { runId } = await page.request('start');
+	assert.equal((await page.request('close_page')).stoppedRunId, runId);
+	assert.deepEqual(commands, ['start_sim', 'stop_sim']);
+});
+
+test('原生停止未确认时停下本地联算且不报告成功', async (t) => {
+	const { launch } = await integratedHost();
+	const page = launch(localDisk());
+	t.after(() => page.close());
+	await page.write('U1', 'thermalDemo');
+	page.nativeCommands(async (command) => {
+		if (command === 'stop_sim') throw Error('cancel');
+		await page.pull('SESSION_START', { netlist });
+	});
+	const { runId } = await page.request('start');
+	await assert.rejects(page.request('stop', { runId }), /原生停止未确认/);
+	assert.equal((await page.request('status')).state, 'idle');
 });
