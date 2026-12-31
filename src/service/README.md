@@ -1,6 +1,6 @@
 # EDA-Cosim 本地仿真
 
-本目录的 [SensorSim](sensorsim/README.md) 是独立的 v0.3 源码副本，包含固件仿真 CLI、场景、判定规则、测试和 [AI Skill](sensorsim/skills/sensorsim/SKILL.md)。从 Prelude 的 `src/` 目录执行以下命令。
+本目录的 [SensorSim](sensorsim/README.md) 是独立的 v0.3 源码副本，包含固件仿真 CLI、场景、判定规则和测试。从 Prelude 的 `src/` 目录执行以下命令。
 
 ```bash
 python3 service/sensorsim/tools/setup.py

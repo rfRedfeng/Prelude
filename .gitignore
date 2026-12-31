@@ -42,3 +42,13 @@ B站投稿.md
 *.mov
 *.mp3
 *.wav
+
+# Local agent workflows and maintainer notes
+AGENTS.md
+AGENT-MOMENT.md
+SKILL.md
+.codex/
+.claude/
+/src/service/sensorsim/skills/
+/src/service/sensorsim/docs/开源发布与完善计划.md
+/src/service/sensorsim/tools/package.py
