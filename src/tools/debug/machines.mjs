@@ -41,7 +41,7 @@ for (const {device, target, backend} of machinePackages()) {
     fixture('cube-' + kind, 'lab/upstream/cube/' + kind + '.bin', info,
       ({f411ve:'PD12', stock:'PC14', dma:'PC14', tim3:'PA6'})[kind]);
 }
-for (const key of ['c3','s3', ...load('kernel/families/esp.json').map(m => m.key)]) {
+for (const key of ['c3','s3', ...load('kernel/ESP/esp.json').map(m => m.key)]) {
   const name = key + '-gpio';
   // A clean kit carries the reviewed images only once, alongside the circuits.
   const fresh = existsSync(new URL('lab/upstream/esp/fixtures/', root));

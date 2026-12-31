@@ -20,11 +20,11 @@ bash examples/f429/build.sh
 bash examples/f429/sensor/build.sh
 
 for target in c3 s3; do
-    python3 kernel/esp/cpu/build.py "$target" --debug-dir "$PWD/lab/debug-engines"
+    python3 kernel/ESP/cpu/build.py "$target" --debug-dir "$PWD/lab/debug-engines"
 done
 mkdir -p lab/c3-core/build
 cp lab/debug-engines/build/LICENSE lab/c3-core/build/
-python3 kernel/families/build-esp.py
+python3 kernel/ESP/build-esp.py
 
 # kernel/stm32/machine/build.py builds offline and requires Cargo's registry to be
 # populated. Fetch the exact lockfile graph before invoking the build script.

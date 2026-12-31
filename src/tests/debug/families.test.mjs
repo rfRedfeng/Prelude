@@ -3,7 +3,7 @@ import test from 'node:test';
 import { join } from 'node:path';
 import { connect, root, json } from '../parity/client.mjs';
 import { stModels, inspectSt } from '../../kernel/families/st.ts';
-import { espModels, inspectEsp } from '../../kernel/families/esp.ts';
+import { espModels, inspectEsp } from '../../kernel/ESP/esp.ts';
 import { readFileSync } from 'node:fs';
 
 const directory = join(root, 'lab/debug-engines');

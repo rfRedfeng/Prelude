@@ -8,7 +8,7 @@ import assets from './c3.assets.json' with { type: 'json' };
 import { installSht31 } from '../../core/devices/sht31.ts';
 import { Peripherals } from '../../core/runtime/peripherals.ts';
 import { Network } from '../../core/solver/network.ts';
-import { installEsp } from '../../kernel/esp/index.ts';
+import { installEsp } from '../../kernel/ESP/index.ts';
 
 // Cross-connect the UART endpoints on a synthetic board. The CPU is not
 // booted here. This test exercises only the two connector models and wires.

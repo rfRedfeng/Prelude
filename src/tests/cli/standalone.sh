@@ -14,7 +14,7 @@ cp -R kernel/families "$d/kernel/"
 cp kernel/stm32f1/*.ts "$d/kernel/stm32f1/"
 cp kernel/stm32f1/hal/*.ts "$d/kernel/stm32f1/hal/"
 cp -R kernel/stm32f4 "$d/kernel/"
-if [[ -d kernel/esp ]]; then cp -R kernel/esp "$d/kernel/"; fi
+if [[ -d kernel/ESP ]]; then cp -R kernel/ESP "$d/kernel/"; fi
 if [[ -d verification ]]; then cp -R verification "$d/"; fi
 cp sensor-sdk/*.mjs "$d/sensor-sdk/"
 cp sensor-sdk/examples/*.binding.json "$d/sensor-sdk/examples/"

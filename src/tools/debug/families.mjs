@@ -36,7 +36,7 @@ console.log(Object.keys(index).length, 'family fixtures ready');
 
 // Build the human-readable index from the same tables as the model registry.
 const table = JSON.parse(readFileSync(new URL('kernel/families/stm32.json', root)));
-const esp = JSON.parse(readFileSync(new URL('kernel/families/esp.json', root)));
+const esp = JSON.parse(readFileSync(new URL('kernel/ESP/esp.json', root)));
 const keys = Object.keys(table);
 const size = family => keys.filter(key => key.startsWith(family)).length;
 const doc = [

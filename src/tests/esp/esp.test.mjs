@@ -3,8 +3,8 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { createAssembler, createAssetReader, createEnvironment, installPassives } from '../../core/api/index.ts';
 import { installSht31 } from '../../core/devices/sht31.ts';
-import { installEsp } from '../../kernel/esp/index.ts';
-import { installEspTargets } from '../../kernel/esp/package.ts';
+import { installEsp } from '../../kernel/ESP/index.ts';
+import { installEspTargets } from '../../kernel/ESP/package.ts';
 
 // The fixture maps a closed set of logical IDs to local build products.
 // Only checksums and synthetic circuits are distributed with these tests.

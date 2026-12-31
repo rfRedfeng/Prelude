@@ -17,7 +17,7 @@ cp --parents -t "$work" \
     lab/stm32-f1/hal/core.tgz \
     core/*/*.ts core/measurement/*.mjs core/measurement/protocols/*.mjs core/circuit/examples/thermal.json \
     cli/*.mjs verification/*.mjs tools/cosim-mcp/*.mjs adapters/transport/*.ts \
-    sensor-sdk/*.mjs sensor-sdk/examples/*.binding.json kernel/{port,sdk}.ts kernel/stm32/*.ts kernel/esp/*.ts \
+    sensor-sdk/*.mjs sensor-sdk/examples/*.binding.json kernel/{port,sdk}.ts kernel/stm32/*.ts kernel/ESP/*.{ts,json} \
     kernel/families/*.{ts,json} kernel/stm32/machine/{*.ts,*.mts,*.mjs,*.json} \
     kernel/stm32f1/{*.ts,hal/*.ts} kernel/stm32f4/{*.ts,devices/*.ts,io/*.ts,cpu/build.py,cpu/cpu.rs} \
     experiments/stm32-families/{flash.ld,course/steps.S,course/functions.c} \

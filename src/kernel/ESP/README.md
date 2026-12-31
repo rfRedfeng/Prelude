@@ -1,5 +1,16 @@
 # ESP 芯片组件与离线复核
 
+[内核总览](../README.md) · [完整来源和许可](../../../licenses/README.md)
+
+| 型号 | 装配路径 | 已覆盖范围 |
+| --- | --- | --- |
+| ESP32-C3、ESP32-S3 | [引脚模型](package.ts) · [CPU 构建](cpu/build.py) | GPIO、I²C、UART、温控与调试 |
+| ESP32、ESP32-C5、ESP32-C6、ESP32-P4、ESP32-S31 | [目标配置](esp.json) · [调试内核](esp.ts) · [构建](build-esp.py) | ROM 启动、UART0 和 GPIO 2/4/5，P4 分两个修订版 |
+
+两条路径复用 [mikroverk/esp32sim](https://github.com/mikroverk/esp32sim/tree/60e94fc398c7435fa393fff00d0f5fc1f31202f5)（[MIT](../../../licenses/esp32sim-MIT.txt)）。Prelude 在构建时适配 MMIO、双核调度、GPIO 与调试。ROM 来自 [Espressif esp-rom-elfs](https://github.com/espressif/esp-rom-elfs)，兼容运行路径另用 [esp-emulator](https://github.com/espressif/esp-emulator/releases/tag/v1.2.0)。两者的 Apache-2.0 声明及第三方材料见[来源清单](../../../licenses/README.md)。
+
+## C3 与 S3 的引脚级验证
+
 [入口](index.ts)的 `installEsp(models)` 向指定注册环境安装 C3 和 S3。只需单个目标时可调用 `models.installProcessor(espPackage('C3'))`。装配器根据主控 UID 绑定镜像，并只读取该引擎声明的 Wasm 和 ROM。图纸、文件访问及网络均由外层处理。
 
 | 实验 | 主控目标与独立引擎 | 需要的本地文件，路径相对 `lab/` |

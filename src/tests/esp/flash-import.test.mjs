@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
-import { checkImage } from '../../kernel/esp/c3-image.ts';
-import { assembleEsp } from '../../kernel/esp/flash-import.ts';
+import { checkImage } from '../../kernel/ESP/c3-image.ts';
+import { assembleEsp } from '../../kernel/ESP/flash-import.ts';
 
 // Synthetic ESP images keep all selection and rejection tests runnable
 // without a toolchain or access to any local firmware.

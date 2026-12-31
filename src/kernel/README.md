@@ -6,14 +6,21 @@
 
 | 目标 | 登记与运行入口 | 构建与验证 |
 | --- | --- | --- |
-| ESP32-C3、S3 | [ESP 适配](esp/index.ts) · [固件装载](esp/flash-import.ts) | [共享 Rust 内核](esp/cpu/build.py) · [离线验证](esp/README.md) |
+| ESP32、C5、C6、P4、S31 | [调试目标](ESP/esp.json) · [引擎](ESP/esp.ts) | [调试内核构建](ESP/build-esp.py) |
+| ESP32-C3、S3 | [ESP 适配](ESP/index.ts) · [固件装载](ESP/flash-import.ts) | [共享 Rust 内核](ESP/cpu/build.py) · [离线验证](ESP/README.md) |
 | STM32 通用 | [型号与封装](stm32/parts.ts) · [登记](stm32/install.ts) · [HEX 与 BIN](stm32/image.ts) | [芯片表](../../docs/manual/stm32.md) |
 | STM32F1 | [目标](stm32f1/target.ts) · [硬件 I²C](stm32f1/hal/index.ts) | [HAL](stm32f1/hal/README.md) · [软件 I²C 对照](stm32f1/README.md) |
 | STM32F4 | [入口](stm32f4/index.ts) · [片内外设](stm32f4/devices/) | [CPU 构建](stm32f4/cpu/README.md) |
 | STM32 整机 | [整机适配](stm32/machine/st.ts) · [目标表](stm32/machine/chips.json) | [重建](stm32/machine/build.py) |
-| 其他系列 | [系列装配](families/index.ts) · [ESP](families/esp.ts) · [STM32](families/st.ts) | [ESP 构建](families/build-esp.py) · [STM32 构建](families/build-stm.py) |
+| 其他系列 | [系列装配](families/index.ts) · [ESP](ESP/esp.ts) · [STM32](families/st.ts) | [ESP 构建](ESP/build-esp.py) · [STM32 构建](families/build-stm.py) |
 
 主控通过[端口契约](port.ts)交换引脚驱动和采样。节点电压和支路电流由[电路求解器](../core/solver/)计算。实验模型的接入范围见[独立实验](../experiments/README.md)。
+
+## 上游项目与修改
+
+- [ESP 内核](ESP/README.md)复用 esp32sim，另用 Espressif 的 ROM 和兼容仿真组件。
+- [STM32F1-emulator](https://github.com/danish9661/STM32F1-emulator) 提供 F1、F4 等模型的 CPU 和内存实现。Prelude 调整指令执行、时钟及调试观察，保留 [MIT 声明](../../licenses/STM32F1-emulator-MIT.txt)。
+- [stm32-emu](https://github.com/danish9661/stm32-emu) 用于整机模型，适配 GPIO 读回、定时器和串口。[pako](https://github.com/nodeca/pako) 负责解压。构建输入及 MIT、ST 引脚数据、SVD、HAL 和 CMSIS 声明见[组件清单](../../licenses/README.md)。
 
 ## 新增或替换一个主控
 

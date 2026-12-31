@@ -57,6 +57,10 @@
 | 物联网联调 | 把仿真 MCU 的 UART 接到串口或 MQTT 连接器 | 对照主控收发、客户端消息与 LED 电流，确认控制指令走完整个回路 |
 | 自动化回归 | 用 CLI 或 AI 客户端重复施加按键、温度或脉冲输入 | 在报告里找到首次偏差发生的时刻、期望值与实际值 |
 
+## 上游项目
+
+感谢 [嘉立创扩展 SDK](https://github.com/easyeda/easyeda-api-sdk)、[esp32sim](https://github.com/mikroverk/esp32sim)、[Espressif esp-emulator](https://github.com/espressif/esp-emulator)、[STM32F1-emulator](https://github.com/danish9661/STM32F1-emulator) 和 [stm32-emu](https://github.com/danish9661/stm32-emu)。[内核目录](src/kernel/README.md)说明各后端的用途，[第三方清单](licenses/README.md)列出固定版本、修改及许可。独立扩展使用 Prelude 电路求解器，官方 SimulIDE Wasm 仅用于独立实验。
+
 ## 快速开始
 
 使用 Node.js 24.14+（24.x）、Python 3.12 和 Bash 验证源码。

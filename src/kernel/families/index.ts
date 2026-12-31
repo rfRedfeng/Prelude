@@ -2,7 +2,7 @@ import { stm32Firmware } from '../stm32/image.ts';
 import { machines, bootMachine, inspectMachine } from '../stm32/machine/st.ts';
 import type { Definition, ModelEnvironment, ProcessorPackage } from '../sdk.ts';
 import { bootSt, inspectSt, stModels } from './st.ts';
-import { bootEsp, espModels, espPins, inspectEsp } from './esp.ts';
+import { bootEsp, espModels, espPins, inspectEsp } from '../ESP/esp.ts';
 
 const common = ['debug.step', 'debug.sram', 'debug.registers', 'gpio.input'];
 function adapter(id: string, name: string, vendor: string, signals: string[]): Definition {

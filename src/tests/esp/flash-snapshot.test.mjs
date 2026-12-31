@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { EspProcessor } from '../../kernel/esp/c3.ts';
+import { EspProcessor } from '../../kernel/ESP/c3.ts';
 
 const lab = name => new URL('../../lab/' + name, import.meta.url);
 

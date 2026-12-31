@@ -3,9 +3,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { connect, json, root } from '../../parity/client.mjs';
-import { espModels } from '../../../kernel/families/esp.ts';
+import { espModels } from '../../../kernel/ESP/esp.ts';
 import { familyPackages } from '../../../kernel/families/index.ts';
-import { espPackage } from '../../../kernel/esp/package.ts';
+import { espPackage } from '../../../kernel/ESP/package.ts';
 import { event } from '../../../kernel/port.ts';
 
 // The kit shares verified Wasm and ROM with the regular debugger examples.

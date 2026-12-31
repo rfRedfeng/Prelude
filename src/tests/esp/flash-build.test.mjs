@@ -5,9 +5,9 @@ import { basename } from 'node:path';
 import test from 'node:test';
 import { createAssembler, createAssetReader, createEnvironment, installPassives } from '../../core/api/index.ts';
 import { installSht31 } from '../../core/devices/sht31.ts';
-import { assembleEsp } from '../../kernel/esp/flash-import.ts';
-import { parseEspManifest } from '../../kernel/esp/flash-manifest.ts';
-import { installEsp, writeEspFlash } from '../../kernel/esp/index.ts';
+import { assembleEsp } from '../../kernel/ESP/flash-import.ts';
+import { parseEspManifest } from '../../kernel/ESP/flash-manifest.ts';
+import { installEsp, writeEspFlash } from '../../kernel/ESP/index.ts';
 
 const lab = new URL('../../lab/', import.meta.url);
 const fixture = async name => JSON.parse(await readFile(new URL(name + '.json', import.meta.url)));

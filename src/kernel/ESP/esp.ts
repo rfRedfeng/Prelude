@@ -1,7 +1,7 @@
 import type { TimedChip } from '../port.ts';
-import type { EspDebugExports } from '../esp/debug.ts';
-import { espDebug } from '../esp/debug.ts';
-import { checkSegment, defaultTable, maxImage, readPartitions } from '../esp/c3-image.ts';
+import type { EspDebugExports } from './debug.ts';
+import { espDebug } from './debug.ts';
+import { checkSegment, defaultTable, maxImage, readPartitions } from './c3-image.ts';
 import { event } from '../port.ts';
 import models from './esp.json' with { type: 'json' };
 
