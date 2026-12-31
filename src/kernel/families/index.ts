@@ -50,12 +50,13 @@ export function familyPackages(targets?: ReadonlySet<string>): ProcessorPackage[
 	for (const m of espModels) {
 		if (targets && !targets.has(m.id)) continue;
 		const engine = m.id + '.rom';
-		const pins = espPins;
-		const limitations = ['默认分区表的合并 BIN，功能计时', 'IO2/4/5 软件 GPIO 与 UART0 控制台，未接出 I²C、射频和外设复用波形'];
+		const pins = espPins(m);
+		const limitations = ['默认分区表的合并 BIN，功能计时', '软件 GPIO、位操作 I²C / SPI 与 UART0 控制台，未接出硬件总线复用和射频'];
 		result.push({
 			device: adapter(m.id, m.name, 'Espressif', pins.map(io => 'IO' + io)),
 			target: {
 				id: m.id, label: m.name + ' · GPIO 调试', architecture: m.arch, engine,
+				legacyOmitted: pins.slice(3).map(io => 'IO' + io),
 				terminals: new Map(pins.map(io => ['IO' + io, io])), power: [1, 2], ground: [3], optionalGround: [4], optional: ['EP'],
 				extensions: ['.bin'], limit: 16 * 1024 * 1024, imageLabel: '导入合并 BIN',
 				hint: m.name + ' · 虚拟转接 · ' + limitations.join('。'),
@@ -63,7 +64,7 @@ export function familyPackages(targets?: ReadonlySet<string>): ProcessorPackage[
 			},
 			backend: {
 				api: 1, timing: 'functional', assets: [m.key + '.wasm', m.key + '.rom'],
-				capabilities: [...common, 'gpio.push-pull', 'uart0.console'], limitations,
+				capabilities: [...common, 'gpio.push-pull', 'gpio.bitbang.i2c', 'gpio.bitbang.spi', 'uart0.console'], limitations,
 				engine: {
 					id: engine, supports: id => id === m.id,
 					async boot(id, image, asset) {

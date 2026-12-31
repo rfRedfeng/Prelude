@@ -296,7 +296,7 @@ function controllerSymbol(def: Definition) {
 	const model = mpn.split(' · ')[0];
 	const name = isPackage ? mpn : esp ? model : model + (machine ? ' · 整机' : ' · GPIO');
 	const purpose = isPackage ? `${footprint} 完整封装 · ${lcsc}`
-		: esp ? (def.id === s3Adapter.id ? '虚拟转接 · GPIO / I²C / UART' : '虚拟转接 · IO2 / IO4 / IO5 调试')
+		: esp ? (def.id === s3Adapter.id ? '虚拟转接 · GPIO / I²C / UART' : '虚拟转接 · GPIO / 软件 I²C / 软件 SPI')
 			: machine ? 'SVD 虚拟端口调试' : '虚拟转接 · A/B/C 端口调试';
 	// Package pin numbers follow the registered pinout, not GPIO offsets.
 	// Fill the right column from bottom to top on physical LQFP symbols.

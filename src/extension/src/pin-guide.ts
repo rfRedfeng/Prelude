@@ -46,6 +46,8 @@ function advise(def: Definition, role: string, number: number): Advice {
 			return [role === 'BOOT0' ? '启动选择' : '接地与偏置', '本仿真目标要求直连 GND。'];
 		if (target.optionalGround?.includes(number))
 			return ['可选地', '可留空，接线时须接 GND。'];
+		if (target.id === 'esp32' && /^IO3[4-9]$/.test(role))
+			return ['GPIO 输入', '仅输入，需要上拉或下拉时请外接电阻。'];
 		if (target.terminals.has(role))
 			return ['GPIO', '按固件配置选择输入、输出或已支持的外设功能，接对应信号。'];
 		return ['未建模', '该端子无外部信号模型，仿真时请留空。'];

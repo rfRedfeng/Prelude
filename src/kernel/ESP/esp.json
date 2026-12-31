@@ -1,8 +1,8 @@
 [
-  {"key":"classic","id":"esp32","name":"ESP32","arch":"Xtensa LX6","cores":2,"mhz":240,"base":"3ffae000","end":"40000000","chip":0,"boot":4096},
-  {"key":"c5","id":"esp32c5","name":"ESP32-C5","arch":"RV32","cores":1,"mhz":240,"base":"40800000","end":"40860000","chip":23,"boot":8192},
-  {"key":"c6","id":"esp32c6","name":"ESP32-C6","arch":"RV32","cores":1,"mhz":160,"base":"40800000","end":"40880000","chip":13,"boot":0},
-  {"key":"p4","id":"esp32p4","name":"ESP32-P4","arch":"RV32","cores":2,"mhz":360,"base":"4ff00000","end":"4ffc0000","chip":18,"boot":8192,"revision":100},
-  {"key":"p4rev3","id":"esp32p4rev3","name":"ESP32-P4 rev3","arch":"RV32","cores":2,"mhz":360,"base":"4ff00000","end":"4ffc0000","chip":18,"boot":8192,"revision":301},
-  {"key":"s31","id":"esp32s31","name":"ESP32-S31","arch":"RV32","cores":2,"mhz":320,"base":"2f000000","end":"2f080000","chip":32,"boot":8192}
+  {"key":"classic","pinCount":40,"holes":[24, 28, 29, 30, 31],"id":"esp32","name":"ESP32","arch":"Xtensa LX6","cores":2,"mhz":240,"base":"3ffae000","end":"40000000","chip":0,"boot":4096},
+  {"key":"c5","pinCount":29,"holes":[],"id":"esp32c5","name":"ESP32-C5","arch":"RV32","cores":1,"mhz":240,"base":"40800000","end":"40860000","chip":23,"boot":8192},
+  {"key":"c6","pinCount":31,"holes":[],"id":"esp32c6","name":"ESP32-C6","arch":"RV32","cores":1,"mhz":160,"base":"40800000","end":"40880000","chip":13,"boot":0},
+  {"key":"p4","pinCount":55,"holes":[],"id":"esp32p4","name":"ESP32-P4","arch":"RV32","cores":2,"mhz":360,"base":"4ff00000","end":"4ffc0000","chip":18,"boot":8192,"revision":100},
+  {"key":"p4rev3","pinCount":55,"holes":[],"id":"esp32p4rev3","name":"ESP32-P4 rev3","arch":"RV32","cores":2,"mhz":360,"base":"4ff00000","end":"4ffc0000","chip":18,"boot":8192,"revision":301},
+  {"key":"s31","pinCount":62,"holes":[29, 41],"id":"esp32s31","name":"ESP32-S31","arch":"RV32","cores":2,"mhz":320,"base":"2f000000","end":"2f080000","chip":32,"boot":8192}
 ]

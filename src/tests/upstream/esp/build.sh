@@ -4,6 +4,7 @@ set -euo pipefail
 : "${IDF_PATH:?Activate ESP-IDF first}"
 here=$(cd "$(dirname "$0")" && pwd)
 out="$here/../../../lab/upstream/esp"
+if [[ ${BUS_PROBE:-0} == 1 ]]; then out="$out/buses"; fi
 export IDF_COMPONENT_MANAGER=0
 if [[ $# -eq 0 ]]; then set -- c6 classic c5 p4; fi
 for key in "$@"; do
@@ -21,6 +22,7 @@ for key in "$@"; do
         echo CONFIG_APP_REPRODUCIBLE_BUILD=y > "$dir/sdkconfig.defaults"
     else
         cp -r "$here/firmware/." "$dir/"
+        if [[ ${BUS_PROBE:-0} == 1 ]]; then cp "$here/bus.c" "$dir/main/main.c"; fi
         if [[ "$key" == p4rev3 ]]; then rm -f "$dir/sdkconfig.defaults.esp32p4"; fi
     fi
     cmake -S "$dir" -B "$dir/build" -G Ninja -DIDF_TARGET="$target"

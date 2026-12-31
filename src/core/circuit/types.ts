@@ -33,6 +33,7 @@ export interface CircuitModel {
 }
 
 export interface CircuitTarget {
+	legacyOmitted?: readonly string[];
 	label: string;
 	terminals: ReadonlyMap<string, number>;
 	power: readonly number[];
