@@ -14,6 +14,16 @@
 
 先运行[两个可执行例程](components.md)，在独立环境登记一颗传感器，再给现有型号加一个可选引擎。装配层决定使用哪个包。电路数据不直接装入可执行模块。
 
+## 电路引擎与图页控制
+
+先按[适用范围](compatibility.md#仿真引擎与适用范围)确定所需分析。官方[电路引擎仓库](https://github.com/easyeda/easyeda-simulation-engine)将电路模块与服务模块分开。另有[官方 SimulIDE 扩展的 Wasm 工程](https://github.com/easyeda/eext-simulation-with-simulide/tree/main/simulide_to_wasm)，可用于研究在扩展内部直接调用电路模块。Prelude 独立包没有携带该上游 Wasm，也不启动外部仿真服务。
+
+- **电路层**　现有引脚级运行路径由 `timed-runtime.ts` 创建 `WireEngine`，经 `signals/solver.ts` 选择 `nodal`。在同一时刻可能发生多次驱动更新，只有时间推进才能提交储能状态。接入替代实现前应验证高阻、冲突、支路方向、暂停和时间精度。
+- **实验适配**　`standalone.ts` 将受支持的电阻、开关、LED 与 GPIO 网络装配成电路。`port-engine.ts` 以固定步长同步 ESP32-C3 和 SimulIDE Wasm，回读电压、电流与亮度。这个实验的时间模型与引脚级事件调度不同，不能直接用于保证短脉冲、SPI 或全部 STM32 型号的时序。
+- **宿主层**　`engine-router.ts` 处理图页事件，`native.ts` 对应原生通道。替换求解器仍需单独确认谁响应顶部命令、谁向当前页写入结果，以及切换图页后如何释放运行。官方[监听接口](https://prodocs.lceda.cn/cn/api/reference/pro-api.sch_event.addsimulationenginepulleventlistener.html)标为 Beta，[数据推送接口](https://prodocs.lceda.cn/cn/api/reference/pro-api.sch_simulationengine.pushdata.html)未说明多引擎如何竞争同一通道。
+
+分发变更前须核对所用版本的许可、对应源码、构建输入及修改说明。Prelude 自有源码的 Apache-2.0 声明不覆盖第三方内核。
+
 ## 主要目录
 
 | 目录 | 职责 |

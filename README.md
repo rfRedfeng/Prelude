@@ -7,7 +7,7 @@
   <a href="LICENSE"><img alt="自有源码 Apache-2.0" src="https://img.shields.io/badge/source-Apache--2.0-136e82"></a>
   <a href="src/README.md"><img alt="Node 24" src="https://img.shields.io/badge/Node.js-24.x-397646"></a>
   <a href=".github/workflows/ci.yml"><img alt="持续集成" src="https://img.shields.io/badge/CI-GitHub_Actions-225db4"></a>
-  <a href="docs/releases.md"><img alt="Prelude v1.0.0" src="https://img.shields.io/badge/EEXT-v1.0.0-5842a1"></a>
+  <img alt="开发中" src="https://img.shields.io/badge/status-in%20development-orange">
   <p>
     <a href="docs/README.md">教程目录</a> ·
     <a href="#快速开始">快速开始</a> ·
@@ -21,7 +21,15 @@
   </p>
 </div>
 
+> **开发中 · 已开放源码，尚未发布正式版本。**
+>
+> 原生播放入口和 LED 持续显示仍在适配。欢迎通过 [Issues](https://github.com/rfRedfeng/Prelude/issues/new/choose) 提交复现步骤或参与开发。
+>
+> [源码构建](src/README.md) · [原生联动限制](docs/原生接入证据.md) · [实机记录](docs/发布验收.md) · [贡献指南](CONTRIBUTING.md)
+
 **Prelude 是一款面向嘉立创 EDA 专业版的非官方嵌入式仿真插件。** 在板子打样前，你可以把编译好的 ESP-IDF 或 STM32 HAL 程序装进原理图上的主控，改变传感器输入、拨动开关、测量电流，看程序和电路怎样相互影响。离开编辑器，同一套仿真核心也可以通过命令行和 MCP 重复执行实验。
+
+按嘉立创[《仿真介绍》](https://prodocs.lceda.cn/cn/simulation/introduction/)，Simulide 用于实时电路分析，NGSpice 支持瞬态、交流等分析。Prelude 使用 SimulIDE 类型的仿真图页，另行提供固件执行、外设模型和电路联算。请按[引擎与适用范围](docs/manual/compatibility.md#仿真引擎与适用范围)选择工具。
 
 例如，固件打出了 `LED=ON`，灯却没亮。程序有没有走到开灯分支？GPIO 真的拉高了吗？电流有没有经过 LED？在 Prelude 里，可以在同一次仿真中分别查这三个问题。
 
@@ -51,11 +59,20 @@
 
 ## 快速开始
 
-**体验内置示例无需编译**。准备嘉立创 EDA 专业版桌面客户端、`Prelude-v1.0.0.eext` 和同批次的 `SHA256SUMS`。插件包含仿真、仪器、固件日志和指令调试，无需安装 Node.js、MCP 或原版 SimulIDE 扩展。
+使用 Node.js 24.14+（24.x）、Python 3.12 和 Bash 验证源码。
 
-> v1.0.0 尚在发布前验收。旧候选曾在现有 Windows 4.1.128 客户端导入独立包并运行四个工程副本。干净环境安装、与原版共存、升级、卸载及完整保存重开仍需验证。试用请使用工程副本，核对[验证状态](docs/验证状态.md)。正式发布后从 [Releases](https://github.com/rfRedfeng/Prelude/releases) 获取交付物。
+```bash
+git clone https://github.com/rfRedfeng/Prelude.git
+cd Prelude
+bash tools/check.sh
+node src/cli/cosim.mjs capabilities
+```
 
-1. 在 PowerShell 运行 `Get-FileHash -Algorithm SHA256 .\Prelude-v1.0.0.eext` 核对安装包摘要。备份工程和旧安装包，在「高级 → 扩展管理器」导入并启用 **Prelude 1.0.0**。独立版使用固定 UUID `2e5226685b954c85b44a0765bcf6c44b`。**如果提示替换 SimulIDE，请取消安装**。
+### 本地构建后的客户端操作
+
+仓库暂不提供正式安装包。清单、命令行和文档中的版本号用于开发构建对齐。完整构建还需[准备引擎和固件资源](src/README.md)。
+
+1. 备份工程和旧安装包，在「高级 → 扩展管理器」导入并启用自行构建的 Prelude。**如果提示替换 SimulIDE，请取消安装**。
 2. 新建一张**空白 SimulIDE 类型仿真页**，在「高级 → Prelude → 帮助」运行「环境自检」。下文将「高级 → Prelude」简称为「Prelude」。
 3. 选择「Prelude → 示例 → 智能温控灯」。插件放置器件、接线并自动绑定固件。双击 U1 或选「Prelude → 图页 → 主控与日志」，打开「固件日志」。双击 SHT31，选择手动输入。
 4. 在主控面板点「开始」，或选择「Prelude → 运行 → 开始」。**点一次就会同时运行固件和电路仿真**。确认仿真时钟推进，在「引脚」查看 IO7，在「监视器件」核对 LED 支路电流。暂停、继续和停止也可在主控面板操作。
@@ -127,7 +144,7 @@ flowchart LR
 
 选型时先查完整料号和封装，再查所需外设。**实体封装、调试转接和整机配置存在重叠，数量不能相加当作芯片总数。**
 
-| 系列 | v1.0.0 的入口 | 已覆盖的代表性实验 |
+| 系列 | 开发中的入口 | 已覆盖的代表性实验 |
 | --- | --- | --- |
 | ESP32-C3、ESP32-S3 | C3-WROOM-02-N4 模组、S3 虚拟转接 | 温控灯、I²C、UART 和 GPIO。S3 可切换观察两个处理器核 |
 | ESP32、ESP32-C5、C6、P4、S31 | 六项调试转接，P4 分 v1.0 和 v3.1 | ROM 启动、UART0、IO2/4/5 软件 GPIO 与开关灯。未接出 I²C、射频及高速外设复用波形 |
