@@ -2,6 +2,7 @@
 from pathlib import Path
 import hashlib, shutil, subprocess, os, sys, tarfile
 from esp_pads import patch
+from spi_patch import bridge, extra, c5
 here=Path(__file__).resolve().parent
 lab=here.parents[1]/'lab'
 out=lab/'debug-engines'
@@ -25,6 +26,7 @@ with tarfile.open(src) as tar:
         path=Path(member.name).relative_to('esp32sim-60e94fc398c7435fa393fff00d0f5fc1f31202f5')
         if member.isfile() and path.parts[0] in crates and path.parts[1] in ('src','Cargo.toml'):
             raw=patch(path, tar.extractfile(member).read())
+            if path.suffix == ".rs": raw = extra(str(path), bridge(str(path), raw.decode())).encode()
             if str(path)=='esp-soc/src/machine.rs':
                 hook=b'        let no_skip = self.probes.contains(Wants::NO_IDLE_SKIP);\n        loop {\n            // after any host event'
                 assert raw.count(hook)==1
@@ -39,6 +41,9 @@ with tarfile.open(src) as tar:
         if member.isfile() and member.name.endswith(('-hello_world.bin', '-hello-bootloader.bin', '-hello-ptable.bin')):
             if str(path.parent) in ('web/wasm/fw/public','esp32s31/firmware'):
                 (stage/path.name).write_bytes(tar.extractfile(member).read())
+c5(stage)
+from wire_patch import prepare, wire
+prepare(stage)
 for key in (sys.argv[1:] or configs):
     crate,soc,region,base,rev,boot=configs[key]
     config=(here/'cpu/Cargo.toml').read_text().split('[features]')[0].replace('cosim-c3','esp-debug')
@@ -46,6 +51,10 @@ for key in (sys.argv[1:] or configs):
     config+='[profile.release]\nopt-level=3\nstrip=true\npanic="abort"\n'
     (stage/'Cargo.toml').write_text(config)
     template=(here/'esp.rs.in').read_text()
+    template += wire(here,key)
+    if key in ("c5","c6","p4","p4rev3"): template += (here/"spi.rs").read_text()
+    if key == "s31": template += (here/"spi.rs").read_text().replace("periph.spi2","inner.spi2")
+    if key == "classic": template += (here/"spi.rs").read_text().replace("periph.spi2","periph.spi[0]").replace("0x10), spi.read(0x1c), spi.read(0xc), spi.read(0x20)", "0x1c), spi.read(0x28), spi.read(0x18), spi.read(0x34)")
     if key=='p4rev3':
         # Upstream selects the ISA, interrupt layout and efuse revision at compile time.
         template=template.replace('use selected::{Machine, soc::@SOC@ as Chip};',

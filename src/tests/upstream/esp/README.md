@@ -80,3 +80,17 @@ node --test --test-isolation=none tests/upstream/esp/{gpio,pads,buses}.test.mjs
 预期日志为 `BUS light=1 absent=0 flash=ef4016 raw=360`。0x23 应答、0x24 不应答，默认 300 lx 转换为 360，Flash 经 SPI 模式 0 返回 JEDEC ID。[输入回读](pads.test.mjs)另测六个调试配置的 GPIO 两组寄存器。S31 必须由固件先使能输入。
 
 仅用于虚拟电路。该固件会复用启动、串口或存储引脚，切勿烧录到开发板。结果覆盖软件总线，不验证硬件 I²C、SPI 控制器或 DMA。
+
+## ESP-IDF 硬件驱动验收
+
+使用本次构建的八套 Wasm 和匹配的 ROM，放在 `src/lab/debug-engines/`。固定摘要见 [C3 与 S3](../../../kernel/debug-assets.json)和[其他型号](../../../kernel/families/assets.json)。在 `src/` 下分别激活上表的 v5.5.6 和 v6.1 执行对应编译行，生成物位于 `lab/upstream/esp/hardware/`。
+
+```sh
+BUS_PROBE=hardware bash tests/upstream/esp/build.sh classic c3 s3 c5 c6 p4 p4rev3
+BUS_PROBE=hardware bash tests/upstream/esp/build.sh s31
+node --test --test-isolation=none tests/upstream/esp/hardware.test.mjs
+```
+
+[驱动源码](hardware.c)使用 ESP-IDF 的 SPI 主机、UART 和 I²C 主机驱动。SPI2 以 SPI_DMA_CH_AUTO 申请收发通道，轮询等候完成。发出 0x9F 的控制器从 DMA 缓冲区取数，仿真器按引脚路由驱动时钟和数据，采样电路上的 MISO，再交给芯片的 DMA 描述符处理逻辑。UART1 的 TX 和 RX 用电路网络连接。I²C0 探测地址后写转换命令并读取两字节。
+
+[验收脚本](hardware.test.mjs)通过本地 MCP 对每个配置运行两次同一固件。[接线与预期结果](../../../../docs/manual/chips.md#esp-的-gpio-和外设)列出信号及限制。反向用例把主控的 MISO 改接地、RX 改接高，同时改变照度，要求 Flash ID 为零、串口无接收、光照读数随输入变化。此测试不启动 EDA 客户端。

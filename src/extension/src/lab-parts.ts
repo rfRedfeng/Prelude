@@ -141,7 +141,7 @@ function part(spec: SymbolSpec) {
 
 export const labC3 = part({
 	name: 'ESP32-C3',
-	title: `${c3Module.match.mpn} · 19 针完整模组 · GPIO / I²C / UART · ${c3Module.match.lcsc}`,
+	title: `${c3Module.match.mpn} · 19 针完整模组 · GPIO / I²C0 / SPI2 DMA / UART1 · ${c3Module.match.lcsc}`,
 	category: '主控 · 完整封装',
 	prefix: 'U',
 	model: c3Module.id,
@@ -296,7 +296,7 @@ function controllerSymbol(def: Definition) {
 	const model = mpn.split(' · ')[0];
 	const name = isPackage ? mpn : esp ? model : model + (machine ? ' · 整机' : ' · GPIO');
 	const purpose = isPackage ? `${footprint} 完整封装 · ${lcsc}`
-		: esp ? (def.id === s3Adapter.id ? '虚拟转接 · GPIO / I²C / UART' : '虚拟转接 · GPIO / 软件 I²C / 软件 SPI')
+		: esp ? '虚拟转接 · GPIO / I²C0 / SPI2 DMA / UART1'
 			: machine ? 'SVD 虚拟端口调试' : '虚拟转接 · A/B/C 端口调试';
 	// Package pin numbers follow the registered pinout, not GPIO offsets.
 	// Fill the right column from bottom to top on physical LQFP symbols.

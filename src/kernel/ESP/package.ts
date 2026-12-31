@@ -65,7 +65,7 @@ export function espPackage(chip: EspChip): ProcessorPackage {
 		backend: {
 			api: 1, timing: 'functional', engine: engineFor(id, [chip]),
 			assets: [file + '.wasm', file + '.rom'],
-			capabilities: ['gpio.input', 'gpio.push-pull', 'gpio.pull', 'gpio.bitbang.i2c', 'gpio.bitbang.spi', 'i2c0.master', 'uart1.8n1'],
+			capabilities: ['gpio.input', 'gpio.push-pull', 'gpio.pull', 'gpio.bitbang.i2c', 'gpio.bitbang.spi', 'spi2.master.mode0', 'spi2.dma.tx-rx', 'gpio.matrix', 'i2c0.master', 'uart1.8n1'],
 			limitations: ['功能计时，主控须同频', '硬件 I²C 仅支持控制器 0', 'UART1 仅支持非反相、无回环的 8N1 格式'],
 		},
 	};
