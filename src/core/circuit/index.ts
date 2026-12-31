@@ -119,8 +119,11 @@ export function assembleCircuit(input: unknown, models: CircuitModels) {
 		check(model.id === profile && model.version === item.version, 'model_version', path + '.version', `${id.uid} 与 ${profile} 模型版本不符`);
 		const kind = target?.label ?? kinds.get(model.category);
 		check(kind, 'category', path + '.profile', '未接入器件类别 ' + model.category);
-		const supplied = object(item.terminals, path + '.terminals');
+		const supplied = { ...object(item.terminals, path + '.terminals') };
 		const pins = modelTerminals(model);
+		const added = target?.legacyOmitted;
+		if (added?.every(key => !Object.hasOwn(supplied, key)))
+			for (const key of added) supplied[key] = null;
 		const known = new Set(pins.map(p => p.key));
 		for (const key of Object.keys(supplied))
 			check(known.has(key), 'terminal', path + '.terminals.' + key, `${id.uid} 未知端子 ${key}`);

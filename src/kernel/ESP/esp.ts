@@ -6,7 +6,14 @@ import { event } from '../port.ts';
 import models from './esp.json' with { type: 'json' };
 
 export const espModels = models;
-export const espPins = [2, 4, 5] as const;
+// Keep virtual terminal numbers 5–7 stable for existing diagrams.
+// ESP-IDF components/soc/<target>/include/soc/soc_caps.h, SOC_GPIO_VALID_GPIO_MASK.
+export function espPins(model: Model): number[] {
+	const holes: number[] = model.holes;
+	const original = [2, 4, 5];
+	return original.concat(Array.from({ length: model.pinCount }, (_, i) => i)
+		.filter(i => !original.includes(i) && !holes.includes(i)));
+}
 type Model = typeof models[number];
 interface Cpu extends EspDebugExports {
 	memory: WebAssembly.Memory;
@@ -76,6 +83,8 @@ export async function bootEsp(model: Model, wasm: Uint8Array, rom: Uint8Array, i
 	const start = parseInt(model.base, 16);
 	const debug = espDebug({ xtensa: model.key === 'classic', cores: model.cores,
 		ram: { start, length: parseInt(model.end, 16) - start } }, active, () => active().now());
+	const pins = espPins(model);
+	const pad = (io: number) => model.key === 'classic' && io >= 34 ? 0 : active().pad(io);
 	const registers = debug.registers;
 	debug.registers = i => {
 		const cpu = active();
@@ -83,18 +92,18 @@ export async function bootEsp(model: Model, wasm: Uint8Array, rom: Uint8Array, i
 		regs['GPIO.IN'] = cpu.levels(0) >>> 0;
 		regs['GPIO.IN1'] = cpu.levels(1) >>> 0;
 		// Per-pad observations, never a synthesized full GPIO register.
-		for (const pin of espPins) regs['PAD.IO' + pin] = cpu.pad(pin);
+		for (const pin of pins) regs['PAD.IO' + pin] = pad(pin);
 		return regs;
 	};
 	return {
 		debug, cycles_per_us: () => mhz, cycles: () => active().now(),
 		pad(io) {
-			const value = active().pad(io);
+			const value = pad(io);
 			return { high: (value & 3) === 3, low: (value & 3) === 2, pullUp: !!(value & 4), pullDown: !!(value & 8) };
 		},
 		pinConfiguration(io) {
 			// A released line alone cannot distinguish a GPIO input from an alternate function.
-			return active().pad(io) & 2 ? { mode: 'output' } : undefined;
+			return pad(io) & 2 ? { mode: 'output' } : undefined;
 		},
 		receive(levels) {
 			for (const [pin, high] of levels) active().input(pin, Number(high));

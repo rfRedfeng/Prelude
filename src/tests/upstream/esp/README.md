@@ -62,5 +62,21 @@ node tests/upstream/esp/fixtures.mjs s31
 ## 版本与边界
 
 - ESP32-P4 的两个配置使用相同的芯片 ID。旧配置使用上游 RevLt3 与 rev0 ROM，新配置使用 RevGe3 与 rev300 ROM。固件的硅版本范围必须同时匹配引导程序和所有应用分区。编译 `p4` 时采用 v1.0 配置，`p4rev3` 采用 v5.5.6 的 v3.1 默认配置。重建调试引擎前，可用 `bash tests/upstream/esp/build.sh p4rev3-hello` 生成 SDK 自带的 Hello world。其他新增配置的启动样例来自固定版本的 esp32sim 归档。
-- 这组验证覆盖软件 GPIO、固件计时、UART 控制台、单步和调试读回。新增虚拟转接板开放 IO2、IO4、IO5。调试寄存器 `PAD.IOx` 低四位依次表示输出值、输出使能、上拉和下拉。S31 读取上游实际引脚驱动状态。现有 C3、S3 继续使用各自的接口。
+- 这组验证覆盖软件 GPIO、固件计时、UART 控制台、单步和调试读回。新增虚拟转接板按型号开放 GPIO。调试寄存器 `PAD.IOx` 低四位依次表示输出值、输出使能、上拉和下拉。S31 读取上游实际引脚驱动状态。现有 C3、S3 继续使用各自的接口。
 - 计时按上游引擎的功能模型换算。S3 与 P4 rev3 的示例固件分别配置 160 和 400 MHz，当前引擎分别按 240 和 360 步/µs 推进。短脉冲宽度只用于检查仿真事件。上述结果不代表物理时序精度、全部复用引脚、DMA、射频、所有外设、实板或嘉立创 EDA 原生客户端验收。
+
+## 同一套 I²C 和 SPI 电路验证八个配置
+
+先准备上文的调试资源包。以下命令在 `src/` 执行，前两行分别用 ESP-IDF v5.5.6 和 v6.1 的环境。编译产物位于 `lab/upstream/esp/buses/`，不会覆盖开关灯固件。
+
+```sh
+BUS_PROBE=1 bash tests/upstream/esp/build.sh classic c3 s3 c5 c6 p4 p4rev3
+BUS_PROBE=1 bash tests/upstream/esp/build.sh s31
+node --test --test-isolation=none tests/upstream/esp/{gpio,pads,buses}.test.mjs
+```
+
+[固件](bus.c)用 GPIO 方向切换模拟开漏。[电路测试](buses.test.mjs)通过本地 MCP 创建会话，将 IO0、IO1 分别接 BH1750 的 SCL、SDA，各用 4.7 kΩ 上拉至 3V3，ADDR 接地。IO2、IO3、IO4、IO5 顺序接 W25Q32JV 的 SCK、MOSI、MISO、CS，WP 与 HOLD 接 3V3。两颗器件共地，供电 3.3 V。
+
+预期日志为 `BUS light=1 absent=0 flash=ef4016 raw=360`。0x23 应答、0x24 不应答，默认 300 lx 转换为 360，Flash 经 SPI 模式 0 返回 JEDEC ID。[输入回读](pads.test.mjs)另测六个调试配置的 GPIO 两组寄存器。S31 必须由固件先使能输入。
+
+仅用于虚拟电路。该固件会复用启动、串口或存储引脚，切勿烧录到开发板。结果覆盖软件总线，不验证硬件 I²C、SPI 控制器或 DMA。

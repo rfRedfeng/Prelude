@@ -46,6 +46,8 @@ export interface Target {
 	ground: number[];
 	optionalGround?: number[];
 	optional?: string[];
+	/** Terminals added to a legacy diagram as a single group. */
+	legacyOmitted?: string[];
 	inspect: (bytes: Uint8Array) => void;
 	engine: string;
 }

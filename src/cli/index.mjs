@@ -1,7 +1,7 @@
 import { describeProcessor } from '../core/api/index.ts';
 import { machines } from '../kernel/stm32/machine/st.ts';
 import { stModels } from '../kernel/families/st.ts';
-import { espModels } from '../kernel/ESP/esp.ts';
+import { espModels, espPins } from '../kernel/ESP/esp.ts';
 import { createHost } from './assembly.mjs';
 import { experiment, fail, validateSteps } from './input.mjs';
 
@@ -24,7 +24,8 @@ export function capabilities({ models, solver, errorInterrupts } = createHost())
     experimental: {
       stm32Machine: { targets: Object.keys(machines).map(key => key + '.soc'), scope: '上游整机、GPIO、HCLK、主核单步与 SRAM' },
       stm32: { targets: stModels.map(m => m.id), scope: 'CPU、内部 SRAM、GPIO A/B/C 子集' },
-      esp32: { targets: espModels.map(m => m.id), scope: 'ROM 启动、寄存器、内部 RAM、UART0 控制台' },
+      esp32: { targets: espModels.map(m => m.id), scope: 'ROM 启动、寄存器、内部 RAM、UART0 控制台、GPIO 位操作 I²C 和 SPI',
+        gpio: Object.fromEntries(espModels.map(m => [m.id, espPins(m)])) },
     } };
 }
 
