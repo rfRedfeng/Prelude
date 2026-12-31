@@ -5,6 +5,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 out="$here/../../../lab/upstream/esp"
 if [[ ${BUS_PROBE:-0} == 1 ]]; then out="$out/buses"; fi
+if [[ ${BUS_PROBE:-0} == hardware ]]; then out="$out/hardware"; fi
 export IDF_COMPONENT_MANAGER=0
 if [[ $# -eq 0 ]]; then set -- c6 classic c5 p4; fi
 for key in "$@"; do
@@ -23,6 +24,10 @@ for key in "$@"; do
     else
         cp -r "$here/firmware/." "$dir/"
         if [[ ${BUS_PROBE:-0} == 1 ]]; then cp "$here/bus.c" "$dir/main/main.c"; fi
+        if [[ ${BUS_PROBE:-0} == hardware ]]; then
+            cp "$here/hardware.c" "$dir/main/main.c"
+            sed -i "s/esp_driver_gpio esp_timer/esp_driver_spi esp_driver_i2c esp_driver_uart/" "$dir/main/CMakeLists.txt"
+        fi
         if [[ "$key" == p4rev3 ]]; then rm -f "$dir/sdkconfig.defaults.esp32p4"; fi
     fi
     cmake -S "$dir" -B "$dir/build" -G Ninja -DIDF_TARGET="$target"

@@ -26,7 +26,9 @@ export class Master {
 	private tick = 4;
 
 	private mhz: number;
-	constructor(io: Registers, mhz = 160) {
+	private classic: boolean;
+	constructor(io: Registers, mhz = 160, classic = false) {
+		this.classic = classic;
 		this.registers = io;
 		this.mhz = mhz;
 	}
@@ -56,13 +58,13 @@ export class Master {
 		const clk = reg(0x54);
 		const a = (clk >> 8) & 63;
 		const div = (clk & 255) + 1 + (a ? ((clk >> 14) & 63) / a : 0);
-		this.tick = this.mhz / (clk & (1 << 20) ? 17.5 : 40) * div;
+		this.tick = this.classic ? this.mhz / 80 : this.mhz / (clk & (1 << 20) ? 17.5 : 40) * div;
 		const h = reg(0x38);
 		this.low = this.period(0);
 		this.high = Math.max(2, Math.round(((h & 511) + ((h >> 9) & 127)) * this.tick));
 		this.hold = Math.min(this.period(0x30), this.low - 1);
 		this.sample = Math.min(this.period(0x34), this.high - 1);
-		this.timeout = reg(12) & 32 ? Math.round(2 ** (reg(12) & 31) * this.tick) : Infinity;
+		this.timeout = this.classic ? (reg(12) || Infinity) * this.tick : reg(12) & 32 ? Math.round(2 ** (reg(12) & 31) * this.tick) : Infinity;
 		this.timedOut = false;
 		this.lastFault = '';
 		this.sequence = this.execute(clear);
@@ -123,7 +125,7 @@ export class Master {
 			}
 			return 0;
 		}
-		for (let slot = 0; slot < 8; slot++) {
+		for (let slot = 0; slot < (this.classic ? 16 : 8); slot++) {
 			const cmd = io.reg(0x58 + 4 * slot);
 			const op = (cmd >> 11) & 7;
 			if (op === 6) {

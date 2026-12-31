@@ -1,3 +1,4 @@
+import { SpiMaster } from './spi.ts';
 import type { EspDebugExports } from './debug.ts';
 import { espDebug } from './debug.ts';
 import type { EspChip } from './c3-image.ts';
@@ -41,6 +42,7 @@ export class EspProcessor implements TimedChip {
 	readonly i2c: Master;
 	readonly debug?: ProcessorDebug;
 	private serial: UartWire;
+	private spi: SpiMaster;
 	private baud = 0;
 	private rxPin = -1;
 	private rxLevel?: boolean;
@@ -55,6 +57,7 @@ export class EspProcessor implements TimedChip {
 	private decoder = new TextDecoder();
 	private constructor(io: Exports, chip: EspChip) {
 		this.platform = platforms[chip];
+		this.spi = new SpiMaster(io, this.platform.mhz);
 		this.exports = io;
 		this.i2c = new Master(io, this.platform.mhz);
 		// The hardware FIFO stays in the chip. This holds just the byte
@@ -99,10 +102,11 @@ export class EspProcessor implements TimedChip {
 	}
 
 	run(target: number) { return this.io.run(target); }
-	get next() { return Math.min(this.i2c.next, this.serial.next); }
+	get next() { return Math.min(this.i2c.next, this.serial.next, this.spi.next); }
 	get fault() { return this.baud < 0 ? 'UART1 仅支持非反相、无回环的 8N1 格式' : this.i2c.lastFault; }
 
 	receive(levels: ReadonlyMap<number, boolean>, volts: ReadonlyMap<number, number | null>, vdd: number) {
+		this.spi.receive(levels);
 		let mask = 0;
 		let bits = 0;
 		let upper = 0;
@@ -189,10 +193,13 @@ export class EspProcessor implements TimedChip {
 			master.step(now);
 			changed ||= sclLow !== master.sclLow || sdaLow !== master.sdaLow;
 		}
-		return this.updateUart(now, flags) || changed;
+		const spiChanged = this.spi.update(now, flags);
+		return this.updateUart(now, flags) || changed || spiChanged;
 	}
 
 	pinConfiguration(pin: number): PinConfiguration | undefined {
+		const spi = this.spi.configuration(pin);
+		if (spi) return spi;
 		const mode = this.io.pad(pin) & 7;
 		if (mode === 3 || mode === 4)
 			return { mode: 'alternate', type: 'open-drain', function: mode === 3 ? 'I²C SDA' : 'I²C SCL' };
@@ -203,6 +210,8 @@ export class EspProcessor implements TimedChip {
 	}
 
 	pad(pin: number) {
+		const drive = this.spi.pad(pin);
+		if (drive) return drive;
 		const cfg = this.io.pad(pin);
 		const mode = cfg & 7;
 		const tx = mode === 5 && this.baud > 0;

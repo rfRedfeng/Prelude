@@ -150,8 +150,8 @@ flowchart LR
 
 | 系列 | 开发中的入口 | 已覆盖的代表性实验 |
 | --- | --- | --- |
-| ESP32-C3、ESP32-S3 | C3-WROOM-02-N4 模组、S3 虚拟转接 | 温控灯、I²C、UART 和 GPIO。S3 可切换观察两个处理器核 |
-| ESP32、ESP32-C5、C6、P4、S31 | 六项调试转接，P4 分 v1.0 和 v3.1 | ROM 启动、UART0、开关灯和 GPIO。支持[软件 I²C 与 SPI](src/tests/upstream/esp/README.md)，未接出硬件总线复用和射频 |
+| ESP32-C3、ESP32-S3 | C3-WROOM-02-N4 模组、S3 虚拟转接 | 温控灯、GPIO、I²C0、UART1、SPI2 双向 DMA。S3 可切换观察两个处理器核 |
+| ESP32、ESP32-C5、C6、P4、S31 | 六项调试转接，P4 分 v1.0 和 v3.1 | ROM 启动、GPIO、UART0 日志和[硬件 I²C0、UART1、SPI2 双向 DMA](src/tests/upstream/esp/README.md) |
 | STM32F103 | 15 款完整封装，另有 STM32F103C8 示例模块 | HAL 温控灯、GPIO、I²C1、SysTick 和部分中断 |
 | STM32F407、F429 | 6 款 F407、9 款 F429 完整封装，另有 STM32F429IG 示例模块 | 整数指令、GPIO、部分时钟与定时器、传感器和信号发生器 |
 | STM32F1 / F4 通用调试 | 242 个按目标 ID 选择的 GPIO 转接 | 主 SRAM、指令单步与 A/B/C 部分端口。完整 HAL 启动所需的 PLL、DMA 等要单独核对 |

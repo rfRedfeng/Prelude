@@ -51,7 +51,7 @@ export function familyPackages(targets?: ReadonlySet<string>): ProcessorPackage[
 		if (targets && !targets.has(m.id)) continue;
 		const engine = m.id + '.rom';
 		const pins = espPins(m);
-		const limitations = ['默认分区表的合并 BIN，功能计时', '软件 GPIO、位操作 I²C / SPI 与 UART0 控制台，未接出硬件总线复用和射频'];
+		const limitations = ['默认分区表的合并 BIN，功能计时', 'I²C0 主机、UART1 8N1、SPI2 模式 0 全双工数据段及收发 DMA，未接出射频'];
 		result.push({
 			device: adapter(m.id, m.name, 'Espressif', pins.map(io => 'IO' + io)),
 			target: {
@@ -64,7 +64,7 @@ export function familyPackages(targets?: ReadonlySet<string>): ProcessorPackage[
 			},
 			backend: {
 				api: 1, timing: 'functional', assets: [m.key + '.wasm', m.key + '.rom'],
-				capabilities: [...common, 'gpio.push-pull', 'gpio.bitbang.i2c', 'gpio.bitbang.spi', 'uart0.console'], limitations,
+				capabilities: [...common, 'gpio.push-pull', 'gpio.bitbang.i2c', 'gpio.bitbang.spi', 'spi2.master.mode0', 'spi2.dma.tx-rx', 'gpio.matrix', 'i2c0.master', 'uart1.8n1', 'uart0.console'], limitations,
 				engine: {
 					id: engine, supports: id => id === m.id,
 					async boot(id, image, asset) {

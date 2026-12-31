@@ -20,6 +20,7 @@ if [[ $mode != firmware ]]; then
     # Keep build.py's normal outputs and the pinned legacy assets intact.
     mkdir -p "$work/kernel/ESP" "$work/lab/c3-core"
     cp -r "$root/kernel/ESP/cpu" "$work/kernel/ESP/"
+    cp "$root/kernel/ESP/"{spi_patch,i2c_patch}.py "$work/kernel/ESP/"
     cp "$root/lab/c3-core/core.tar.gz" "$work/lab/c3-core/"
     for chip in c3 s3; do
         python3 "$work/kernel/ESP/cpu/build.py" "$chip" --flash-snapshot

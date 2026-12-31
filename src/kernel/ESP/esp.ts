@@ -1,3 +1,5 @@
+import { PeripheralWires, type WireExports } from './wire.ts';
+import { SpiMaster } from './spi.ts';
 import type { TimedChip } from '../port.ts';
 import type { EspDebugExports } from './debug.ts';
 import { espDebug } from './debug.ts';
@@ -15,7 +17,7 @@ export function espPins(model: Model): number[] {
 		.filter(i => !original.includes(i) && !holes.includes(i)));
 }
 type Model = typeof models[number];
-interface Cpu extends EspDebugExports {
+interface Cpu extends EspDebugExports, Partial<WireExports> {
 	memory: WebAssembly.Memory;
 	buffer(n: number): number;
 	load(mb: number): number;
@@ -84,6 +86,8 @@ export async function bootEsp(model: Model, wasm: Uint8Array, rom: Uint8Array, i
 	const debug = espDebug({ xtensa: model.key === 'classic', cores: model.cores,
 		ram: { start, length: parseInt(model.end, 16) - start } }, active, () => active().now());
 	const pins = espPins(model);
+	const spi = new SpiMaster(core, mhz);
+	const wires = core.wire_events ? new PeripheralWires(core as WireExports, mhz, model.key === 'classic') : undefined;
 	const pad = (io: number) => model.key === 'classic' && io >= 34 ? 0 : active().pad(io);
 	const registers = debug.registers;
 	debug.registers = i => {
@@ -98,15 +102,26 @@ export async function bootEsp(model: Model, wasm: Uint8Array, rom: Uint8Array, i
 	return {
 		debug, cycles_per_us: () => mhz, cycles: () => active().now(),
 		pad(io) {
+			const drive = spi.pad(io) ?? wires?.pad(io);
+			if (drive) return drive;
 			const value = pad(io);
 			return { high: (value & 3) === 3, low: (value & 3) === 2, pullUp: !!(value & 4), pullDown: !!(value & 8) };
 		},
 		pinConfiguration(io) {
+			const alternate = spi.configuration(io) ?? wires?.configuration(io);
+			if (alternate) return alternate;
 			// A released line alone cannot distinguish a GPIO input from an alternate function.
 			return pad(io) & 2 ? { mode: 'output' } : undefined;
 		},
-		receive(levels) {
+		receive(levels, volts, vdd) {
+			wires?.receive(levels, volts, vdd);
+			spi.receive(levels);
 			for (const [pin, high] of levels) active().input(pin, Number(high));
+		},
+		get next() { return Math.min(spi.next, wires?.next ?? Infinity); },
+		update(now, flags) {
+			const changed = wires?.update(now, flags);
+			return spi.update(now, flags) || !!changed;
 		},
 		run(end) {
 			const cpu = active();
