@@ -33,6 +33,8 @@ jobs:
       - run: node src/tools/prelude/stm32.mjs && git diff --exit-code -- docs/manual/stm32.md
       - run: npm --prefix src/extension ci --ignore-scripts
       - run: npm --prefix src/extension run typecheck
+      - name: Check connected node limits and controlled sources
+        run: node --test src/tests/f429/plugin-nodes.test.mjs
       - name: Check analysis entry points in a simulated host
         run: node --expose-gc --test --test-isolation=none src/extension/build/tests/{analysis,stability,quick-probe,probe-point,probe-markers,circuit-laws,thevenin,law-markers,wire-labels,circuit-analysis,port-limits,pid-serial}.test.mjs
       - name: Verify store identity, portable projects, library and flash isolation

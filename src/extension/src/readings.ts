@@ -162,5 +162,6 @@ export function observations(sim: Simulation) {
 		log: sim.board.controllers.length === 1 ? sim.console.lines.slice(-40) : undefined,
 		uart: sim.board.controllers.length === 1 ? sim.uart.slice(-4096) : undefined,
 		warnings: warnings.slice(),
+		...(sim.board.omitted?.length && { partial: true, omitted: sim.board.omitted.map(p => p.ref) }),
 	};
 }

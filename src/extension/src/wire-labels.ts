@@ -47,6 +47,17 @@ function geometry(board:Board) {
 	// A symbol's origin may be well outside its glass. Include detached
 	// readouts and pin extents, including parts excluded from the solver.
 	const occupied=screenAreas(board);
+	// Pro's standard A4 bottom-right table is 700 × 180 with a 10-unit
+	// inset. The SDK exposes the frame, not the table's own bounding box.
+	const frame=board.titleBlock;
+	if (frame?.position===3 && [frame.x,frame.y,frame.width,frame.height].every(Number.isFinite)
+		&& frame.width>0 && frame.height>0) {
+		const right=frame.x+frame.width;
+		occupied.push({
+			left:Math.max(frame.x,right-720), right,
+			bottom:frame.y, top:frame.y+Math.min(200,frame.height),
+		});
+	}
 	// Scope and analyzer symbols are read separately from electrical parts.
 	for (const p of board.instrumentOrigins??[])
 		occupied.push({left:p.x-72,right:p.x+72,bottom:p.y-64,top:p.y+64});

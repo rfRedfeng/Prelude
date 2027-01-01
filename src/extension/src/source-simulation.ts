@@ -9,7 +9,7 @@ import { defaults, solve } from './circuit.ts';
 import { computeSheetVersion, labNetwork } from './lab-network.ts';
 import { labKey, labParts, labVersion } from './lab-parts.ts';
 import { terminals } from './probes.ts';
-import { Network } from '../../core/solver/network.ts';
+import { solvers } from './signals/solver.ts';
 import { canonicalNet } from '../../core/circuit/topology.ts';
 import { body, definition } from './registry.ts';
 import { isScope, readScope } from './scope-device.ts';
@@ -113,7 +113,13 @@ export async function readSourceSimulation(page: SourcePage) {
 	const { symbols, components, wires, devices: library } = drawing;
 	const items = await eda.sch_PrimitiveComponent.getAll('part' as ESCH_PrimitiveComponentType, false);
 	const byId = new Map(items.map(item => [item.getState_PrimitiveId(), item]));
-	const netFlags = (await eda.sch_PrimitiveComponent.getAll()).filter(p => p.getState_ComponentType() === 'netflag');
+	const primitives = await eda.sch_PrimitiveComponent.getAll();
+	const netFlags = primitives.filter(p => p.getState_ComponentType() === 'netflag');
+	const frame = primitives.find(p => p.getState_ComponentType() === 'sheet');
+	const frameProps = frame?.getState_OtherProperty?.();
+	const titleBlock = frame && frameProps && String(frameProps['Title Block']) === '1'
+		? { x: frame.getState_X(), y: frame.getState_Y(), width: Number(frameProps.Width), height: Number(frameProps.Height),
+			position: Number(frameProps['Title Block Position']) } : undefined;
 	const anchor = flagAnchors(wires);
 	const labels = netFlags.map(p => anchor(p.getState_X(), p.getState_Y(), p.getState_Net() ?? ''));
 	await includeVirtualParts(drawing, byId, labels.filter(p => p.attached && p.name));
@@ -237,7 +243,7 @@ export async function readSourceSimulation(page: SourcePage) {
 	})), wires.map(w => ({ id: '', net: w.net, line: w.line })), flags);
 	if (!await sourceActive(page))
 		throw new Error('读取期间已切换原理图');
-	return { raw, flagIds, scope, confirmed, state, choices, sheetVersion, devices, instrumentOrigins, flags, physicalSwitches, sources };
+	return { raw, flagIds, scope, confirmed, state, choices, sheetVersion, devices, instrumentOrigins, flags, physicalSwitches, sources, titleBlock };
 }
 
 export async function buildSourceSimulation(page: SourcePage) {
@@ -247,6 +253,7 @@ export async function buildSourceSimulation(page: SourcePage) {
 		throw new Error('请先在「Prelude → 原理图 → 器件与引脚映射」核对 ' + missing.map(row => `${row.ref} · ${row.reason}`).join('、'));
 	const board = compileBindings(data.raw, data.choices, true);
 	board.instrumentOrigins = data.instrumentOrigins;
+	board.titleBlock = data.titleBlock;
 	const owned = ownedRails(board.parts);
 	for (const source of data.sources) if (owned.has(source.name))
 		throw Error(source.name + ' 已接固定电源，不能再绑定供电入口、稳压输出或仅网络标记');
@@ -259,8 +266,13 @@ export async function buildSourceSimulation(page: SourcePage) {
 	// Validate pad-independent wiring at rest. A live timer may be driven by
 	// firmware, so only enforce static constraints on mixed circuits here.
 	if (board.analog && board.parts.some(p => isAnalog(p.model)) && !board.parts.some(p => p.model === 'source')) {
-		const preflight = new Network(board, defaults());
-		preflight.drive([], new Set(board.parts.filter(p => p.power?.enabled).map(p => p.uid)), 0);
+		const preflight = solvers.get()(board, defaults(), 160);
+		try {
+			preflight.drive([], new Set(board.parts.filter(p => p.power?.enabled).map(p => p.uid)), 0);
+		}
+		finally {
+			preflight.dispose?.();
+		}
 	}
 	const pads = terminals(board, board);
 	const ground = (name: string) => name === 'GND';

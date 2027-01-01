@@ -142,6 +142,16 @@ class CaseTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["nativeErc"], "not-run")
         self.assertEqual(self.methods(), ["status", "bindings", "preflight"])
 
+    async def test_partial_simulation_is_not_full_acceptance(self):
+        self.fake.status["capabilities"] = {"preflight": True, "schematicRun": True}
+        self.fake.preflight = {"frame": FRAME[1], "ok": True, "nativeErc": "not-run",
+                               "issues": [], "omitted": ["private-ref"]}
+        result = await self.check()
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["preflight"], "partial")
+        self.assertNotIn("private-ref", str(result))
+        self.assertEqual(self.methods(), ["status", "bindings", "preflight"])
+
     async def test_schematic_preflight_is_separate_from_client_checks(self):
         self.fake.status["capabilities"] = {"preflight": True, "schematicRun": True}
         self.fake.preflight = {"frame": FRAME[1], "ok": True, "nativeErc": "not-run", "issues": []}

@@ -91,7 +91,8 @@ async function inspect() {
 				if (!runtimeFiles.has(id)) continue;
 				try {
 					const data = await reader(id);
-					if (id.endsWith('.wasm') && !WebAssembly.validate(Uint8Array.from(data))) throw Error('无效引擎');
+					// The reader has already made and checked a private copy.
+					if (id.endsWith('.wasm') && !WebAssembly.validate(data as Uint8Array<ArrayBuffer>)) throw Error('无效引擎');
 					checked++;
 				} catch { issues.push('资源读取或校验失败 · ' + id); }
 			}
@@ -112,8 +113,15 @@ async function inspect() {
 		editor, api, checked, panelsChecked, recovery, issues, ok: !issues.length };
 }
 
+// Share one in-flight inventory walk. Never cache a completed check across
+// installation changes, or keep the resource byte arrays alive.
+let inspection: ReturnType<typeof inspect> | undefined;
+function inventory() {
+	return inspection ??= inspect().finally(() => { inspection = undefined; });
+}
+
 export async function selfCheck() {
-	const r = await inspect();
+	const r = await inventory();
 	return eda.sys_Dialog.showInformationMessage(
 		`Prelude ${r.version} · EDA ${r.editor} · 已核验 ${r.checked} 项运行资源、${r.panelsChecked} 个面板文件\n`
 		+ (r.ok ? '自检通过' : r.issues.slice(0, 6).join('\n') + '\n' + r.recovery) + '\n请在普通原理图使用 Prelude → 联算控制条。'
@@ -122,7 +130,7 @@ export async function selfCheck() {
 }
 
 export async function diagnose() {
-	const report = await inspect();
+	const report = await inventory();
 	try {
 		await eda.sys_FileSystem.saveFile(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }), 'Prelude-diagnostics.json');
 	} catch { eda.sys_Message.showToastMessage('诊断报告未保存，请检查保存位置及写入权限'); }

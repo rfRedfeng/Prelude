@@ -466,6 +466,7 @@ export class PanelChannel {
 			frame: native?.map.frame,
 			currentAnimation: currentEnabled(),
 			wireLabels: labelSettings(),
+			omitted: board.omitted?.map(p => p.ref),
 			...(sim?.engine && 'portAlarms' in sim.engine && {
 				portWarnings: sim.engine.portAlarms.messages(),
 				portHistory: sim.engine.portAlarms.history(),

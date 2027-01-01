@@ -73,9 +73,11 @@ node src/tools/debug/demo.mjs c6-gpio
 
 ### 局部仿真与器件限值
 
+`cosim_preflight.ok=true` 只代表当前参与范围可以运行。若返回 `partial=true`，须对照 `omitted` 的位号。图页读数也会带上该标记。完整验收应要求没有省略项。允许局部联算时，应明确列出允许省略的位号，并核对主控、负载和反馈支路都已接入。预检与宿主 ERC 分开记录。
+
 先读取 `cosim_bindings`。停机后由 `cosim_apply` 提交完整的实例选择表，保留没有修改的型号和引脚。实例可设 `disabled`、`maxVolts`（V）以及支持反向电流路径的 `maxReverseMa`（mA）。未指定允许电流时只记录，零表示有回流就提醒。电源符号用 `prelude.net` 仅连接网络或用 `prelude.rail` 加 `power.volts`、`power.enabled` 设置电源，`power.allowReverse` 表示电源可吸收回馈。不要给普通网络配置耐压。
 
-检查 `cosim_preflight` 返回的 `warnings` 和 `omitted`。读数中的 `portHistory.reverse` 按器件记录峰值、方向和微秒时刻，`portHistory.differential` 记录 OUT 相对输入端的最大正压差，`reference` 是稳压器的 IN 或 NE555 的 VCC。该值单位为 V，不能当成倒灌电流。告警见 `warnings`，按同一 `runId` 可继续推进。参考[接线及实测读数](power.md#辨别回馈与芯片倒灌)。
+另请检查 `warnings`。读数中的 `portHistory.reverse` 按器件记录峰值、方向和微秒时刻，`portHistory.differential` 记录 OUT 相对输入端的最大正压差，`reference` 是稳压器的 IN 或 NE555 的 VCC。该值单位为 V，不能当成倒灌电流。告警见 `warnings`，按同一 `runId` 可继续推进。参考[接线及实测读数](power.md#辨别回馈与芯片倒灌)。
 
 **给 AI 的任务示例**
 

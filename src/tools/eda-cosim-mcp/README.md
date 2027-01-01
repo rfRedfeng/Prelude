@@ -4,6 +4,8 @@
 
 `initialize` 返回的 `serverInfo.version` 与同一源码版本的 Prelude 插件同步。该值表示本地适配器的版本，不代表当前客户端已安装的版本。`protocolVersion` 仍按 MCP 协议协商。
 
+若 `cosim_preflight` 返回 `partial=true` 或 `omitted` 非空，当前接线仅作局部联算。交互式联算可以继续，完整温控验收脚本会在上传前终止。若实际运行才发现省略项，脚本也会将该次运行判为未通过并按原运行编号停止。
+
 ## 接口和统一运行时（协议 v2）
 
 本地适配器提供 **23 个工具**（通过 `prelude-request-v2` / `prelude-reply-v2` 与插件唯一图页控制器通信，`protocolVersion: 2`）。旧版 v1 插件仅允许 `cosim_status` 做只读探测，所有写/控制命令均拒写。以 `--list` 及[参数定义](contracts.py)核对字段。

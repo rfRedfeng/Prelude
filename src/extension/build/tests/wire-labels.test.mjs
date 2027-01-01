@@ -79,6 +79,17 @@ test('长线中点被器件引脚挡住时在同段找空位，停用器件的�
 	}
 });
 
+test('A4 右下标题栏内不放读数，临近导线仍可换边标注',()=>{
+	const titleBlock={x:0,y:0,width:1170,height:825,position:3};
+	const labels=(y,frame)=>{
+		const board={parts:[],wires:[{net:'VOUT',line:[600,y,1000,y]}],titleBlock:frame};
+		return wireLabels({board,engine:{readVoltage:()=>3.3}},[],new Map(),{voltage:true});
+	};
+	assert.ok(labels(120,undefined));
+	assert.equal(labels(120,titleBlock),'');
+	assert.equal(JSON.parse(labels(195,titleBlock))[4],225);
+});
+
 test('原图标注偏好独立存储，不存项目读数，存储失败仍能在会话中切换',async t=>{
 	const config=new Map();
 	const previous=globalThis.eda;

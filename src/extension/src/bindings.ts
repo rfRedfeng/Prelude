@@ -6,7 +6,7 @@ import { catalogueBinding } from './catalogue.ts';
 import type { Board, Component, SymbolInstance, Wire } from './board.ts';
 import { bind, convert, optionalModelPin } from './board.ts';
 import { targets } from './firmware.ts';
-import { definition, registry } from './registry.ts';
+import { definition, registry, resolve } from './registry.ts';
 
 export interface RawPage {
 	partial?: boolean;
@@ -71,11 +71,43 @@ function checkSource(symbol: SymbolInstance, component: Component, pins: Pin[]) 
 	}
 }
 
+// Use the published netlist, never a library search term or a page title.
+// An unknown part number requires independent evidence from the footprint
+// and unit. An unmarked two-terminal schematic symbol needs only ref + value.
+function ordinaryPassive(component: Component): Choice | undefined {
+	const { props } = component;
+	const kind = /^([RCL])\d+$/i.exec(props.Designator)?.[1].toUpperCase();
+	if (!kind || !props.Value) return;
+	const profile = resolve(props, []);
+	if (!['resistor', 'capacitor', 'inductor'].includes(profile.category))
+		return;
+	const pins = originalPins(component);
+	const generic = profile.id.startsWith('generic.') && props['Manufacturer Part']?.trim() !== profile.match.mpn;
+	const packaged = props['Manufacturer Part']?.trim() || props['Supplier Part']?.trim();
+	const footprint = props.FootprintName?.trim().toUpperCase();
+	const expected = kind === 'R' ? /(?:Ω|ohms?|[kMR]\d*)$/i : kind === 'C' ? /f$/i : /h$/i;
+	const packageKind = /^([RCL])[-_]?\d{3,5}(?:$|[-_])/.exec(footprint ?? '')?.[1];
+	if (generic && ((footprint && packageKind !== kind)
+		|| (packaged && (!footprint || !expected.test(String(props.Value).trim())))))
+		throw Error('仅按位号无法确认无源器件的封装与量纲，请确认型号及引脚');
+	if (pins.length !== 2 || !['1', '2'].every(n => pins.some(p => p.number === n && (!p.name.trim() || p.name.trim() === n)))) {
+		if (generic) throw Error('仅按位号无法确认双端无源器件引脚，请手动映射');
+		return;
+	}
+	return { profile: profile.id, pins: { 1: '1', 2: '2' } };
+}
+
 function automatic(symbol: SymbolInstance, component: Component): Choice {
 	if (component.props.PreludeNetFlag === '1') return { profile: 'ignore', pins: {} };
 	const catalogue = catalogueBinding(component);
 	if (catalogue)
 		return catalogue;
+	const passive = ordinaryPassive(component);
+	if (passive) {
+		const item = mapped(symbol, component, originalPins(component), passive);
+		bind(item.symbol, item.component, [], passive.profile);
+		return passive;
+	}
 	const part = bind(symbol, component, []);
 	const spec = definition(part.profile);
 	if (configurable(spec.id) || spec.category === 'regulator' && spec.id !== 'generic.ldo33')
@@ -197,7 +229,9 @@ function inspect(symbol: SymbolInstance, component: Component, manual: Choices, 
 				throw error;
 			}
 			row.origin = 'auto';
-			row.reason = '料号或型号与注册模型一致，已核对物理脚号、名称和未使用脚';
+			row.reason = /^generic\.(resistor|capacitor|inductor)$/.test(row.choice.profile)
+				? '依据位号、标称值和双端引脚，采用理想无源模型'
+				: '料号或型号与注册模型一致，已核对物理脚号、名称和未使用脚';
 			return row;
 		}
 		const choice = direct ? manual[uid] : templates[row.templateKey];

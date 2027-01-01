@@ -111,6 +111,7 @@ def serial(before, after):
 
 def sample(data, case, expected_run_id=None):
     require(data.get("mode") == "unified" and data.get("clock") == "unified", "未使用统一图页运行时")
+    require(not data.get("partial") and not data.get("omitted"), "实际联算存在开路省略项，请重新核对参与范围")
     if expected_run_id is not None:
         require(data.get("runId") == expected_run_id, "观测结果与本次 runId 不匹配")
     require(isinstance(data.get("runId"), str) and data["runId"], "缺少 runId")
@@ -172,6 +173,9 @@ async def execute(client, args, case, report):
         if check.get("ok") is not True or check.get("issues") != []:
             report["preflight"] = "blocked"
             raise CaseError("图页预检失败，请用 cosim_preflight 核对异常器件与接线")
+        if check.get("partial") or check.get("omitted"):
+            report["preflight"] = "partial"
+            raise CaseError("原理图有器件按开路处理，无法确认完整用例。请用 cosim_preflight 核对后再验收")
         report["preflight"] = "passed"
     image = {"path": args.firmware} if args.firmware is not None else case["firmware"]
     await call("firmware", frame=frame, **image)

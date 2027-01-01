@@ -1181,6 +1181,15 @@ export class Controller {
 				this.runState = 'running';
 			}
 			this.sampleSeq = Math.max(1, this.sampleSeq);
+			const open = view.board.omitted;
+			if (open?.length) {
+				const refs = open.slice(0, 5).map(p => p.ref).join('、');
+				const suffix = open.length > 5 ? '等 ' + open.length + ' 项' : '';
+				const message = `${refs}${suffix} 按开路处理，未参与联算。请在「器件与引脚映射」核对。`;
+				this.history.record(message);
+				// A notification failure must not terminate a running circuit.
+				try { tell(message); } catch { /* Also visible on the clock. */ }
+			}
 		}
 		catch (error) {
 			await this.halt();

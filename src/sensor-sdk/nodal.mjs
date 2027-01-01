@@ -12,8 +12,9 @@
 export function voltages(fixed, nodes, branches, sources = [], controls = []) {
   const free = [...nodes].filter(n => !fixed.has(n));
   const count = free.length;
-  if (count > 128)
-    throw new Error('当前节点求解器仅支持 128 个未知节点');
+  // Bound the augmented matrix to just over 2 MiB, independent of pin count.
+  if (count > 512)
+    throw new Error('当前节点求解器最多支持 512 个未知节点，请缩小参与联算的电路范围');
   const index = new Map(free.map((n, i) => [n, i]));
   const matrix = free.map((_, i) => {
     const row = new Float64Array(count + 1);
@@ -56,6 +57,7 @@ export function voltages(fixed, nodes, branches, sources = [], controls = []) {
       else matrix[i][j] -= g;
     }
   }
+  const active = count > 128 ? [] : undefined;
   for (let k = 0; k < count; k++) {
     if (controls.length) {
       let best = k;
@@ -66,11 +68,22 @@ export function voltages(fixed, nodes, branches, sources = [], controls = []) {
     const pivot = matrix[k][k];
     if (controls.length ? !Number.isFinite(pivot) || pivot === 0 : !(pivot > 0))
       throw new Error('电路矩阵奇异');
+    // Build the active column list after pivoting. Large ladders and stars
+    // need very few entries per row. Include any fill-in and the RHS.
+    if (active) {
+      active.length = 0;
+      for (let j = k + 1; j <= count; j++)
+        if (matrix[k][j] !== 0) active.push(j);
+    }
     for (let i = k + 1; i < count; i++) {
       const ratio = matrix[i][k] / pivot;
       if (!ratio)
         continue;
-      for (let j = k + 1; j <= count; j++) matrix[i][j] -= ratio * matrix[k][j];
+      if (active) {
+        for (const j of active) matrix[i][j] -= ratio * matrix[k][j];
+      } else {
+        for (let j = k + 1; j <= count; j++) matrix[i][j] -= ratio * matrix[k][j];
+      }
     }
   }
   const result = new Map(fixed);

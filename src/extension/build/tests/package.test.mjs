@@ -345,7 +345,13 @@ test('自检逐项验证资源，损坏时诊断能指出文件且不写入项�
 	const fs = sdk.sys_FileSystem;
 	Object.assign(fs, { getEdaPath() {}, saveFileToFileSystem() {}, readFileFromFileSystem() {} });
 	const initial = fs.getExtensionFile;
-	await api.selfCheck();
+	let walks = 0;
+	fs.getExtensionFile = async path => {
+		if (path === 'dist/resources.json') walks++;
+		return initial(path);
+	};
+	await Promise.all([api.selfCheck(), api.selfCheck()]);
+	assert.equal(walks, 1);
 	assert.match(h.messages.at(-1), /自检通过/);
 	let report;
 	fs.saveFile = async file => { report = JSON.parse(await file.text()); };

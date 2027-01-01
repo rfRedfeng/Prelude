@@ -67,6 +67,7 @@ export interface Board {
 	analog?: boolean;
 	powerPads?: Array<Point & { net: string }>;
 	instrumentOrigins?: Point[];
+	titleBlock?: Point & { width: number; height: number; position: number };
 	/** Port feedback is sampled by the independent electrical engine after preflight. */
 	portSimulation?: boolean;
 }

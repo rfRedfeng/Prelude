@@ -37,7 +37,7 @@ function custom() {
 	return raw;
 }
 
-test('只有精确匹配才能自动绑定，位号或数值推断需要确认', () => {
+test('未知料号没有独立的封装与量纲依据时，需要确认', () => {
 	const raw = rawPage();
 	assert.ok(bindingState(raw).rows.every(r => r.origin === 'auto'));
 	assert.equal(compileBindings(raw).mcu.physical[1], '1');
@@ -57,6 +57,38 @@ test('只有精确匹配才能自动绑定，位号或数值推断需要确认',
 	assert.equal(reading.path, '2 → 1');
 	assert.ok(reading.drop > 0 && reading.ma > 0);
 	assert.ok(Math.abs(reading.drop * 1000 / reading.r - reading.ma) < 1e-9);
+});
+
+test('普通双端无源器件使用原值、原脚号和网络，不要求仿真属性', () => {
+	const page = { partial: true, symbols: [], components: {}, wires: [] };
+	for (const [ref, Value, a, b, extra] of [
+		['R71', '1k2', '3V3', 'tap'],
+		['R162', '1kΩ', 'tap', 'GND', { 'Supplier Part':'C21190', 'Manufacturer Part':'0603WAF1001T5E', FootprintName:'R0603' }],
+		['C9', '100nF', 'tap', 'GND'],
+		['L8', '10mH', 'tap', 'load'],
+		['J5', '1kΩ', 'tap', 'GND'],
+	]) {
+		const pins = [a,b].map((net,i)=>({number:String(i+1),name:'',x:i*20,y:page.symbols.length*40,net}));
+		page.symbols.push({id:ref,uid:ref,ref,pins});
+		page.components[ref] = {props:{Designator:ref,Value,...extra},pinInfoMap:{p:pins[0],n:pins[1]}};
+	}
+	const before = structuredClone(page);
+	const rows = bindingState(page).rows;
+	const board = compileBindings(page,Object.fromEntries(rows.map(row=>[row.uid,row.choice])),true);
+	assert.deepEqual(board.resistors.map(p=>p.ohms),[1200,1000]);
+	assert.deepEqual(board.resistors[0].nets.slice(1),['3V3','tap']);
+	assert.equal(board.resistors[1].props['Supplier Part'],'C21190');
+	assert.deepEqual(board.omitted.map(p=>p.ref),['J5']);
+	assert.match(board.warnings.join(' '),/J5.*开路/);
+	assert.deepEqual(rows.map(row=>row.choice.profile),['generic.resistor','generic.resistor','generic.capacitor','generic.inductor','ignore']);
+	assert.deepEqual(page,before);
+	assert.equal(bindingState(page,{R71:ignore}).rows[0].origin,'manual');
+	page.components.R162.props.FootprintName='CONN-2P';
+	assert.equal(bindingState(page).rows[1].choice.profile,'ignore');
+	page.components.R71.pinInfoMap.p.name='SDA';
+	assert.equal(bindingState(page).rows[0].choice.profile,'ignore');
+	page.components.C9.props.Value='bogus';
+	assert.equal(bindingState(page).rows[2].origin,'unbound');
 });
 
 test('自绘主控与传感器按真实编号、坐标和网络绑定，省略的可选脚彼此隔离', () => {

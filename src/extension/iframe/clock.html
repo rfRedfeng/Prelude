@@ -52,9 +52,14 @@ function render(s){
  else if(s.runState==='stopping')statusText('停止中');
  else if(debug)statusText('指令调试','请在主控的「调试」页结束指令调试，再开始联算。');
  else if(s.fault)statusText('启动失败',s.fault.message||'请检查原理图接线与固件绑定。');
- else if(s.portWarnings?.length)statusText((paused?'暂停':'运行')+' · '+s.portWarnings.length+' 项超限',s.portWarnings.join('\n'));
  else if(s.stalled)statusText('时钟未推进','请回到当前原理图，暂停后继续。');
- else statusText(running?'运行中':paused?'已暂停':'待开始');
+ else {
+  const phase=running?'运行中':paused?'已暂停':'待开始';
+  const warnings=s.portWarnings||[],open=s.omitted||[];
+  const alerts=[warnings.length&&warnings.length+' 项超限',open.length&&'开路 '+(open.length===1?open[0]:open.length+' 项')].filter(Boolean);
+  const hint=open.length?['未参与求解，按开路处理：'+open.join('、'),'请在「器件与引脚映射」核对。']:[];
+  statusText([...alerts,phase].join(' · '),[...warnings,...hint].join('\n'));
+ }
  el('time').textContent=el('time').title=(Number(s.us||0)/1000).toFixed(3)+' ms';
  play.disabled=debug||!['idle','running','paused'].includes(s.runState);
  play.textContent=running?'Ⅱ 暂停':paused?'▶ 继续':'▶ 开始';

@@ -109,7 +109,7 @@ export class SchematicPage {
 				issues: [],
 				parts: copy.board.parts.length,
 				...(copy.board.warnings.length && { warnings: copy.board.warnings }),
-				...(copy.board.omitted?.length && { omitted: copy.board.omitted.map(p => p.ref) }),
+				...(copy.board.omitted?.length && { partial: true, omitted: copy.board.omitted.map(p => p.ref) }),
 				wires: copy.board.wires.length,
 				analyzer: copy.uniqueRef('analyzer'),
 				scope: copy.uniqueRef('scope'),
