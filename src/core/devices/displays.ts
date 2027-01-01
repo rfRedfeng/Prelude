@@ -6,6 +6,7 @@ import type { Peripherals } from '../runtime/peripherals.ts';
 import { resolveTopology } from '../circuit/topology.ts';
 import { i2cWiring, terminal } from './wiring.ts';
 import { createI2cSink } from './i2c-sink.ts';
+import { sensorSupply } from './sensor-power.ts';
 import { Ssd1306 } from './ssd1306.ts';
 import { Lcd1602 } from './lcd1602.ts';
 
@@ -22,6 +23,7 @@ export const oled = moduleProfile('oled.ssd1306-i2c', 'SSD1306 OLED 128×64 · 0
 export const lcd = moduleProfile('lcd.hd44780-pcf8574', 'LCD1602 HD44780 + PCF8574 · 0x27', 0x27);
 
 interface DisplayController {
+	readonly supplyUa: number;
 	kind: DisplayFrame['kind'];
 	begin(): void;
 	write(byte: number): void;
@@ -48,7 +50,8 @@ export function mountDisplay(bus: Peripherals, part: RuntimePart, models: ModelE
 	const sda = terminal(part, 'SDA', models.definition);
 	const scl = terminal(part, 'SCL', models.definition);
 	const sink = createI2cSink({ ref, sda, scl, address, target });
-	bus.install(uid, sink);
+	bus.install(uid, { ...sink, supply: sensorSupply(part, models.definition, target, 'VCC'),
+		powerLost() { sink.powerLost(); Object.assign(target, create()); } });
 	const observe = () => ({ address, sda, scl, writes: sink.writes, transactions: sink.transactions });
 	const display = (): DisplayFrame => ({ ref, uid, profile, kind: target.kind, ...observe(), ...target.snapshot() });
 	return { observe, display };
@@ -60,7 +63,7 @@ export function installDisplays(models: ModelEnvironment, drivers?: Map<string, 
 	const driver: DeviceDriver = {
 		validate({ board }) {
 			if (checked.has(board)) return;
-			const { root, high, low } = resolveTopology(board, new Set(), models.targets);
+			const { supplyRoot: root, high, low } = resolveTopology(board, new Set(), models.targets);
 			board.warnings.push(...displayWiring(board, root, high, low, models.definition).warnings);
 			checked.add(board);
 		},

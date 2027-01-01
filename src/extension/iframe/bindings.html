@@ -90,6 +90,15 @@ footer button{padding:6px 12px}
  header,footer{padding-top:5px;padding-bottom:5px}
  #message{max-height:39px}
 }
+#instance{flex-wrap:wrap;margin-top:10px}
+#instance label{display:flex;align-items:center;gap:6px}
+#instance input[type=number]{width:90px}
+#instance small{flex-basis:100%}
+#powerConfig{display:flex;flex-wrap:wrap;gap:10px;padding:10px;border:1px solid var(--edge);border-radius:6px;background:#20262d}
+#powerConfig label{display:flex;align-items:center;gap:5px}
+#powerConfig input[type=number]{width:80px}
+#powerConfig select{width:auto}
+#powerConfig small{flex-basis:100%}
 </style>
 </head>
 <body>
@@ -117,7 +126,9 @@ footer button{padding:6px 12px}
   </div>
   <div class="row" id="savedTemplate" hidden><small class="space" id="templateHint"></small><button class="link" id="forget">取消复用</button></div>
   <button id="proposal" hidden></button>
+  <div class="row" id="instance" hidden></div>
   <p id="help"></p>
+  <section id="powerConfig" hidden aria-label="供电与负载"></section>
   <div class="row" id="mappingTitle">
    <h3 id="heading"></h3><small class="space" id="check"></small>
    <button id="suggest" class="link">采用同名建议</button>
@@ -126,7 +137,7 @@ footer button{padding:6px 12px}
   <table id="pins"></table>
   <details id="raw"><summary>查看器件全部引脚</summary><table id="allPins"></table></details>
  </article>
- <div id="empty"><p id="loading" role="status">正在读取仿真图上的器件…</p><button id="retry" hidden>重新读取</button></div>
+ <div id="empty"><p id="loading" role="status">正在读取原理图上的器件…</p><button id="retry" hidden>重新读取</button></div>
 </main>
 <footer>
  <div class="space"><div id="mapFault" role="alert" hidden></div><div id="message" role="status"></div></div><button id="save" disabled>只保存绑定</button><button id="apply" class="primary" disabled>校验并应用</button>
@@ -159,7 +170,7 @@ let bus,subscription,retryTimer,attempt=0,received=false,closed=false;
 const send=payload=>bus.publish('prelude-map-control-v1',payload);
 const edit=new Map(),remember=new Set(),forget=new Set();
 const origins={manual:'手动',auto:'自动',template:'模板',unbound:'未绑定'};
-const categories={mcu:'主控',sensor:'传感器',display:'显示屏',connector:'通信',led:'LED',switch:'开关',resistor:'电阻',capacitor:'电容',npn:'三极管'};
+const categories={inlet:'供电入口',net:'网络',rail:'供电网络',eload:'电子负载',highside:'高侧开关',mcu:'主控',sensor:'传感器',display:'显示屏',connector:'通信',led:'LED',switch:'开关',resistor:'电阻',capacitor:'电容',inductor:'电感',timer:'定时器',diode:'二极管',regulator:'稳压器',mosfet:'MOS 管',npn:'三极管',buck:'Buck 降压',boost:'Boost 升压',opamp:'运放'};
 let state,selected,models=new Map(),filter='all',timer,pending=false,checks=new Map();
 const node=(tag,text='',style='')=>{
  const el=document.createElement(tag);
@@ -174,7 +185,8 @@ function check(row){
  const binding=choice(row);
  const profile=binding?.profile;
  if(!profile)return {pending:true,text:row.suggestion?'有推荐':'未绑定',tone:'warn'};
- if(profile==='ignore')return {ignore:true,text:'仅保留',tone:'muted'};
+ if(row.rail&&profile==='ignore')return {text:'网络标记',tone:'muted'};
+ if(profile==='ignore')return {ignore:true,text:'开路',tone:'muted'};
  const model=models.get(profile);
  if(!model)return {pending:true,error:true,text:'模型缺失',tone:'bad'};
  const pins=binding.pins??{};
@@ -191,9 +203,13 @@ function check(row){
   else if(n&&repeated.has(n))faults.set(p.number,'重复占用');
   else if(n&&!row.pins.some(q=>q.number===n))faults.set(p.number,'脚号已失效');
  }
- const omitted=row.pins.filter(p=>p.net&&!used.has(p.number));
+ const output=row.pins.find(p=>p.number===pins[model.pins.find(m=>m.role==='OUT')?.number]);
+ const omitted=row.pins.filter(p=>p.net&&!used.has(p.number)&&model.category!=='inlet'
+  &&!(model.category==='regulator'&&output?.net===p.net&&/^(TAB|OUT|VOUT|EP)$/i.test(p.name)));
  const rejected=row.origin==='unbound'&&!edit.has(row.uid);
  const error=faults.size>0||omitted.length>0||rejected;
+ if(!error&&binding.disabled)return {model,faults,used,omitted,ignore:true,text:'已停用',tone:'muted'};
+ if(!error&&row.rail)return {model,faults,used,omitted,text:profile==='prelude.net'?'网络标记':(binding.power?.volts??'待填')+' V',tone:'good'};
  return {model,faults,used,omitted,error,pending:error,rejected,text:rejected?'待校验':error?repeated.size?'引脚冲突':'待配脚':edit.has(row.uid)?'手动':origins[row.origin],tone:error?'bad':'good'};
 }
 function notice(text='',tone='muted'){
@@ -214,7 +230,7 @@ function list(){
   button.dataset.uid=row.uid;
   button.title=[row.ref,row.mpn,info.model?.label,row.reason].filter(Boolean).join(' · ');
   head.append(node('strong',row.ref,'truncate'),node('span',info.text,'flag '+info.tone));
-  button.append(head,node('small',row.mpn||row.footprint||'无型号','truncate'));
+  button.append(head,node('small',row.mpn||info.model?.label||row.footprint||'无型号','truncate'));
   button.setAttribute('aria-current',String(row.uid===selected));
   button.onclick=()=>select(row.uid);
   items.push(button);
@@ -223,7 +239,7 @@ function list(){
  $('next').disabled=!counts.pending;
  for(const button of document.querySelectorAll('nav button')){
   const id=button.dataset.filter;
-  button.textContent=({all:'全部',pending:'待处理',ignore:'开路'})[id]+' '+counts[id];
+  button.textContent=({all:'全部',pending:'待处理',ignore:'未启用'})[id]+' '+counts[id];
   button.setAttribute('aria-pressed',String(filter===id));
  }
  $('parts').replaceChildren(...(items.length?items:[node('p','没有匹配的器件','empty')]));
@@ -320,7 +336,7 @@ function controllerPins(row,info,binding){
    const next={...pins};
    for(const p of assigned)delete next[p.number];
    if(select.value)next[select.value]=q.number;
-   update(row,{profile:binding.profile,pins:next},q.number);
+   update(row,{...binding,pins:next},q.number);
   };
   cell.append(select);
   if(assigned.length>1)cell.append(node('small','端口冲突，请重新选择','bad'));
@@ -336,7 +352,7 @@ function pinMap(row,info,binding){
  $('check').className='space '+(info.error?'warn':'muted');
  $('suggest').hidden=!count;
  $('suggest').textContent='采用同名建议 ('+count+')';
- $('suggest').onclick=()=>update(row,{profile:binding.profile,pins:{...pins,...suggest}});
+ $('suggest').onclick=()=>update(row,{...binding,pins:{...pins,...suggest}});
  if(info.model.category==='mcu')return controllerPins(row,info,binding);
  const body=beginTable($('pins'),['模型脚 * 必需','真实引脚 · '+row.ref,'原图网络']);
  for(const p of info.model.pins){
@@ -354,7 +370,7 @@ function pinMap(row,info,binding){
    const next={...pins};
    if(select.value)next[p.number]=select.value;
    else delete next[p.number];
-   update(row,{profile:binding.profile,pins:next},p.number);
+   update(row,{...binding,pins:next},p.number);
   };
   real.append(select);
   const fault=info.faults.get(p.number);
@@ -370,14 +386,109 @@ function pinMap(row,info,binding){
   body.append(tr);
  }
 }
+function instanceConfig(row,binding,model){
+ const pane=$('instance');
+ pane.replaceChildren();
+ pane.hidden=!row.rail&&!model;
+ if(pane.hidden)return;
+ function toggle(text,checked,change,locked=false){
+  const label=node('label'),box=node('input');
+  box.type='checkbox';box.checked=checked;box.disabled=locked;
+  box.onchange=()=>change(box.checked);
+  label.append(box,document.createTextNode(text));pane.append(label);
+ }
+ if(row.rail){
+  const {net,volts,owner}=row.rail;
+  const active=model?.category==='rail';
+  toggle('作为电源输出',active,on=>{
+   if(!on)return update(row,{profile:'prelude.net',pins:{1:'1'}});
+   const prior=row.choice?.profile==='prelude.rail'?row.choice.power:null;
+   update(row,{profile:'prelude.rail',pins:{1:'1'},power:{volts:volts??null,...prior,enabled:true}});
+  },!net||!!owner&&!active);
+  pane.append(node('span',!net?'待接线':active?'输出电压可改，网名保持不变':'仅连接同名网络','muted'));
+ }else{
+  toggle(model.category==='mcu'?'启用固件仿真':'参与仿真',!binding.disabled,on=>update(row,{...binding,disabled:!on}));
+  if(binding.disabled){
+   pane.append(node('small',model.category==='mcu'?'停用后不运行固件，芯片端子按开路处理，保留固件绑定。':'停用后端子开路，原图接线保持不变。','muted'));
+   return;
+  }
+ }
+ function limit(key,label){
+  const box=node('input'),wrap=node('label',label);
+  box.type='number';box.step='any';box.min='0';box.placeholder='未设限';box.value=binding[key]??'';
+  box.oninput=()=>{
+   if(box.value===''&&!box.validity.badInput)delete binding[key];else binding[key]=box.value===''?null:Number(box.value);
+   edit.set(row.uid,{...binding});checks.set(row.uid,check(row));$('undo').disabled=false;
+   notice('限值只用于本器件，超限提示不会自动停机。');
+  };
+  wrap.append(box);pane.append(wrap);
+ }
+ if(model?.ratingPins){
+  const pair=model.ratingPins.map(n=>model.pins.find(p=>Number(p.number)===n)?.role||'GND');
+  limit('maxVolts',pair.join(' / ')+' 耐压 V');
+ }
+ if(model?.category==='regulator'||model?.category==='timer')
+  pane.append(node('small','此模型只记录 OUT 高于 '+(model.category==='timer'?'VCC':'IN')+' 的压差，不推算芯片倒灌电流。','muted'));
+ if(model?.reversePath){
+  limit('maxReverseMa','允许倒灌 mA');
+  pane.append(node('small',model.reversePath+'。未超过限值只记峰值，超限提醒并继续仿真。留空只记录，填 0 则检测到倒灌就提醒。','muted'));
+ }
+}
+function powerConfig(row,binding,model){
+ const pane=$('powerConfig');
+ pane.replaceChildren();
+ pane.hidden=!['rail','inlet','eload'].includes(model?.category);
+ if(pane.hidden)return;
+ const load=model.category==='eload',usb=model.id==='prelude.usb-c';
+ const current={...(binding.power||{})};
+ function field(key,label,initial,options){
+  const control=node(options?'select':'input'),wrap=node('label',label);
+  const value=current[key]??initial;
+  if(options){
+   for(const [name,option] of options)control.add(new Option(name,String(option)));
+   control.value=String(value);
+  }else if(typeof initial==='boolean'){
+   control.type='checkbox';control.checked=value;
+  }else{
+   control.type='number';control.step='any';control.value=value;control.required=true;
+  }
+  control[control.type==='number'?'oninput':'onchange']=()=>{
+   current[key]=control.type==='checkbox'?control.checked:key==='mode'?control.value:control.value===''?null:Number(control.value);
+   if(key==='mode')current.value=current.mode==='CP'?0.5:100;
+   // A pin selection must keep any power settings edited just before it.
+   binding.power={...current};
+   const next={...binding};
+   edit.set(row.uid,next);checks.set(row.uid,check(row));$('undo').disabled=false;
+   if(control.type!=='number'||row.rail)list();
+   if(key==='mode')render();
+   notice('设置仅保存在本图此器件，校验并应用后生效。');
+  };
+  wrap.append(control);pane.append(wrap);
+ }
+ if(load){
+  field('mode','模式','CC',[['恒流','CC'],['恒阻','CR'],['恒功率','CP']]);
+  field('value',current.mode==='CP'?'功率 W':current.mode==='CR'?'阻值 Ω':'电流 mA',100);
+ }else{
+  field('volts','输出电压 V',row.rail?'':5,usb?[['5 V',5],['9 V · 假定已协商',9],['15 V · 假定已协商',15],['20 V · 假定已协商',20]]:null);
+  field('limitMa','限流 mA',500);
+  field('ohms','内阻 Ω',0.1);
+  field('riseUs','上升时间 µs',0);
+  field('rippleMv','1 kHz 波动 ±mV',0);
+  field('trip','过流后断开',false);
+  field('precision','细化瞬态步长（0.25 µs）',false);
+ }
+ if(!load)field('allowReverse','电源可吸收回馈电流',false);
+ if(!row.rail||binding.power?.enabled===false)field('enabled','启动时接通',false);
+ pane.append(node('small',load?'运行中单击切换负载。':usb?'仅绑定供电端。未选信号脚按开路处理，不执行 USB 数据或 PD 协商。':'运行中单击切换。过流断开后需手动断开再接通。'));
+}
 function render(){
  const row=state.rows.find(r=>r.uid===selected);
  $('editor').hidden=!row;
  $('empty').hidden=!!row;
  if(!row){$('loading').textContent='当前图页没有可绑定的器件。';return;}
- const info=checks.get(row.uid),binding=choice(row),model=info.model;
+ const info=checks.get(row.uid),binding={...choice(row)},model=info.model;
  $('ref').textContent=row.ref;
- $('mpn').textContent=row.mpn||'无型号';
+ $('mpn').textContent=row.mpn||model?.label||'无型号';
  $('originBadge').textContent=edit.has(selected)?'已修改':origins[row.origin];
  $('undo').disabled=!edit.has(selected)&&!remember.has(selected);
  $('undo').onclick=()=>{
@@ -388,17 +499,19 @@ function render(){
  $('reason').textContent=row.reason||'没有自动匹配依据。';
  const picker=$('profile');
  const query=$('modelQuery');
- $('modelFilter').hidden=state.models.length<40;
+ $('modelFilter').hidden=!!row.rail||state.models.length<40;
+ $('modelRow').hidden=!!row.rail;
  if(query.dataset.row!==row.uid || $('modelFilter').hidden)query.value='';
  query.dataset.row=row.uid;
  const populate=()=>{
   const normalize=s=>s.toLowerCase().replace(/[\s_-]/g,'');
   const term=normalize(query.value);
   let matches=0;
+  const flag=!!row.rail;
   picker.replaceChildren(new Option('未绑定 · 请选择模型',''),new Option('仅保留图形（电气开路）','ignore'));
   const groups=new Map();
   for(const item of state.models){
-   if(item.id==='ignore')continue;
+   if(item.id==='ignore'||(flag&&!['net','rail'].includes(item.category)))continue;
    if(term&&!normalize(item.label+' '+item.id).includes(term)){
     if(item.id!==binding?.profile)continue;
    }else matches++;
@@ -416,7 +529,7 @@ function render(){
  populate();
  query.oninput=populate;
  const proposal=models.get(row.suggestion);
- $('proposal').hidden=!!model||!proposal||info.ignore;
+ $('proposal').hidden=!!model||!proposal;
  if(proposal){
   $('proposal').textContent='核对推荐模型 · '+proposal.label;
   $('proposal').onclick=()=>{
@@ -429,6 +542,9 @@ function render(){
   remember.delete(selected);
   const profile=picker.value;
   const saved=state.variants?.[row.uid]?.[profile];
+  if((profile==='prelude.rail'||profile==='prelude.net')&&row.pins.length===1){
+   return update(row,{profile,pins:{1:row.pins[0].number}});
+  }
   update(row,!profile?undefined:profile===row.choice?.profile?row.choice:saved??{profile,pins:{}});
   if(saved)notice('已恢复此器件在该主控上的映射。确认接线后应用，固件需重新导入。');
  };
@@ -443,7 +559,9 @@ function render(){
   render();
   notice(removed?'保留原模板。':'保存后，相同符号将不再自动套用此模板。其他手动绑定保留。');
  };
- const allowed=!!model&&row.templateKey!==''&&!removed;
+ instanceConfig(row,binding,model);
+ powerConfig(row,binding,binding.disabled?null:model);
+ const allowed=!!model&&!binding.disabled&&row.templateKey!==''&&!removed&&$('powerConfig').hidden;
  $('remember').disabled=!allowed;
  $('remember').checked=allowed&&remember.has(selected);
  $('rememberLabel').title=!model?'请先指定仿真模型':!allowed?'缺少稳定的符号标识，不能保存模板':'默认只保存当前位号。勾选后相同符号可复用这份引脚映射。';
@@ -452,13 +570,15 @@ function render(){
   $('undo').disabled=!edit.has(selected)&&!remember.has(selected);
   notice(remember.has(selected)?'保存后，相同符号可复用 '+row.ref+' 的映射。请先核对脚序。':'不新增模板，只保存当前实例。');
  };
- $('help').textContent=info.rejected?row.reason:info.ignore?'此器件保留在图上，各脚之间按开路处理，不导通也不参与求解。':
+ $('help').textContent=row.rail?(!row.rail.net||row.rail.owner?row.reason:model?.category==='rail'?(row.rail.volts?'网名建议 '+row.rail.volts+' V。':'请输入输出电压。')+'使用实际填写值，范围 0.1～24 V。':'同名网络保持相连。由稳压器或其他电源供电时，请关闭此开关。'):info.rejected?row.reason:info.ignore?'此器件保留在图上，各脚之间按开路处理，不导通也不参与求解。':
   !model?'对照数据手册选择模型。找不到合适模型时，可选择仅保留图形。':
   model.category==='mcu'?(model.virtual?'替代仿真 · ':'')+model.architecture+'。原图、封装及接线保持不变。请按目标固件分配端口，应用后重新导入。':
   '按手册逐脚核对。网络来自原图，修改映射不会改变接线。';
  $('help').className=info.rejected||info.ignore||model?.category==='mcu'?'warn':'muted';
  $('raw').hidden=!model;
  $('unmapped').textContent=info.omitted?.length?'已接线待映射　'+info.omitted.map(p=>p.number+' · '+p.net).join('，'):'';
+ for(const id of ['mappingTitle','pins','raw','unmapped'])$(id).hidden=!!row.rail||(id==='raw'&&!model);
+ if(row.rail)return;
  if(model){
   pinMap(row,info,binding);
   rawPins(row,$('allPins'));
@@ -478,6 +598,8 @@ function setPending(value){
 }
 function submit(type){
  if(!state||pending)return;
+ const unknown=state.rows.find(row=>row.rail&&choice(row)?.profile==='prelude.rail'&&!(choice(row)?.power?.volts>0));
+ if(unknown){select(unknown.uid,true);notice('请填写输出电压，或关闭电源输出。','bad');return;}
  const invalid=state.rows.find(row=>checks.get(row.uid).error);
  if(invalid){
   select(invalid.uid,true);
@@ -513,12 +635,12 @@ function receive(snapshot){
  else {list();render();}
  if(state.error)notice(state.error,'bad');
  else if(state.saved)notice('绑定已保存。可继续调整，或校验并应用。','good');
- else if(fresh)notice('默认只保存当前实例。校验并应用后，在仿真图顶部点 ▶ 启动。');
+ else if(fresh)notice('默认只保存当前实例。校验并应用后，在「Prelude → 联算控制条」点开始。');
 }
 function readFailure(reason){
  clearTimeout(retryTimer);
  setPending(false);
- $('loading').textContent='未能读取图页。请确认仍在已转换的仿真页。';
+ $('loading').textContent='未能读取图页。请确认当前普通原理图仍处于打开状态。';
  $('retry').hidden=false;
  notice(reason,'bad');
 }
@@ -539,7 +661,7 @@ function snapshot(data){
 const delays=[150,350,700,1200,2000];
 function request(){
  if(closed||received)return;
- let reason='图页没有返回器件列表。请在仿真页重新打开「仿真模型与引脚」。';
+ let reason='图页没有返回器件列表。请在原理图重新打开「器件与引脚映射」。';
  try{
   if(!subscription){
    const sdk=typeof eda==='undefined'?null:eda;
@@ -553,7 +675,7 @@ function request(){
  }
  if(received||!$('retry').hidden)return;
  if(attempt>=delays.length)return readFailure(reason);
- $('loading').textContent=attempt?'正在重新读取器件列表（'+attempt+'/'+delays.length+'）…':'正在读取仿真图上的器件…';
+ $('loading').textContent=attempt?'正在重新读取器件列表（'+attempt+'/'+delays.length+'）…':'正在读取原理图上的器件…';
  retryTimer=setTimeout(request,delays[attempt++]);
 }
 $('retry').onclick=()=>{

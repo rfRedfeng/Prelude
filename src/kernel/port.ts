@@ -61,7 +61,27 @@ export interface ProcessorDebug {
 	accesses?(core?: number): readonly { kind: 'read' | 'write'; address: number; bytes: number; value: number }[];
 }
 
+// Optional firmware-owned control loop. Values are published on firmware
+// acknowledgment, never inferred from RAM or a controller part number.
+export interface PidStatus {
+	ready: 1;
+	kp: number;
+	ki: number;
+	kd: number;
+	target: number;
+	feedback: number;
+	duty: number; // percent
+	saturated?: boolean; // explicit firmware limit flag, when available
+	periodUs: number;
+	seq: number;
+	ack: number;
+}
+
 export interface TimedChip extends PinPort {
+	pidStatus?: () => PidStatus | undefined;
+	/** Hold reset while absolute circuit time and other devices continue. */
+	setPowered?: (enabled: boolean) => void;
+	coldBoot?: (flash?: Uint8Array) => TimedChip;
 	pinConfiguration?: (terminal: number) => PinConfiguration | undefined;
 	// Non-destructive debugger views, in the processor's own clock domain.
 	readonly debug?: ProcessorDebug;

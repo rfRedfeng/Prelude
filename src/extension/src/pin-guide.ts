@@ -1,3 +1,6 @@
+import { regulatorSpec } from '../../core/devices/power.ts';
+import { isSchematic } from './automation.ts';
+import { sourceActive } from './source-simulation.ts';
 import type { Definition } from './registry.ts';
 import { targets } from './firmware.ts';
 import { logic, scope } from './instrument-library.ts';
@@ -36,11 +39,51 @@ const pinRoles = new Map<string, Advice>([
 ]);
 
 function advise(def: Definition, role: string, number: number): Advice {
+	if (def.category === 'buck' || def.category === 'boost') {
+		const buck = def.category === 'buck';
+		const pins: Record<string, Advice> = {
+			VIN: ['输入', buck ? '接 5V。' : '接 3V3 和电感输入端。'],
+			GND: ['地', '接 GND，与反馈电阻和输出电容共地。'],
+			EN: ['使能', '接输入电源或上拉。接地停振。'],
+			FB: ['反馈', '接输出分压中点，目标 1 V。'],
+			SW: ['开关节点', buck ? '接电感输入和二极管 K，A 接地。' : '接电感输出和二极管 A，K 接输出。'],
+		};
+		return pins[role];
+	}
+	if (def.category === 'opamp') {
+		const pins: Record<string, Advice> = {
+			INP: ['同相输入', '接输入信号或偏置。'], INN: ['反相输入', '从 OUT 接负反馈。'],
+			VCC: ['供电', '接 5V 或 3V3。'], GND: ['地', '接 GND。'], OUT: ['输出', '接反馈和负载，避免直接连接电源。'],
+		};
+		return pins[role];
+	}
+	if (def.category === 'switch') return [number < 3 ? '触点 A' : '触点 B', '1、2 同侧，3、4 同侧。运行或暂停时单击开关，切换两侧通断。'];
+	if (def.id === 'ti.ne555') {
+		const pins: Record<string, Advice> = {
+			VCC: ['供电', '接 5V，与 3V3 分开。'], GND: ['地', '接 GND。'],
+			TRIG: ['触发', '低于 CONT 一半时置位，不能悬空。'], RESET: ['复位', '低有效，不用复位时接 5V。'],
+			THRES: ['阈值', '接定时电容，高于 CONT 时复位。'], CONT: ['控制电压', '可留空，内部参考约为电源的 2/3，也可接旁路电容到地。'],
+			DISCH: ['放电', '输出为低时导通到地。不使用放电通路可留空，使用时接定时电阻，不能直连电源。'], OUT: ['输出', '可经限流电阻驱动 LED。'],
+		};
+		return pins[role];
+	}
+	if (def.category === 'mosfet') {
+		if (role === 'G') return ['栅极', '接控制输出，建议用电阻下拉至源极，避免悬空。'];
+		return role === 'S' ? ['源极', '接 GND。'] : ['漏极', '接负载低端。感性负载需在两端反向并联续流二极管。'];
+	}
+	if (def.category === 'inlet' && role === 'VBUS') return ['供电正端', '接输入电源网络。在器件与引脚映射中配置电压和限流，运行时单击切换。'];
+	if (def.category === 'eload' && role === 'P') return ['负载正端', '接待测输出，GND 接地。在器件与引脚映射中设置负载。'];
+	if (def.category === 'highside' && role !== 'GND') return [role, role === 'PWM' ? '接主控 PWM 输出并加下拉。' : role === 'SW' ? '接电感和续流二极管阴极。' : '接输入电源。'];
+	if (def.category === 'regulator' && role !== 'GND')
+		return role === 'IN' ? ['输入', '接 5V 或受控电源。'] : ['稳压输出', def.id === 'generic.ldo33' ? '请使用独立网名，避免接入固定电源。' : '接负载和输出电容，不能再并接其他电源。'];
+	if (def.category === 'diode') return role === 'K' ? ['阴极 K', '符号竖线端。'] : ['阳极 A', '正向电流从 A 到 K。'];
+	if (def.category === 'capacitor' || def.category === 'inductor')
+		return ['端子 ' + number, '在值中填写带单位的标称量。电流以 1 脚流向 2 脚为正。'];
 	if (def.category === 'mcu') {
 		const target = targets.get(def.id);
 		if (target.power.includes(number)) {
 			const what = role === 'NRST' ? '复位' : role === 'EN' ? '使能' : '供电与偏置';
-			return [what, '本仿真目标要求直连 3V3。'];
+			return [what, '请接 3V3，可由稳压输出或已确认的供电入口供电。'];
 		}
 		if (target.ground.includes(number))
 			return [role === 'BOOT0' ? '启动选择' : '接地与偏置', '本仿真目标要求直连 GND。'];
@@ -60,6 +103,20 @@ function advise(def: Definition, role: string, number: number): Advice {
 }
 
 function overview(def: Definition) {
+	if (def.category === 'buck' || def.category === 'boost') return '50 kHz 开关模型 · 需外接电感、二极管、输出电容和反馈分压。';
+	if (def.category === 'opamp') return '单电源运放 · 可接负反馈，输出受供电和负载限制。';
+	if (def.id === 'ti.ne555') return '5V 定时器 · RESET 低电平优先。TRIG 置位，THRES 复位，低输出时 DISCH 导通。';
+	if (def.category === 'mosfet') return 'N 沟道低侧开关 · 模型在 VGS 达到 2 V 时导通，含体二极管。';
+	if (def.category === 'regulator') {
+		const r = regulatorSpec(def.id);
+		return r.volts + ' V 稳压 · 模型压差 ' + r.dropout + ' V，限流约 ' + Math.round(r.limit * 1000) + ' mA。';
+	}
+	if (def.category === 'inlet') return '默认断开 · 5 V / 500 mA。USB-C 高压档仅模拟已协商的结果。';
+	if (def.category === 'highside') return 'PWM 高侧开关，2 V 开通，需外接续流二极管与 LC。';
+	if (def.category === 'eload') return '电子负载 · 启动后单击切换，默认 100 mA 恒流。';
+	if (def.category === 'capacitor') return '理想电容 · 填写容量，如 100nF。纯电路从上电开始，带主控时取直流初态。';
+	if (def.category === 'inductor') return '理想电感 · 填写电感量，如 10mH。开关断开时要有续流路径。';
+	if (def.category === 'diode') return '硅二极管 · 正向导通压降约 0.7 V。';
 	const { bus } = def;
 	switch (bus.kind) {
 		case 'i2c': {
@@ -135,12 +192,15 @@ async function inspect(id: string) {
 	};
 }
 
-let latest: Awaited<ReturnType<typeof inspect>>;
+let latest: { page: IDMT_EditorDocumentItem; data: NonNullable<Awaited<ReturnType<typeof inspect>>> } | undefined;
 let subscription: { cancel: () => void } | undefined;
 let selection = 0;
 let opening: Promise<boolean> | undefined;
-function publish() {
-	if (latest) eda.sys_MessageBus.publish(state, latest);
+async function publish() {
+	const snapshot = latest;
+	if (!snapshot || !await sourceActive(snapshot.page) || snapshot !== latest) return false;
+	eda.sys_MessageBus.publish(state, snapshot.data);
+	return true;
 }
 
 async function open() {
@@ -167,21 +227,19 @@ function detach() {
 
 export async function showPinGuide(primitiveId: string): Promise<boolean> {
 	const token = ++selection;
-	const project = await eda.dmt_Project?.getCurrentProjectInfo?.();
+	const doc = await eda.dmt_SelectControl.getCurrentDocumentInfo();
+	if (!isSchematic(doc) || token !== selection) return false;
+	const page = { ...doc };
 	const data = await inspect(primitiveId);
-	if (!data || token !== selection) return false;
-	if (project && (await eda.dmt_Project.getCurrentProjectInfo())?.uuid !== project.uuid)
-		return false;
-	if (token !== selection) return false;
-	latest = data;
+	if (!data || !await sourceActive(page) || token !== selection) return false;
+	latest = { page, data };
 	try {
 		opening ??= open().finally(() => { opening = undefined; });
 		if (!await opening) throw new Error('无法打开引脚说明，请关闭旧窗口后重试');
-		if (token === selection) publish();
-		return true;
+		return token === selection && await publish();
 	}
 	catch (error) {
-		detach();
+		if (token === selection) detach();
 		throw error;
 	}
 }

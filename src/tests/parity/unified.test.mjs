@@ -23,7 +23,8 @@ test('Prelude MCP 在同一连接发现 34 个工具，图页错误不影响电�
   assert.ok(init.result.capabilities.prompts);
   const names = new Set(list.result.tools.map(tool => tool.name));
   assert.equal(names.size, 34);
-  for (const n of ['cosim_verify', 'cosim_debug_step', 'cosim_status', 'cosim_page_debug',
+  assert.equal(names.has('cosim_convert'), false);
+  for (const n of ['cosim_verify', 'cosim_debug_step', 'cosim_status', 'cosim_page_debug', 'cosim_analysis',
     'cosim_pause', 'cosim_resume', 'cosim_cancel_upload', 'cosim_close_page', 'cosim_sheet_preview', 'cosim_sheet_apply']) {
     assert.ok(names.has(n), `缺少工具 ${n}`);
   }
@@ -40,6 +41,7 @@ test('未授予图页访问时，RPC 无法打开桌面权限', async t => {
   const [, list, denied] = await session(t, false, [request('tools/list'), call('cosim_sessions', { eda: true })],
     { PRELUDE_PYTHON: '/no-interpreter' });
   assert.equal(list.result.tools.length, 11);
+  assert.ok(!list.result.tools.some(t => t.name === 'cosim_analysis'));
   assert.equal(denied.error.code, -32602);
 });
 

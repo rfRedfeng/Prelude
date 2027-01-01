@@ -43,12 +43,25 @@ test('同一候选包使用独立扩展身份、菜单及启动入口', async (t
 	assert.equal(manifest.activationEvents.onStartupFinished, true);
 	assert.equal(manifest.entry, './dist/index');
 	await resource('dist/index.js');
-	const sim = manifest.headerMenus.simulationSchematicSimulIDE[0].menuItems;
-	assert.deepEqual(sim.map(item => item.title), ['运行', '示例', '仪器', '图页', '帮助']);
-	assert.deepEqual(sim[1].menuItems.map(item => item.title), ['智能温控灯', 'PWM 与虚拟仪器', 'LCD/OLED 双屏', '三总线与 OLED', 'MQTT 温控灯']);
-	assert.deepEqual(sim[2].menuItems.map(item => item.title), ['示波器', '逻辑分析仪', '电压电流表']);
+	assert.deepEqual(Object.keys(manifest.headerMenus), ['sch']);
+	const sim = manifest.headerMenus.sch[0].menuItems;
+	await resource('iframe/clock.html');
+	await resource('iframe/quick-probe.html');
+	await resource('iframe/circuit-laws.html');
+	assert.equal(sim[5].id, 'preludeCircuitAnalysis');
+	assert.deepEqual(sim[5].menuItems.map(item => item.registerFn), ['showLaws', 'showVoltage', 'showCurrent', 'showPower', 'toggleVoltageLabels', 'toggleCurrentLabels']);
+	for (const key of ['voltage', 'current', 'power'])
+		assert.ok((await resource('dist/view-' + key + '.html', 'string')).includes(`const view='${key}';`));
+	assert.deepEqual(sim.map(item => item.title), ['联算控制条', '运行', '仿真分析', '示例', '仪器', '电路分析', '原理图', '帮助']);
+	await resource('iframe/analysis.html');
+	assert.deepEqual(sim[2].menuItems.map(item => item.registerFn), [
+		'analysisSetup', 'analysisStatic', 'analysisTransient', 'analysisSweep', 'analysisPwm',
+		'analysisPid', 'pidDevice', 'analysisPlant', 'analysisBus', 'analysisReport', 'analysisOff',
+	]);
+	assert.deepEqual(sim[3].menuItems.map(item => item.title), ['智能温控灯', 'PWM 与虚拟仪器', 'LCD/OLED 双屏', '三总线与 OLED', 'MQTT 温控灯']);
+	assert.deepEqual(sim[4].menuItems.map(item => item.title), ['悬停快速测量', '示波器', '逻辑分析仪', '电压电流表']);
 	const menu = Object.values(manifest.headerMenus).flat().flatMap(group => group.menuItems).flatMap(item => item.menuItems ?? item);
-	for (const id of ['convertSheet', 'placeTemperatureLab', 'placeMqttLab', 'placeScope', 'placeLogic', 'multimeter', 'mapDevices', 'stop'])
+	for (const id of ['clock', 'toggleCurrent', 'placeSwitch', 'placeTemperatureLab', 'placeMqttLab', 'quickProbe', 'placeScope', 'placeLogic', 'multimeter', 'mapDevices', 'stop'])
 		assert.ok(menu.some(item => item.registerFn === id), `缺少菜单 ${id}`);
 	assert.equal(archive.file('dist/sim.wasm'), null);
 	for (const name of ['README.md', 'CHANGELOG.md', 'NOTICE', 'dist/resources.json']) await resource(name);

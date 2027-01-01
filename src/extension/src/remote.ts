@@ -1,33 +1,29 @@
 import type { GeneratorConfig } from '../../core/devices/signal-generator.ts';
 import type { ActionReceipt, Origin, Request, RunState } from './automation.ts';
 import type { BindingPanel } from './binding-panel.ts';
-import { bindingState } from './bindings.ts';
 import type { Part } from './board.ts';
 import type { Electrical } from './circuit.ts';
 import type { Input, Variation } from './environment.ts';
 import type { Image } from './firmware.ts';
-import type { NativePage } from './native.ts';
+import type { SchematicPage } from './schematic-page.ts';
 import type { Observation } from './observation.ts';
 import type { SramRequest } from './readings.ts';
 import type { Simulation } from './session.ts';
-import type { readPage } from './sheet.ts';
 import { debugEnabled } from './debug.ts';
-import { authorizedSource, PROTOCOL_VERSION, status, Upload } from './automation.ts';
-import { Draft } from './draft.ts';
+import { PROTOCOL_VERSION, status, Upload } from './automation.ts';
 import { selectProcessor } from './firmware-bank.ts';
 import type { ExampleAction } from './firmware-examples.ts';
 import { bundledActions, isBundledExample } from './firmware-examples.ts';
 import { targets } from './firmware.ts';
 import { applySheetEdit, previewSheetEdit } from './lab-experiment.ts';
-import { labBindings } from './lab-page.ts';
+import { readSourceSimulation } from './source-simulation.ts';
 
 // The controller owns the editor and the single unified simulation runtime.
 // Remote commands never spin up a second clock or bypass the page owner.
 export interface Workspace {
 	generators?: ReadonlyMap<string, GeneratorConfig>;
-	page?: Awaited<ReturnType<typeof readPage>>;
 	setInput: (uid: string, name: string, value: number) => void;
-	view?: Draft | NativePage;
+	view?: SchematicPage;
 	busy: boolean;
 	host: boolean;
 	runState: RunState;
@@ -44,8 +40,7 @@ export interface Workspace {
 	inputs: Map<string, Input[]>;
 	electrical: Electrical;
 	variations: ReadonlyMap<string, Variation>;
-	configure: (view: Draft | NativePage) => BindingPanel;
-	convert: (manual: boolean) => Promise<void>;
+	sourceBindings?: (view: SchematicPage) => Promise<BindingPanel>;
 	open: (uid: string) => Promise<boolean | undefined>;
 	example: (action: ExampleAction, part: Part) => Promise<Image | undefined>;
 	asset: (name: string) => Promise<Uint8Array>;
@@ -58,13 +53,14 @@ export interface Workspace {
 	advanceRun: (us: number, expectedRunId?: string) => Promise<Record<string, unknown>>;
 	debugRun: (uid: string, op: 'inspect' | 'step' | 'runToPC', core?: number, address?: number, expectedRunId?: string) => Promise<Record<string, unknown>>;
 	inputRun: (ref: string, name: string, value: number, expectedRunId?: string) => Promise<Record<string, unknown>>;
+	analysis: (request:Record<string,unknown>, runId:string) => Promise<unknown>;
 	resultRun: (memory?: SramRequest, expectedRunId?: string) => Record<string, unknown>;
 	captureRun: (ref: string, ms: number, expectedRunId?: string) => Record<string, unknown>;
 	samplesRun: (ref: string, startedAt: string, id: number, index: number, expectedRunId?: string) => Record<string, unknown>;
 }
 
 const READ_ONLY_METHODS = new Set(['status', 'result', 'samples', 'bindings', 'preflight', 'sheet_preview']);
-const RUN_SCOPED_METHODS = new Set(['pause', 'resume', 'capture', 'page_debug', 'advance', 'input']);
+const RUN_SCOPED_METHODS = new Set(['pause', 'resume', 'capture', 'page_debug', 'advance', 'input', 'analysis']);
 const MAX_RECEIPTS = 64;
 
 interface CachedReceipt {
@@ -131,37 +127,38 @@ export class RemoteCoordinator {
 	private async state() {
 		const w = this.context();
 		const page = await status();
-		const ready = !!w.view && !w.busy && page.page !== 'schematic' && await w.view.active();
-		const nativeView = ready && w.view && !(w.view instanceof Draft) ? w.view : undefined;
+		const ready = !!w.view && !w.busy && page.page === 'schematic'
+			&& page.frame === w.view.map.frame && page.project === w.view.schematic.parentProjectUuid && await w.view.active();
+		const nativeView = ready ? w.view : undefined;
 		const board = nativeView?.board;
-		const hostActive = w.host || w.runState !== 'idle';
-		const control = w.runControl ?? (nativeView?.followHost ? 'eda' : 'prelude');
+		const hostActive = ready && (w.host || w.runState !== 'idle');
+		const control = w.runControl ?? 'prelude';
 		return {
 			...page,
 			protocolVersion: PROTOCOL_VERSION,
 			capabilities: {
 				protocolVersion: PROTOCOL_VERSION,
 				unifiedRuntime: true,
+				analysis: true,
 				preflight: true,
 				pageDebug: true,
-				sheetEdit: true,
+				sheetEdit: page.page === 'schematic',
+				schematicRun: true,
 			},
-			source: ready ? (w.page?.uuid ?? (nativeView?.map.source || undefined)) : page.source,
+			source: page.source,
 			ready,
 			sheetVersion: nativeView?.sheetVersion || undefined,
 			sourceVersion: nativeView?.sourceVersion || undefined,
-			targetVersion: nativeView?.targetVersion || undefined,
 			sync: nativeView ? nativeView.syncStatus() : undefined,
-			state: w.runState,
-			runId: w.runId ?? null,
-			lastRunId: w.lastRunId ?? null,
-			sampleSeq: w.sampleSeq,
-			running: w.runState === 'running' || w.runState === 'paused' || w.runState === 'starting',
+			state: ready ? w.runState : 'idle',
+			runId: ready ? w.runId ?? null : null,
+			lastRunId: ready ? w.lastRunId ?? null : null,
+			sampleSeq: ready ? w.sampleSeq : 0,
+			running: ready && (w.runState === 'running' || w.runState === 'paused' || w.runState === 'starting'),
 			upload: ready ? this.upload.pending : undefined,
 			hostActive,
-			fault: w.fault ?? null,
-			lastAction: w.lastAction ?? null,
-			nativePlayback: nativeView?.followHost ? (w.paused ? 'paused' : 'running') : 'detached',
+			fault: ready ? w.fault ?? null : null,
+			lastAction: ready ? w.lastAction ?? null : null,
 			hostClock: hostActive && ready
 				? {
 						control,
@@ -186,7 +183,7 @@ export class RemoteCoordinator {
 		};
 	}
 
-	private async firmware(w: Workspace, view: NativePage, p: Request['params']) {
+	private async firmware(w: Workspace, view: SchematicPage, p: Request['params']) {
 		const mcu = selectProcessor(view.board, p);
 		// Only replace a previously verified image after the entire new one
 		// passes inspection. A partial transfer must not start the old file.
@@ -206,7 +203,7 @@ export class RemoteCoordinator {
 		return { frame: p.frame, ref: mcu.ref, uid: mcu.uid, name: image.name, size: image.bytes.length, example: image.example };
 	}
 
-	private async openDevice(w: Workspace, view: NativePage, p: Request['params']) {
+	private async openDevice(w: Workspace, view: SchematicPage, p: Request['params']) {
 		if (!p.ref)
 			throw new Error('缺少器件位号');
 		// SDK placements need not emit an edit event in the menu context.
@@ -236,28 +233,13 @@ export class RemoteCoordinator {
 
 		if (q.method === 'status')
 			return this.state();
-		if (q.method === 'convert') {
-			const page = await authorizedSource(q);
-			if (actionId && this.receipts.has(actionId)) {
-				const cached = this.receipts.get(actionId)!;
-				if (cached.method === 'convert' && cached.fingerprint === fingerprint)
-					return cached.value;
-				throw this.actionConflict(actionId);
-			}
-			if (!w.page || w.runState !== 'idle' || w.host || page.tabId !== w.page.tabId || page.parentProjectUuid !== w.page.parentProjectUuid)
-				throw new Error('已有仿真或目标原图已切换');
-			await w.convert(p.manual === true);
-			const state = await this.state();
-			if (!state.ready)
-				throw new Error('尚未核实转换目标');
-			this.rememberReceipt(actionId, { method: 'convert', fingerprint, value: state });
-			return state;
-		}
 
 		const view = w.view;
-		if (!view || !p.frame || p.frame !== (view instanceof Draft ? view.frame : view.map.frame))
-			throw new Error('图框不匹配，请核对当前仿真页');
+		if (!view || !p.frame || p.frame !== view.map.frame)
+			throw new Error('请核对当前普通原理图标识');
 
+		if ((!await view.active() || (p.project && p.project !== view.schematic.parentProjectUuid)))
+			throw Error('普通原理图或所属工程已切换');
 		if (p.runId && RUN_SCOPED_METHODS.has(q.method)) {
 			if (!w.runId)
 				throw Object.assign(new Error('当前没有活动运行，运行编号已失效'), { code: 'run_mismatch' });
@@ -309,30 +291,18 @@ export class RemoteCoordinator {
 		}
 		if (w.busy || !await view.active())
 			throw new Error('图页已切换或正在更新');
-		if (!(view instanceof Draft) && view.map.direct && q.method === 'bindings') {
-			if (w.runState === 'idle' && !w.host)
-				await view.rebuild();
-			return labBindings(view.board, view.sheetVersion);
-		}
 		if (q.method === 'bindings') {
-			// Reopening a paired sheet restores a verified source snapshot, but
-			// does not grant an editable source tab to the mapping panel.
-			if (!(view instanceof Draft) && !w.page && view.raw && view.map.source)
-				return { ...bindingState(view.raw, view.map.bindings), variants: {} };
-			return w.configure(view).state();
+			const data = await readSourceSimulation(view.schematic);
+			return { ...data.state, sheetVersion: data.sheetVersion };
 		}
-		if (q.method === 'open' && !(view instanceof Draft))
+		if (q.method === 'open')
 			return record(await this.openDevice(w, view, p));
 		if (q.method === 'sheet_preview') {
-			if (view instanceof Draft || !view.map.direct)
-				throw new Error('仅直接绘制的仿真页支持图纸操作预览');
 			if (!Array.isArray(p.ops))
 				throw new Error('缺少 ops 操作清单');
 			return previewSheetEdit(view.map.project, view.map.frame, p.ops);
 		}
 		if (q.method === 'sheet_apply') {
-			if (view instanceof Draft || !view.map.direct)
-				throw new Error('仅直接绘制的仿真页支持图纸编辑');
 			if (w.runState !== 'idle' || w.host)
 				throw new Error('请先停止正在运行的仿真，再修改图纸');
 			if (!p.sheetVersion)
@@ -340,7 +310,11 @@ export class RemoteCoordinator {
 			if (!Array.isArray(p.ops))
 				throw new Error('缺少 ops 操作清单');
 			const res = await applySheetEdit(view.map.project, view.map.frame, p.sheetVersion, p.ops);
-			await view.rebuild();
+			try { await view.rebuild(); }
+			catch (error) {
+				// Readback already succeeded. An incomplete circuit can be a valid edit.
+				return record({ ...res, ready: false, issue: String(error) });
+			}
 			return record(res);
 		}
 
@@ -348,16 +322,20 @@ export class RemoteCoordinator {
 			throw new Error('请先停止正在运行的仿真');
 
 		if (q.method === 'apply') {
-			if (!(view instanceof Draft) && view.map.direct)
-				throw new Error('示例页使用库器件的实际引脚，请在图上更换器件或接线');
-			await w.configure(view).commit(p.bindings!, p.remember);
+			if (!w.sourceBindings) throw Error('器件映射不可用');
+			const panel = await w.sourceBindings(view);
+			await panel.commit(p.bindings!, p.remember);
 			return record(await this.state());
 		}
-		if (view instanceof Draft)
-			throw new Error('请先完成器件绑定与接线核验');
 
 		let out: unknown;
 		switch (q.method) {
+			case 'analysis':
+				if (!p.runId || !p.analysis || typeof p.analysis !== 'object' || Array.isArray(p.analysis))
+					throw Error('分析请求需要当前 runId 和 analysis 参数');
+				out = await w.analysis(p.analysis,p.runId);
+				if (['state','report','export'].includes(String(p.analysis.op))) return out;
+				break;
 			case 'preflight':
 				out = await view.preflight();
 				break;

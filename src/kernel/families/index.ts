@@ -2,6 +2,7 @@ import { stm32Firmware } from '../stm32/image.ts';
 import { machines, bootMachine, inspectMachine } from '../stm32/machine/st.ts';
 import type { Definition, ModelEnvironment, ProcessorPackage } from '../sdk.ts';
 import { bootSt, inspectSt, stModels } from './st.ts';
+import { espBusCapabilities, espBusLimits, espBusScope } from '../ESP/peripherals.ts';
 import { bootEsp, espModels, espPins, inspectEsp } from '../ESP/esp.ts';
 
 const common = ['debug.step', 'debug.sram', 'debug.registers', 'gpio.input'];
@@ -51,7 +52,7 @@ export function familyPackages(targets?: ReadonlySet<string>): ProcessorPackage[
 		if (targets && !targets.has(m.id)) continue;
 		const engine = m.id + '.rom';
 		const pins = espPins(m);
-		const limitations = ['默认分区表的合并 BIN，功能计时', 'I²C0 主机、UART1 8N1、SPI2 模式 0 全双工数据段及收发 DMA，未接出射频'];
+		const limitations = ['默认分区表的合并 BIN', ...espBusLimits];
 		result.push({
 			device: adapter(m.id, m.name, 'Espressif', pins.map(io => 'IO' + io)),
 			target: {
@@ -59,12 +60,12 @@ export function familyPackages(targets?: ReadonlySet<string>): ProcessorPackage[
 				legacyOmitted: pins.slice(3).map(io => 'IO' + io),
 				terminals: new Map(pins.map(io => ['IO' + io, io])), power: [1, 2], ground: [3], optionalGround: [4], optional: ['EP'],
 				extensions: ['.bin'], limit: 16 * 1024 * 1024, imageLabel: '导入合并 BIN',
-				hint: m.name + ' · 虚拟转接 · ' + limitations.join('。'),
+				hint: m.name + ' · 虚拟转接 · ' + espBusScope + '。' + limitations.join('。'),
 				inspect: bytes => inspectEsp(m, bytes),
 			},
 			backend: {
 				api: 1, timing: 'functional', assets: [m.key + '.wasm', m.key + '.rom'],
-				capabilities: [...common, 'gpio.push-pull', 'gpio.bitbang.i2c', 'gpio.bitbang.spi', 'spi2.master.mode0', 'spi2.dma.tx-rx', 'gpio.matrix', 'i2c0.master', 'uart1.8n1', 'uart0.console'], limitations,
+				capabilities: [...common, 'gpio.push-pull', ...espBusCapabilities], limitations,
 				engine: {
 					id: engine, supports: id => id === m.id,
 					async boot(id, image, asset) {

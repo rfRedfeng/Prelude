@@ -215,17 +215,43 @@ test('异步保存期间切换图页或关闭窗口不再应用到别的页面',
 		active = false;
 		return save(key, value);
 	};
-	await h.request('apply');
-	assert.match(h.latest.error, /已保存.*切换/);
+	const bindings = Object.fromEntries(h.latest.rows.filter(r => r.choice).map(r => [r.uid, r.choice]));
+	bindings[uid] = flipped;
+	await h.request('apply', { bindings });
+	assert.match(h.latest.error, /已恢复原配置.*切换/);
+	assert.equal(loadBindings(h.raw, h.scope).manual[uid], undefined);
 	assert.equal(h.applied.length, 0);
 	active = true;
 	globalThis.eda.sys_Storage.setExtensionUserConfig = async (key, value) => {
 		await panel.close();
 		return save(key, value);
 	};
-	await h.request('apply');
+	await h.request('apply', { bindings });
+	assert.equal(loadBindings(h.raw, h.scope).manual[uid], undefined);
 	assert.equal(h.applied.length, 0);
 	assert.equal(h.listeners.size, 0);
 	await panel.open();
 	assert.equal(h.latest.rows.length, 7);
+});
+
+test('供电配置只保存到此图此实例，不允许同符号自动套用和越界参数', async t => {
+	const h=fake(t);
+	const panel=h.panel();
+	await panel.open(uid);
+	const choice={profile:'prelude.dc',pins:{1:'1',2:'2'},power:{volts:12,limitMa:800,enabled:true,riseUs:300,precision:true}};
+	await h.request('save',{bindings:{[uid]:choice},remember:[uid]});
+	assert.match(h.latest.error,/仅可绑定到本实例/);
+	assert.equal(h.settings.size,0);
+	await h.request('save',{bindings:{[uid]:choice}});
+	assert.equal(h.latest.saved,true);
+	const {manual}=loadBindings(h.raw,h.scope);
+	assert.equal(manual[uid].power.volts,12);
+	assert.equal(manual[uid].power.precision,true);
+	assert.equal(manual['instance-R2'],undefined);
+	assert.equal(loadBindings(h.raw,'elsewhere').manual[uid],undefined);
+	choice.power.volts=100;
+	await h.request('save',{bindings:{[uid]:choice}});
+	assert.match(h.latest.error,/volts/);
+	assert.equal(loadBindings(h.raw,h.scope).manual[uid].power.volts,12);
+	await panel.close();
 });

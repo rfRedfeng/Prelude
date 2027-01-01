@@ -11,7 +11,7 @@ const compiled = await build({
 		resolveDir: fileURLToPath(new URL('../../src/', import.meta.url)),
 		contents: `
 			export { labParts, legacyDisplayParts, hasLabController } from './lab-parts.ts';
-			export { readLabPage } from './lab-page.ts';
+			export { buildSourceSimulation } from './source-simulation.ts';
 			export { lab, logic, scope } from './instrument-library.ts';
 			export { legacyEnvironment } from '../../kernel/sdk.ts';
 		`,
@@ -20,7 +20,7 @@ const compiled = await build({
 	format: 'iife', globalName: 'catalogue', bundle: true, write: false,
 });
 const eda = {};
-const { labParts, legacyDisplayParts, lab, logic, scope, hasLabController, readLabPage, legacyEnvironment }
+const { labParts, legacyDisplayParts, lab, logic, scope, hasLabController, buildSourceSimulation, legacyEnvironment }
 	= compileFunction(compiled.outputFiles[0].text + '\nreturn catalogue;', ['eda'])(eda);
 const { device, symbol } = lab.providers('system');
 const { registry, targets, processors } = legacyEnvironment;
@@ -33,7 +33,8 @@ test('已装配引擎与主控库一一对应，完整封装、示例模块和�
 	assert.ok(ids.every(id => /^[a-f0-9]{32}$/.test(id)));
 	assert.equal(new Set(ids).size, ids.length);
 	assert.equal(new Set(labParts.map(p => p.name)).size, labParts.length);
-	for (const [type, list] of [['mcu', controllers], ['sensor', labParts.filter(p => p.category === '传感器')]]) {
+	for (const [type, list] of [['mcu', controllers], ['sensor', labParts.filter(p => p.category === '传感器')],
+		['storage', labParts.filter(p => p.category === '存储器')], ['display', labParts.filter(p => p.category === '显示屏')]]) {
 		const expected = registry.entries('device').filter(([, d]) => d.category === type).map(([id]) => id);
 		assert.deepEqual(list.map(p => p.model).sort(), expected.sort());
 	}
@@ -88,11 +89,12 @@ async function mount(spec, offset) {
 	else assert.equal(pins.length, definition.pins.length, spec.name);
 	assert.equal(spec.category === '主控 · 完整封装', definition.match.footprint !== 'virtual');
 	const placed = wrap({
-		PrimitiveId: 'chip', ComponentType: 'part', Designator: 'U1', OtherProperty: entry.attributes,
+		PrimitiveId: 'chip', UniqueId: 'chip', ComponentType: 'part', Designator: 'U1', OtherProperty: entry.attributes,
 		X: 0, Y: 0, Mirror: false, Rotation: 0, Component: { uuid: entry.uuid }, Symbol: { uuid: entry.symbol.uuid },
 	});
 	assert.ok(hasLabController([placed]), spec.name);
 	const parts = [placed], wires = [], pads = new Map([['chip', pins.map(wrap)]]);
+	const pinInfoMap = {};
 	const signals = new Map();
 	const group = new Set([...target.terminals.values()].slice(offset, spec.compact ? undefined : offset + 64));
 	for (const { PinNumber, PinName, X, Y } of pins) {
@@ -105,23 +107,21 @@ async function mount(spec, offset) {
 		const end = X + Math.sign(X) * 20;
 		const Net = power ? '3V3' : ground ? 'GND' : pin.role;
 		wires.push(wrap({ PrimitiveId: 'w' + PinNumber, Net, Line: [[X, Y, end, Y]] }));
-		if (io !== undefined) {
-			signals.set(io, Net);
-			continue;
-		}
-		const id = (power ? 'V' : 'GND') + PinNumber;
-		parts.push(wrap({
-			PrimitiveId: id, ComponentType: 'part', Designator: id,
-			OtherProperty: power
-				? { 'Sim Model Title': 'Rail', 'Sim Model': 'e361280e076044b7ac25ead4da468c6c', 'Voltage[V]': '3.3V' }
-				: { 'Sim Model Title': 'Ground', 'Sim Model': 'd7342c605c3e490394b955d1289b7e9e' },
-		}));
-		pads.set(id, [wrap({ PinNumber: '1', X: end, Y })]);
+		if (io !== undefined) signals.set(io, Net);
+		pinInfoMap[PinNumber] = { number: PinNumber, name: PinName, net: Net };
 	}
+	for (const { PinNumber, PinName } of pins)
+		pinInfoMap[PinNumber] ??= { number: PinNumber, name: PinName, net: '' };
+	const page = { uuid: 'page', tabId: 'sheet', documentType: 1, parentProjectUuid: 'p' };
+	eda.dmt_Project = { getCurrentProjectInfo: () => ({ uuid: 'p' }) };
+	eda.dmt_SelectControl = { getCurrentDocumentInfo: () => page };
+	eda.dmt_Schematic = { getAllSchematicPagesInfo: () => [{ uuid: 'page', parentSchematicUuid: 's' }] };
 	eda.sch_PrimitiveComponent = { getAll: () => parts, getAllPinsByPrimitiveId: id => pads.get(id) };
 	eda.sch_PrimitiveWire = { getAll: () => wires };
-	eda.sch_PrimitiveAttribute = { getAll: () => [] };
-	const { board } = await readLabPage(parts);
+	eda.sch_ManufactureData = { getNetlistFile: () => new Blob([JSON.stringify({ components: {
+		chip: { props: entry.attributes, pinInfoMap },
+	} })]) };
+	const { board } = await buildSourceSimulation(page);
 	assert.equal(board.mcu.profile, spec.model);
 	assert.deepEqual(board.gpio, signals, spec.name);
 	assert.ok(signals.size > 0, spec.name);

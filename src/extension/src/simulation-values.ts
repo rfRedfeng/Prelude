@@ -11,7 +11,7 @@ function blank(props?: Attributes) {
 export class EmptyValues extends Error {
 	readonly refs: string[];
 	constructor(refs: string[]) {
-		super(`${refs.join('、')} 的“值”为空，会阻止仿真 ERC。请补全型号或从原图更新仿真页。`);
+		super(`${refs.join('、')} 的“值”为空，请在原理图补全器件参数。`);
 		this.refs = refs;
 	}
 }

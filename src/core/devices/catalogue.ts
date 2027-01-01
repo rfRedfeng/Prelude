@@ -14,6 +14,10 @@ export const i2cSensors = Object.freeze([bh1750, bmp280]);
 export const pinSensors = Object.freeze([dht11, l3gd20]);
 export const storageModules = Object.freeze([w25q32]);
 
+export function storageModule(profile: string) {
+	return storageModules.find(module => module.definition.id === profile);
+}
+
 export function installDevices(models: ModelEnvironment, drivers?: Map<string, DeviceDriver>) {
 	installI2cSensors(models, i2cSensors, drivers);
 	installPinModules(models, [...pinSensors, ...storageModules], drivers);

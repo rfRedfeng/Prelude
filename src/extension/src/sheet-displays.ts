@@ -1,3 +1,4 @@
+import type { MarkerGroups } from './current-markers.ts';
 import type { DisplayFrame } from '../../core/contracts/index.ts';
 import type { DisplayPlacement } from './display-layout.ts';
 import { displayMarkers } from './display-markers.ts';
@@ -43,7 +44,7 @@ export class SheetDisplays {
 		force = false,
 		runId?: string,
 		sampleSeq?: number,
-		extra?: () => { key: string; marks: IDMT_IndicatorMarkerShape[] },
+		extra?: () => { key: string; marks: IDMT_IndicatorMarkerShape[]; groups?: MarkerGroups },
 	) {
 		if (runId !== undefined && this.runId !== undefined && runId !== this.runId)
 			return;
@@ -67,10 +68,12 @@ export class SheetDisplays {
 	private async draw(
 		frames: DisplayFrame[],
 		sampleSeq?: number,
-		extra?: { key: string; marks: IDMT_IndicatorMarkerShape[] },
+		extra?: { key: string; marks: IDMT_IndicatorMarkerShape[]; groups?: MarkerGroups },
 	) {
 		const extraMarks = extra?.marks ?? [];
-		if (!frames.length && !extraMarks.length) {
+		// A missing screen location must not hide unrelated wires and LEDs.
+		if (extra) frames = frames.filter(d => this.placement.has(d.uid));
+		if (!frames.length && !extraMarks.length && !extra?.groups?.size) {
 			if (this.painted) {
 				if (!await this.remove())
 					return this.unavailable('无法清除上一帧临时标记');
@@ -94,7 +97,26 @@ export class SheetDisplays {
 		if (this.disabled) return;
 		const marks = frames.flatMap(d => displayMarkers(d, this.placement.get(d.uid)!)).concat(extraMarks);
 		const color = { r: 24, g: 181, b: 206, alpha: 1 };
-		this.painted = await this.api.generateIndicatorMarkers(marks, color, 0.92, false, this.tab);
+		const batches = marks.length ? [{ marks, color, width: 0.92 }] : [];
+		for (const [hex, group] of extra?.groups ?? []) {
+			const rgb = parseInt(hex.slice(1), 16);
+			batches.push({ marks: group, color: { r: rgb >> 16, g: rgb >> 8 & 255, b: rgb & 255, alpha: 1 }, width: 2.2 });
+		}
+		try {
+			for (const b of batches) {
+				if (this.disabled) return;
+				if (!await this.api.generateIndicatorMarkers(b.marks, b.color, b.width, false, this.tab)) {
+					if (this.painted) await this.remove();
+					this.disabled = true;
+					return;
+				}
+				this.painted = true;
+			}
+		}
+		catch (error) {
+			if (this.painted) await this.remove().catch(() => false);
+			throw error;
+		}
 		if (this.painted) {
 			this.last = key;
 			if (sampleSeq !== undefined)
@@ -121,6 +143,6 @@ export class SheetDisplays {
 			if (await this.remove()) return;
 		}
 		catch { /* Tab may have been closed already. Never retry on another page. */ }
-		this.warn('无法确认图上显示已清除，请在原仿真页检查临时标记');
+		this.warn('无法确认图上显示已清除，请在原理图检查临时标记');
 	}
 }

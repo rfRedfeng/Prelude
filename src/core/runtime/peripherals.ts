@@ -9,9 +9,10 @@ export interface PeripheralComponent {
 	readonly ref?: string;
 	readonly channel?: PinChannel;
 	readonly labels?: readonly string[];
-	readonly supply?: { readonly branch: Branch; refresh: () => boolean };
+	readonly supply?: { readonly branch: Branch; readonly positive?: string; refresh: () => boolean };
 	readonly next?: number; // absolute simulation ticks
 	readonly queued?: boolean;
+	powerLost?(): void;
 	advance?(us: number): void;
 	stamp?(branches: Branch[]): void;
 	observe?(now: number, net: CircuitSolver): boolean;
@@ -22,12 +23,18 @@ export interface PeripheralComponent {
 export class Peripherals {
 	private components = new Map<string, PeripheralComponent>();
 	private stopped = false;
+	private dark = new Set<PeripheralComponent>();
+	switchable = false;
 
 	install(uid: string, component: PeripheralComponent) {
 		if (this.stopped)
 			throw Error('外设调度已停止');
 		if (!uid?.trim() || this.components.has(uid))
 			throw Error('外设缺少标识或重复接入 · ' + uid);
+		if (component.supply && component.channel) {
+			const { a, b } = component.supply.branch;
+			component.channel.connectSupply(a, b);
+		}
 		this.components.set(uid, component);
 	}
 
@@ -57,6 +64,7 @@ export class Peripherals {
 	get next() {
 		let due = Infinity;
 		for (const [uid, component] of this.components) {
+			if (this.dark.has(component)) continue;
 			const tick = component.next ?? Infinity;
 			if (tick !== Infinity && (!Number.isSafeInteger(tick) || tick < 0))
 				throw Error('外设调度时刻无效 · ' + uid);
@@ -72,7 +80,7 @@ export class Peripherals {
 
 	stamp(branches: Branch[]) {
 		for (const component of this.components.values()) {
-			component.stamp?.(branches);
+			if (!this.dark.has(component)) component.stamp?.(branches);
 			if (component.supply) branches.push(component.supply.branch);
 		}
 		for (const component of this.components.values())
@@ -82,9 +90,32 @@ export class Peripherals {
 	// Never short-circuit: all participants must see the same solved network.
 	observe(now: number, net: CircuitSolver) {
 		let changed = false;
-		for (const component of this.components.values())
-			if (component.channel?.sample(net, now)) changed = true;
 		for (const component of this.components.values()) {
+			// A switched or overloaded regulator can collapse after the
+			// schematic passed its static checks. Do not acknowledge a bus
+			// request from a device with no usable local supply.
+			if (component.supply && net.floating) {
+				const { a, b } = component.supply.branch;
+				const volts = net.voltage(a, b);
+				if (this.switchable) {
+					const off = (volts ?? 0) < (this.dark.has(component) ? 3 : 2.95);
+					if (off !== this.dark.has(component)) {
+						if (component.channel) component.channel.powered = !off;
+						if (off) { this.dark.add(component); component.powerLost?.(); }
+						else this.dark.delete(component);
+						component.supply.refresh();
+						changed = true;
+					}
+					if (off || (volts ?? 0) < 2.999) continue;
+				}
+				if (volts !== null && (volts < 2.999 || volts > 3.601))
+					throw Error((component.ref ?? '外设') + ' · ' + (volts < 3 ? '供电欠压' : '供电过压')
+						+ ' ' + volts.toFixed(3) + ' V，请检查供电与负载');
+			}
+			if (component.channel?.sample(net, now)) changed = true;
+		}
+		for (const component of this.components.values()) {
+			if (this.dark.has(component)) continue;
 			if (component.observe?.(now, net)) changed = true;
 			// A command or conversion deadline can change the power draw
 			// even when all signal pins remain high impedance.
@@ -96,7 +127,23 @@ export class Peripherals {
 	// Called after the last same-tick re-solve.
 	sample(now: number, net: CircuitSolver) {
 		for (const component of this.components.values())
-			component.sample?.(now, net);
+			if (!this.dark.has(component)) component.sample?.(now, net);
+	}
+
+	terminalCurrents(net: CircuitSolver, emit: (uid: string, role: string, ma: number) => void) {
+		for (const [uid, { channel, labels, supply }] of this.components) {
+			channel?.measure(net);
+			if (supply) {
+				const { a, b, r } = supply.branch;
+				const ma = (net.voltage(a, b) ?? 0) * 1000 / r;
+				emit(uid, supply.positive ?? 'VDD', -ma - (channel?.sourceMa ?? 0));
+				emit(uid, 'GND', ma + (channel?.sinkMa ?? 0));
+			}
+			if (channel && labels) {
+				for (const [io, port] of channel.ports)
+					if (labels[io]) emit(uid, labels[io], port.ma);
+			}
+		}
 	}
 
 	measurements(net: CircuitSolver, selected?: ReadonlySet<string>) {
@@ -107,7 +154,7 @@ export class Peripherals {
 			if (supply) {
 				const { a, b, r } = supply.branch;
 				const drop = net.voltage(a, b);
-				result.push({ uid, ref: ref ?? uid, path: 'VDD → GND（估算）', drop, ma: drop === null ? null : drop * 1000 / r });
+				result.push({ uid, ref: ref ?? uid, path: (supply.positive ?? 'VDD') + ' → GND（估算）', drop, ma: drop === null ? null : drop * 1000 / r });
 			}
 			if (!channel) continue;
 			channel.measure(net);
@@ -129,6 +176,7 @@ export class Peripherals {
 			catch (error) { errors.push(error); }
 		}
 		this.components.clear();
+		this.dark.clear();
 		if (errors.length) throw new AggregateError(errors, '外设释放失败');
 	}
 }

@@ -1,36 +1,15 @@
 import './processor-packages.ts';
+import { powerModels, regulators } from '../../core/devices/power.ts';
 import { moduleId } from '../../kernel/stm32f4/index.ts';
 import type { Definition } from './registry.ts';
-import { dht11 } from '../../core/devices/dht11.ts';
-import { l3gd20 } from '../../core/devices/l3gd20.ts';
-import { w25q32 } from '../../core/devices/w25q32.ts';
-import { bh1750 } from '../../core/devices/bh1750.ts';
-import { bmp280 } from '../../core/devices/bmp280.ts';
+import { i2cSensors, pinSensors, storageModules } from '../../core/devices/catalogue.ts';
 import { generatorProfile } from '../../core/devices/signal-generator.ts';
 import { oled, lcd } from '../../core/devices/displays.ts';
 import sensor from '../../sensor-sdk/examples/sht31.binding.json' with { type: 'json' };
 import { compactDisplaySize, displayGeometry, glassY, legacyDisplaySize, pinLength, pinPitch } from './display-layout.ts';
-import { body, comProfile, definition, mqttProfile, registry } from './registry.ts';
+import { comProfile, definition, mqttProfile, registry } from './registry.ts';
 import { c3Module, pinEngines, s3Adapter } from './signals/esp-profiles.ts';
 import { targets } from './firmware.ts';
-
-// The system monitor lets the editor export the component and run ERC.
-// All pins, including the monitor pin, belong to the same electrical board.
-export function monitorProperties(system: string) {
-	const monitor = body('probe').uuid;
-	return {
-		'Sim Model': monitor,
-		'Sim Model Title': 'PRV',
-		'Sim Model Path': system,
-		'SimulIDE Params': JSON.stringify({
-			baseModel: { Category: 'Probe', Pins: '1=Probe', Name: 'PRV', modelData: '', description: '' },
-			overrides: {},
-			sourceUuid: monitor,
-			sourcePath: system,
-			version: 1,
-		}),
-	};
-}
 
 export const labKey = 'Cosim Device';
 export const labVersion = 'Cosim Device Version';
@@ -66,7 +45,7 @@ interface SymbolSpec {
 
 function nativeSymbol(spec: SymbolSpec, def: Definition) {
 	const { width: w, height: h } = spec;
-	const insideRight = !spec.glass && ['sensor', 'storage', 'mcu'].includes(def.category);
+	const insideRight = !spec.glass && ['sensor', 'storage', 'mcu', 'timer', 'regulator', 'buck', 'boost', 'opamp', 'switch'].includes(def.category);
 	// Use a left-aligned column inside the body. Some clients render a
 	// right-side NAME with a left anchor even when the font is right-aligned.
 	const rightInset = Math.max(0, ...def.pins.filter(pin => spec.right.includes(Number(pin.number)))
@@ -84,6 +63,23 @@ function nativeSymbol(spec: SymbolSpec, def: Definition) {
 		['TEXT', 'e2', 0, h - 11, 0, spec.name, 'caption', 0],
 		['POLY', 'e3', [-w, h - 20, w, h - 20], false, 'outline', 0],
 	];
+	const passive = ['capacitor', 'inductor', 'diode'].includes(def.category);
+	if (passive) {
+		rows.splice(-3);
+		const paths = def.category === 'capacitor' ? [[-w, 0, -3, 0], [-3, 10, -3, -10], [3, 10, 3, -10], [3, 0, w, 0]]
+			: def.category === 'diode' ? [[-w, 0, -6, 0], [-6, 9, -6, -9], [-6, 0, 6, 9, 6, -9, -6, 0], [6, 0, w, 0]]
+				: [Array.from({ length: 33 }, (_, i) => [-w + w * i / 16, 8 * Math.abs(Math.sin(Math.PI * i / 8))]).flat()];
+		for (const [index, points] of paths.entries()) rows.push(['POLY', 'e' + (index + 1), points, false, 'outline', 0]);
+	}
+	if (def.category === 'switch') {
+		// Two permanently joined pin pairs with a normally-open contact.
+		rows.splice(-3);
+		rows.push(
+			['POLY', 'e1', [-w, 0, -12, 0, -12, 20, -w, 20], false, 'outline', 0],
+			['POLY', 'e2', [w, 0, 12, 0, 12, 20, w, 20], false, 'outline', 0],
+			['POLY', 'e3', [-12, 20, 8, 32], false, 'outline', 0],
+		);
+	}
 	if (spec.glass) {
 		const { width, height, color } = spec.glass;
 		const a = width / 2 + 2, b = height / 2 + 2;
@@ -100,7 +96,7 @@ function nativeSymbol(spec: SymbolSpec, def: Definition) {
 		const i = (right ? spec.right : spec.left).indexOf(+number);
 		const sign = right ? 1 : -1;
 		const x = sign * (w + pinLength);
-		const y = spec.glass ? glassY + (0.5 - i) * pinPitch : h - 30 - (spec.pitch ?? 20) * i;
+		const y = passive ? 0 : spec.glass ? glassY + (0.5 - i) * pinPitch : h - 30 - (spec.pitch ?? 20) * i;
 		if (i === -1 || y <= -h)
 			throw new Error(`${spec.name} 缺少端子 ${label}`);
 		const n = 10 + Number(number) * 4;
@@ -110,7 +106,7 @@ function nativeSymbol(spec: SymbolSpec, def: Definition) {
 		const numberY = y + (right && insideRight ? 7 : 5);
 		rows.push(
 			['PIN', id, 1, 1, x, y, pinLength, right ? 180 : 0, '#409de0', 0, 0],
-			['ATTR', `e${n + 1}`, id, 'NAME', label, 0, 1, labelX, y, 0, labelStyle, 0],
+			['ATTR', `e${n + 1}`, id, 'NAME', label, 0, passive || def.category === 'switch' ? 0 : 1, labelX, y, 0, labelStyle, 0],
 			['ATTR', `e${n + 2}`, id, 'NUMBER', number, 0, 1, sign * (w + 10), numberY, 0, 'num', 0],
 			['ATTR', `e${n + 3}`, id, 'Pin Type', 'Passive', 0, 0, null, null, 0, 'pinL', 0],
 		);
@@ -129,9 +125,8 @@ function part(spec: SymbolSpec) {
 		...spec,
 		get pins() { return render().pins; },
 		get source() { return render().source; },
-		attributes: (system?: string): Record<string, string> => ({
-			...(system ? monitorProperties(system) : {}),
-			'Value': spec.name,
+		attributes: (): Record<string, string> => ({
+			'Value': def.category === 'capacitor' ? '100nF' : def.category === 'inductor' ? '10mH' : spec.name,
 			[labKey]: spec.model,
 			[labVersion]: String(def.version),
 			'Cosim Library': '扩展库',
@@ -141,7 +136,7 @@ function part(spec: SymbolSpec) {
 
 export const labC3 = part({
 	name: 'ESP32-C3',
-	title: `${c3Module.match.mpn} · 19 针完整模组 · GPIO / I²C0 / SPI2 DMA / UART1 · ${c3Module.match.lcsc}`,
+	title: `${c3Module.match.mpn} · 19 针完整模组 · GPIO / I²C0 / SPI2 DMA / UART1 DMA · ${c3Module.match.lcsc}`,
 	category: '主控 · 完整封装',
 	prefix: 'U',
 	model: c3Module.id,
@@ -165,33 +160,43 @@ export const labSht = part({
 	left: [1, 3, 4, 2],
 	right: [5, 6, 7, 8, 9],
 });
-const sensorParts = pinEngines ? [
-	part({
+// Symbol geometry is host-specific. The device list and bus contracts live
+// in the shared registry. Missing or unused drawings fail the build tests.
+const moduleSymbols = [
+	{
 		name: 'BH1750', title: 'BH1750 · I²C 光照传感器 · 示例模块', prefix: 'LX', category: '传感器',
-		model: bh1750.definition.id, width: 45, height: 48, left: [3, 4, 5], right: [1, 2],
+		width: 45, height: 48, left: [3, 4, 5], right: [1, 2],
 		deviceId: '2e832e81e2a74c988b201236006204d2', symbolId: '276e1ee1f3ab43ffb7b8af0aa41cbcda',
-	}),
-	part({
+	},
+	{
 		name: 'BMP280', title: 'BMP280 · I²C 气压与温度传感器 · 示例模块', prefix: 'BP', category: '传感器',
-		model: bmp280.definition.id, width: 45, height: 48, left: [3, 4, 5], right: [1, 2, 6],
+		width: 45, height: 48, left: [3, 4, 5], right: [1, 2, 6],
 		deviceId: 'ba4d3d3cc54a4a3b9de2468357065e3b', symbolId: '7cc069f9878048e5b5b8b3d49cfcdc15',
-	}),
-	part({
+	},
+	{
 		name: 'DHT11', title: 'DHT11 · 单线温湿度传感器 · 示例模块', prefix: 'TH', category: '传感器',
-		model: dht11.definition.id, width: 45, height: 34, left: [2], right: [1, 3],
+		width: 45, height: 34, left: [2], right: [1, 3],
 		deviceId: 'acad370716df4ea281d3cac01823132d', symbolId: '3a8cebc10fe34003874283b819bc7223',
-	}),
-	part({
+	},
+	{
 		name: 'L3GD20', title: 'L3GD20 · SPI 三轴陀螺仪 · 示例模块', prefix: 'GY', category: '传感器',
-		model: l3gd20.definition.id, width: 45, height: 50, left: [3, 4, 5], right: [1, 2, 6],
+		width: 45, height: 50, left: [3, 4, 5], right: [1, 2, 6],
 		deviceId: 'b36e9c64eb904c94800ed173d0afba60', symbolId: '01b8c623f9af4b4ea41bfd83d36e4d53',
-	}),
-	part({
+	},
+	{
 		name: 'W25Q32JV', title: 'W25Q32JV · SPI Flash 4 MiB · 示例模块', prefix: 'FL', category: '存储器',
-		model: w25q32.definition.id, width: 45, height: 52, left: [3, 4, 5, 6], right: [1, 2, 7, 8],
+		width: 45, height: 52, left: [3, 4, 5, 6], right: [1, 2, 7, 8],
 		deviceId: 'a95c87a8e88c4439ace1b220e72efdc6', symbolId: '1ab8f3e9164d4231975c9b95cfc913cb',
-	}),
-] : [];
+	},
+] satisfies Omit<SymbolSpec, 'model'>[];
+const sensorParts = pinEngines ? [...i2cSensors, ...pinSensors, ...storageModules].map(({ definition: def }) => {
+	const spec = moduleSymbols.find(s => s.name === def.match.mpn);
+	if (!spec) throw Error('未登记原理图符号 · ' + def.id);
+	const numbers = [...spec.left, ...spec.right];
+	if (numbers.length !== def.pins.length || !def.pins.every(p => numbers.includes(Number(p.number))))
+		throw Error('器件符号与登记端子不一致 · ' + def.id);
+	return part({ ...spec, model: def.id });
+}) : [];
 const serialSymbol = {
 	category: '通信',
 	width: 50,
@@ -296,7 +301,7 @@ function controllerSymbol(def: Definition) {
 	const model = mpn.split(' · ')[0];
 	const name = isPackage ? mpn : esp ? model : model + (machine ? ' · 整机' : ' · GPIO');
 	const purpose = isPackage ? `${footprint} 完整封装 · ${lcsc}`
-		: esp ? '虚拟转接 · GPIO / I²C0 / SPI2 DMA / UART1'
+		: esp ? '虚拟转接 · GPIO / I²C0 / SPI2 DMA / UART1 DMA'
 			: machine ? 'SVD 虚拟端口调试' : '虚拟转接 · A/B/C 端口调试';
 	// Package pin numbers follow the registered pinout, not GPIO offsets.
 	// Fill the right column from bottom to top on physical LQFP symbols.
@@ -318,9 +323,54 @@ const controllers = registry.entries('device')
 	.map(([, def]) => controllerSymbol(def));
 const controllerModels = new Set([labC3, ...mcuModules, ...controllers].map(s => s.model));
 
+function powerIds(id: string) {
+	const suffix = Array.from(id.replace(/[^a-z0-9]/g, ''), c => c.charCodeAt(0).toString(16)).join('').padEnd(30, '0');
+	if (suffix.length !== 30) throw Error('电源符号标识过长 ' + id);
+	return { deviceId: 'ad' + suffix, symbolId: 'ae' + suffix };
+}
+const analogParts = pinEngines ? [
+	...regulators.slice(1).map(r => part({ ...powerIds(r.id), name: r.mpn, model: r.id, prefix: 'U', category: '电源',
+		title: r.mpn + ' · ' + r.volts + ' V 线性稳压器', width: 60, height: 45, left: [r.input, r.ground], right: [r.output] })),
+	...powerModels.filter(m => ['INLET','HIGH','ELOAD'].includes(m.model)).map(m => part({
+		...powerIds(m.id.replace('prelude.', 'p.')), name: m.mpn, model: m.id, category: '电源',
+		prefix: m.model === 'ELOAD' ? 'EL' : m.model === 'HIGH' ? 'Q' : 'J',
+		title: m.mpn + (m.model === 'HIGH' ? ' · 外部 PWM 控制功率级' : m.model === 'ELOAD' ? ' · 恒流 / 恒阻 / 恒功率' : ' · 可开关供电入口'),
+		width: 60, height: 55, left: m.model === 'HIGH' ? [1, 3, 2] : [2], right: m.model === 'HIGH' ? [4] : [1],
+	})),
+
+	part({ name: 'Buck', model: 'generic.buck', title: 'Buck · 降压开关控制器 · EN / FB / SW', prefix: 'U', category: '电源',
+		deviceId: '1b6ea95ad048409eaecc55ba697f93a3', symbolId: '9a5ef32bcccf4fc897be26c8b916c54e',
+		width: 45, height: 50, left: [1, 3, 2], right: [5, 4] }),
+	part({ name: 'Boost', model: 'generic.boost', title: 'Boost · 升压开关控制器 · EN / FB / SW', prefix: 'U', category: '电源',
+		deviceId: '2e4cc04ae7684a72aeba6b88d1539c43', symbolId: '70f822bb007f41d2827a9bd306d60ef9',
+		width: 45, height: 50, left: [1, 3, 2], right: [5, 4] }),
+	part({ name: 'OPAMP', model: 'generic.opamp', title: 'OPAMP · 单电源运算放大器 · IN+ / IN−', prefix: 'U', category: '模拟电路',
+		deviceId: 'ddced06073974cc69b243aa628f51090', symbolId: '3200cf88ab0546769dbb6b5c386a9abf',
+		width: 45, height: 50, left: [1, 2], right: [3, 5, 4] }),
+	part({ name: '交互开关', model: 'bzcn.tsa016', title: '交互开关 · 单击通断 · 1/2 与 3/4', prefix: 'SW', category: '基础电路',
+		deviceId: 'f802e7b951ad49fe8378623e7a687f2d', symbolId: 'a124f0390f3e474fa8efaa0f74b53da6',
+		width: 45, height: 50, left: [1, 2], right: [3, 4] }),
+	part({ name: 'NE555', model: 'ti.ne555', title: 'NE555 · 单稳态 / 无稳态定时器 · 5V', prefix: 'U', category: '定时器',
+		deviceId: 'd4ae09b141fa4eee89b7d566b85aff21', symbolId: '806bc18503bc4870a6d8a2ad93511862',
+		width: 55, height: 60, left: [4, 2, 6, 5], right: [8, 7, 3, 1] }),
+	part({ name: 'N-MOS', model: 'generic.nmos', title: 'N 沟道 MOSFET · 低侧开关 / PWM · G S D', prefix: 'Q', category: '基础电路',
+		deviceId: 'dc23e2b21f7c49a5bc54f6a77df41c81', symbolId: 'd198b03c36424077bd4507a06e3db307',
+		width: 35, height: 35, left: [1], right: [3, 2] }),
+	part({ name: 'LDO-3V3', model: 'generic.ldo33', title: '通用 3.3 V 线性稳压器 · 限流 150 mA', prefix: 'U', category: '电源',
+		deviceId: 'e473bf6ba70b4f62af7cb9bbed49c601', symbolId: '143901483884473ebb1e45175ec4202a',
+		width: 40, height: 35, left: [1, 2], right: [3] }),
+	...[
+		['电容', 'generic.capacitor', 'C', '100 nF · 充放电 / RC 定时', '1966f20c11db4a3085d1408c89fb236b', '488565ad8bef44648705046077f0ab7a'],
+		['电感', 'generic.inductor', 'L', '10 mH · 储能 / RL 续流', 'a43c049915a446559c2fa5a8c97dfcf6', '6360257ef91944ec891483a73d23ec74'],
+		['硅二极管', 'generic.diode', 'D', '续流 / 整流 · 1 K / 2 A', 'f6a92bc5375b41f282675238d04a36e3', 'b196640dce674f299dd7c49ab77bb150'],
+	].map(([name, model, prefix, title, deviceId, symbolId]) => part({
+		name, model, prefix, title, deviceId, symbolId, category: '基础电路', width: 15, height: 12, left: [1], right: [2],
+	})),
+] : [];
+
 export const labParts = [
 	labC3, ...mcuModules, labSht, ...(labGenerator ? [labMqtt, labCom, labGenerator] : []),
-	...sensorParts, ...displayParts, ...controllers,
+	...sensorParts, ...displayParts, ...analogParts, ...controllers,
 ];
 export function hasLabController(items: ISCH_PrimitiveComponent[]) {
 	return items.some(p => controllerModels.has(String(p.getState_OtherProperty()?.[labKey] ?? '')));

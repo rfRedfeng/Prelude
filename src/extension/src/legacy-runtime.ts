@@ -11,6 +11,7 @@ import { Simulation } from './session.ts';
 // both the port-level algorithm and the panel command handlers.
 export async function createLegacyRuntime(config: RuntimeConfig, plan?: Plan) {
 	const { board, image, asset, electrical, inputs, variations } = config;
+	if (!image) throw Error('请先导入固件');
 	await init({ module_or_path: await asset('cpu.wasm') });
 	if (plan)
 		throw new Error('此构建没有电气内核');

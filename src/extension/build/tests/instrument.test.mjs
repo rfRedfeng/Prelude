@@ -5,10 +5,9 @@ import { defaults } from '../../src/circuit.ts';
 import { InstrumentLibrary, instrumentProperties, lab, logic } from '../../src/instrument-library.ts';
 import { instrumentWires, matchesMeterLeads } from '../../src/instrument-wires.ts';
 import { Network } from '../../src/signals/network.ts';
-import { restoreSimulationSymbols } from '../../src/simulation-symbol.ts';
 import { checkValues, copyValue, EmptyValues } from '../../src/simulation-values.ts';
 
-test('ERC 预检区分无属性和空值，创建仿真副本只回填有依据的值', () => {
+test('ERC 预检区分无属性和空值，新放置器件只回填有依据的值', () => {
 	const part = { props: { 'Value': '100nF', 'Manufacturer Part': 'C-X', 'Supplier Part': 'C100' } };
 	const attrs = { Value: '', custom: 7 };
 	assert.deepEqual(copyValue(attrs, part), { Value: '100nF', custom: 7 });
@@ -123,8 +122,8 @@ test('启动和菜单在不同上下文中共用同一次扩展库注册，目�
 		assert.equal(part.value, name);
 		assert.equal(part.attributes.Value, part.value);
 	}
-	assert.equal(item.attributes['Sim Model Path'], 'system');
-	assert.equal(JSON.parse(item.attributes['SimulIDE Params']).sourceUuid, item.attributes['Sim Model']);
+	assert.equal(item.attributes['Sim Model'], undefined);
+	assert.equal(item.attributes['SimulIDE Params'], undefined);
 	const meter = await readAnalyzer({
 		getState_PrimitiveId: () => 'instrument',
 		getState_Designator: () => 'LA9',
@@ -218,36 +217,4 @@ test('只在验证过的仪器地接受零长度接触，不接受额外导线�
 	await assert.rejects(read([]), /导线集合/);
 	globalThis.eda.sch_PrimitiveWire.getAll = () => [wire, item('g', '', [[5, 5, 6, 5]])];
 	await assert.rejects(read(['5,5']), /导线集合/);
-});
-
-test('旧仿真副本只恢复受管双重网纹，重复调用不写图，切页后不处理', async (t) => {
-	const state = { addIntoBom: false, addIntoPcb: false };
-	const part = {
-		getState_PrimitiveId: () => 'test',
-		getState_OtherProperty: () => ({ CosimUID: 'device' }),
-		getState_AddIntoBom: () => state.addIntoBom,
-		getState_AddIntoPcb: () => state.addIntoPcb,
-	};
-	let writes = 0;
-	const saved = globalThis.eda;
-	t.after(() => {
-		globalThis.eda = saved;
-	});
-	globalThis.eda = { sch_PrimitiveComponent: {
-		get: () => part,
-		modify: (id, patch) => {
-			assert.equal(id, 'test');
-			assert.deepEqual(patch, { addIntoBom: true, addIntoPcb: true });
-			writes++;
-			Object.assign(state, patch);
-			return part;
-		},
-	} };
-	await assert.rejects(restoreSimulationSymbols([part], async () => {
-		throw new Error('切页');
-	}), /切页/);
-	await restoreSimulationSymbols([{ ...part, getState_OtherProperty: () => ({}) }, { ...part, getState_AddIntoBom: () => true }], async () => {});
-	assert.equal(writes, 0);
-	for (let i = 0; i < 2; i++) await restoreSimulationSymbols([part], async () => {});
-	assert.equal(writes, 1);
 });

@@ -39,38 +39,10 @@
 				"title": "Prelude",
 				"menuItems": [
 					{
-						"id": "prelude_convertSheetSource",
-						"title": "更新/转换到仿真",
-						"registerFn": "convertSheet"
+						"id": "prelude_clock",
+						"title": "联算控制条",
+						"registerFn": "clock"
 					},
-					{
-						"id": "prelude_stageSheetSource",
-						"title": "转换并手动绑定器件",
-						"registerFn": "stageSheet"
-					},
-					{
-						"id": "prelude_selfCheckSource",
-						"title": "环境自检",
-						"registerFn": "selfCheck"
-					},
-					{
-						"id": "prelude_diagnoseSource",
-						"title": "导出诊断报告",
-						"registerFn": "diagnose"
-					},
-					{
-						"id": "prelude_aboutSource",
-						"title": "关于 Prelude",
-						"registerFn": "about"
-					}
-				]
-			}
-		],
-		"simulationSchematicSimulIDE": [
-			{
-				"id": "preludeSimulation",
-				"title": "Prelude",
-				"menuItems": [
 					{
 						"id": "preludeRun",
 						"title": "运行",
@@ -99,6 +71,72 @@
 								"id": "prelude_step",
 								"title": "单步采样",
 								"registerFn": "step"
+							},
+							{
+								"id": "prelude_toggleCurrent",
+								"title": "开关导线电流动画",
+								"registerFn": "toggleCurrent"
+							}
+						]
+					},
+					{
+						"id": "preludeAnalysis",
+						"title": "仿真分析",
+						"menuItems": [
+							{
+								"id": "prelude_analysisSetup",
+								"title": "模块与测点",
+								"registerFn": "analysisSetup"
+							},
+							{
+								"id": "prelude_analysisStatic",
+								"title": "静态工作点",
+								"registerFn": "analysisStatic"
+							},
+							{
+								"id": "prelude_analysisTransient",
+								"title": "瞬态与波形对比",
+								"registerFn": "analysisTransient"
+							},
+							{
+								"id": "prelude_analysisSweep",
+								"title": "负载、输入与参数扫描",
+								"registerFn": "analysisSweep"
+							},
+							{
+								"id": "prelude_analysisPwm",
+								"title": "PWM 与占空比",
+								"registerFn": "analysisPwm"
+							},
+							{
+								"id": "prelude_analysisPid",
+								"title": "固件 PID 调参",
+								"registerFn": "analysisPid"
+							},
+							{
+								"id": "prelude_pidDevice",
+								"title": "PID 串口调参",
+								"registerFn": "pidDevice"
+							},
+							{
+								"id": "prelude_analysisPlant",
+								"title": "被控对象建模",
+								"registerFn": "analysisPlant"
+							},
+							{
+								"id": "prelude_analysisBus",
+								"title": "通信质量",
+								"registerFn": "analysisBus"
+							},
+							{
+								"id": "prelude_analysisReport",
+								"title": "分析报告与导出",
+								"registerFn": "analysisReport"
+							},
+							{
+								"id": "prelude_analysisOff",
+								"title": "关闭分析并清除数据",
+								"registerFn": "analysisOff"
 							}
 						]
 					},
@@ -138,6 +176,11 @@
 						"title": "仪器",
 						"menuItems": [
 							{
+								"id": "prelude_quickProbe",
+								"title": "悬停快速测量",
+								"registerFn": "quickProbe"
+							},
+							{
 								"id": "prelude_placeScope",
 								"title": "示波器",
 								"registerFn": "placeScope"
@@ -155,9 +198,50 @@
 						]
 					},
 					{
-						"id": "preludePage",
-						"title": "图页",
+						"id": "preludeCircuitAnalysis",
+						"title": "电路分析",
 						"menuItems": [
+							{
+								"id": "prelude_showLaws",
+								"title": "电路定律与等效",
+								"registerFn": "showLaws"
+							},
+							{
+								"id": "prelude_showVoltage",
+								"title": "电压分布",
+								"registerFn": "showVoltage"
+							},
+							{
+								"id": "prelude_showCurrent",
+								"title": "电流分布",
+								"registerFn": "showCurrent"
+							},
+							{
+								"id": "prelude_showPower",
+								"title": "功率分布",
+								"registerFn": "showPower"
+							},
+							{
+								"id": "prelude_toggleVoltageLabels",
+								"title": "开关原图电压标注",
+								"registerFn": "toggleVoltageLabels"
+							},
+							{
+								"id": "prelude_toggleCurrentLabels",
+								"title": "开关原图电流标注",
+								"registerFn": "toggleCurrentLabels"
+							}
+						]
+					},
+					{
+						"id": "preludePage",
+						"title": "原理图",
+						"menuItems": [
+							{
+								"id": "prelude_placeSwitch",
+								"title": "放置交互开关",
+								"registerFn": "placeSwitch"
+							},
 							{
 								"id": "prelude_trace",
 								"title": "主控与日志",
@@ -170,7 +254,7 @@
 							},
 							{
 								"id": "prelude_stop",
-								"title": "解除图页绑定",
+								"title": "释放当前会话",
 								"registerFn": "stop"
 							}
 						]

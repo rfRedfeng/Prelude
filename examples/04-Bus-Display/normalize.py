@@ -38,13 +38,13 @@ def normalize(source: Path, output: Path):
         if head['type'] == 'DOCHEAD':
             value.update(user={}, client='0000000000000001')
             doc, kind = value['uuid'], value['docType']
-            if kind not in ('SIMULATION_SCH', 'SYMBOL', 'DEVICE', 'BLOB', 'SIMULATION', 'CONFIG'):
+            if kind not in ('SCH', 'SYMBOL', 'DEVICE', 'BLOB', 'SCH_PAGE', 'CONFIG'):
                 raise ValueError('请只导出示例 04 的独立仿真工程')
             if doc in docs:
                 raise ValueError('同一工程内的文档标识不能重复')
             docs[doc] = []
-        if head['type'] == 'META' and kind in ('SIMULATION', 'SIMULATION_SCH'):
-            value['title'] = HERE.name
+        if head['type'] == 'META' and kind in ('SCH_PAGE', 'SCH'):
+            value['title'] = '原理图' if kind == 'SCH' else 'P1'
         if head['type'] == 'ATTR':
             value['value'] = clean(value['key'], value['value'])
         if head['type'] == 'META' and kind == 'DEVICE':
@@ -53,7 +53,7 @@ def normalize(source: Path, output: Path):
                 if fields[field]:
                     fields[field] = clean(field, fields[field])
         docs[doc].append((head, value))
-    order = sorted(docs.values(), key=lambda d: d[0][1]['docType'] in ('BLOB', 'SIMULATION', 'CONFIG'))
+    order = sorted(docs.values(), key=lambda d: d[0][1]['docType'] in ('BLOB', 'SCH_PAGE', 'CONFIG'))
     body = '|\n'.join(encode(h) + '||' + encode(v) for rows in order for h, v in rows)
     output.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=output) as tmp:

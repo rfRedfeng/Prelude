@@ -6,6 +6,8 @@
 
 `verify` 新用例建议写 `"version": 2`，只核对显式选择的观测，如[引脚与电阻](../../../src/examples/verification/pin.case.json)。v1 用例继续兼容。两种用例都由验收器转换为相同的执行步骤。`run` 的激励格式、电路和资源清单仍为版本 1。
 
+操作当前原理图使用 `node cli/cosim.mjs eda analysis`，需要图页连接及运行编号。网络采样、参数扫描与导出详见[分析工具](../../manual/analysis-tools.md)。离线复测数字电源请用[固件调参用例](../../manual/pid-firmware.md)。
+
 ## 第一次运行
 
 先按[资源复建说明](../../../src/README.md#固件与模型)执行 `bash kernel/stm32f1/check.sh` 和 `bash kernel/stm32f1/hal/build.sh`。首次构建可能下载上游归档，以下三条命令均离线运行。

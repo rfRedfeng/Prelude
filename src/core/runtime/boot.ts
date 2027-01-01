@@ -1,8 +1,10 @@
+import { powerClock } from './power-clock.ts';
+import { isSource } from '../devices/power.ts';
 import type { RuntimeCircuit } from '../circuit/types.ts';
 import type { Image, TimedChip } from '../contracts/index.ts';
 import type { ModelEnvironment } from '../registry/index.ts';
 
-type ProcessorBoard = Pick<RuntimeCircuit, 'controllers' | 'mcu'>;
+type ProcessorBoard = Pick<RuntimeCircuit, 'controllers' | 'mcu'> & Partial<Pick<RuntimeCircuit, 'parts'>>;
 export type ProcessorAssetReader = (file: string, uid: string) => Promise<Uint8Array>;
 
 /** Check the complete assignment before starting any CPU. Each target inspects
@@ -51,7 +53,7 @@ export async function bootProcessors(board: ProcessorBoard, env: ModelEnvironmen
 		for (const { part, image, engine } of assignments) {
 			const uid = part.uid;
 			const cpu = await env.targets.start(part, image, file => asset(file, uid), engine);
-			cpus.set(uid, cpu);
+			cpus.set(uid, board.parts?.some(isSource) ? powerClock(cpu) : cpu);
 		}
 		if (new Set(cpus.values()).size !== assignments.length)
 			throw Error('各主控必须拥有独立的处理器实例');

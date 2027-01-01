@@ -2,10 +2,13 @@ import type { Electrical, RuntimeCircuit } from '../circuit/types.ts';
 import type { TimedChip } from '../contracts/index.ts';
 import type { Branch, BranchReading, CircuitSolver, PadReading, SolverFactory } from '../solver/index.ts';
 import { resolveSupplyTopology } from '../circuit/topology.ts';
+import { contacts, isSource, powerSettings, regulatorSpec, type Power } from '../devices/power.ts';
+import { PortAlarms } from './port-alarms.ts';
 import { ProcessorClock } from '../scheduler/processors.ts';
 
 export interface PeripheralBus {
 	readonly queued: boolean;
+	switchable?: boolean;
 	readonly next: number;
 	stamp(branches: Branch[]): void;
 	observe(now: number, net: CircuitSolver): boolean;
@@ -30,7 +33,7 @@ export function initialState(issues: string[] = []): ElectricalState {
 
 export interface RuntimeSink {
 	state: ElectricalState;
-	recordSample?(us: number): void;
+	recordSample?(us: number, network?: CircuitSolver): void;
 	recorder?: { observe(ps: number, v: ReadonlyMap<string, number>, floating: ReadonlySet<string>): void };
 }
 
@@ -46,21 +49,57 @@ export class TimedEngine<P extends PeripheralBus = PeripheralBus, B extends Runt
 	readonly clock: ProcessorClock;
 	readonly peripherals: P;
 	private closed = new Set<string>();
+	private readonly overrides = new Map<string, Power>();
+	power(uid: string) { return this.overrides.get(uid); }
+	private supplyBoard() {
+		if (!this.overrides.size) return this.board;
+		return { ...this.board, parts: this.board.parts.map(p => this.overrides.has(p.uid) ? { ...p, power: this.overrides.get(p.uid)! } : p) };
+	}
 	private dirty = true;
 	private running = true;
 	private advancing = false;
 	private lastSample = -1;
+	readonly portAlarms: PortAlarms;
 	private conflicts = new Map<string, string>();
+	private alarms = new Set<string>();
+	get conflictNets(): ReadonlySet<string> { return this.alarms; }
+	private topology?: ReturnType<typeof resolveSupplyTopology>;
 
 	constructor(cpu: TimedChip, board: B, settings: Electrical, cpus: ReadonlyMap<string, TimedChip>, createSolver: SolverFactory<B>, peripherals: P) {
 		this.cpu = cpu;
 		this.board = board;
+		for (const p of contacts(board)) if (p.power?.enabled) this.closed.add(p.uid);
 		this.settings = settings;
-		this.clock = new ProcessorClock(board, cpus);
-		if (this.clock.processors[0].cpu !== cpu)
+		this.clock = new ProcessorClock(board, cpus, !board.controllers.length ? cpu : undefined);
+		if (board.controllers.length && this.clock.processors[0].cpu !== cpu)
 			throw new Error('索引主控已变化');
 		this.peripherals = peripherals;
+		if (board.parts?.some(isSource)) peripherals.switchable = true;
 		this.network = createSolver(board, settings, this.clock.mhz);
+		this.portAlarms = new PortAlarms(board);
+	}
+
+	setPower(uid: string, name: string, value: number) {
+		if (!this.running || !this.network.setPower) throw Error('此求解器不支持电源设置');
+		const part = this.board.parts.find(p => p.uid === uid);
+		if (!part?.power) throw Error('未找到电源或负载');
+		const next = powerSettings(part.profile, { ...(this.overrides.get(uid) ?? part.power), [name]: value });
+		if (name === 'volts') {
+			const parts = this.supplyBoard().parts.map(p => p.uid === uid ? { ...p, power: next } : p);
+			resolveSupplyTopology({ ...this.board, parts }, this.closed);
+		}
+		this.network.setPower(uid, name, value);
+		this.overrides.set(uid, next);
+		this.topology = undefined;
+		this.dirty = true;
+	}
+
+	readonly capacitance = new Map<string, number>();
+	setCapacitance(uid: string, farads: number) {
+		if (!this.running || !this.network.setCapacitance) throw Error('此求解器不支持调整电容');
+		this.network.setCapacitance(uid, farads);
+		this.capacitance.set(uid, farads);
+		this.dirty = true;
 	}
 
 	setLoad(uid: string, value: number) {
@@ -76,18 +115,25 @@ export class TimedEngine<P extends PeripheralBus = PeripheralBus, B extends Runt
 	}
 
 	measurements(selected?: ReadonlySet<string>) {
-		return this.network.measurements(selected).concat(this.peripherals.measurements(this.network, selected));
+		const rows = this.network.measurements(selected).concat(this.peripherals.measurements(this.network, selected));
+		for (const processor of this.clock.processors) {
+			if (selected && !selected.has(processor.binding.part.uid)) continue;
+			const reading = processor.supplyReading(this.network);
+			if (reading) rows.push(reading);
+		}
+		return rows;
 	}
 
 	setContact(uid: string, closed: boolean) {
-		if (!this.running || !this.board.switches.some(s => s.uid === uid))
+		if (!this.running || !contacts(this.board).some(s => s.uid === uid))
 			throw new Error('未绑定触片');
 		if (closed) {
 			const next = new Set(this.closed).add(uid);
-			resolveSupplyTopology(this.board, next);
+			resolveSupplyTopology(this.supplyBoard(), next);
 			this.closed = next;
 		}
 		else this.closed.delete(uid);
+		this.topology = undefined;
 		this.dirty = true;
 	}
 
@@ -118,7 +164,7 @@ export class TimedEngine<P extends PeripheralBus = PeripheralBus, B extends Runt
 		for (let iteration = 0; iteration < 12; iteration++) {
 			if (this.dirty)
 				this.drive(now);
-			if (this.peripherals.observe(now, net)) {
+			if (this.clock.processors.some(processor => processor.checkPower(net)) || this.peripherals.observe(now, net)) {
 				this.dirty = true;
 				continue;
 			}
@@ -138,29 +184,45 @@ export class TimedEngine<P extends PeripheralBus = PeripheralBus, B extends Runt
 		sim.recorder?.observe(ps, this.network.v, this.network.floating);
 		for (const processor of this.clock.processors)
 			processor.measure(this.network);
-		const drivers = new Map<string, { volts: number; name: string }>();
+		this.alarms.clear();
+		const { root, high, low, fixed } = this.topology ??= resolveSupplyTopology(this.supplyBoard(), this.closed);
+		const drivers = new Map<string, { volts: number; name: string }>([
+			[high, { volts: this.settings.vdd, name: '3V3' }], [low, { volts: 0, name: 'GND' }], [root('5V'), { volts: 5, name: '5V' }],
+		]);
+		for (const n of drivers.keys()) if (n !== low && !fixed.has(n)) drivers.delete(n);
+		for (const p of this.board.parts) {
+			if (p.model !== 'LDO' && !(isSource(p) && this.closed.has(p.uid))) continue;
+			const out = p.nets[p.model === 'LDO' ? regulatorSpec(p.profile).output : 1];
+			drivers.set(root(out), { volts: this.network.v.get(out)!, name: p.ref + '.OUT' });
+		}
 		for (const p of this.clock.processors) {
 			for (const [io, port] of p.ports) {
 				if (port.drive === null)
 					continue;
-				const wire = p.binding.gpio.get(io)!;
+				const wire = root(p.binding.gpio.get(io)!);
 				const name = `${p.binding.part.ref}.IO${io}`;
 				const prior = drivers.get(wire);
-				if (prior && prior.volts !== port.drive && !this.conflicts.has(wire))
+				if (prior && Math.abs(prior.volts - port.drive) > 0.05) {
+					for (const net of this.network.v.keys()) if (root(net) === wire) this.alarms.add(net);
+				}
+				if (prior && Math.abs(prior.volts - port.drive) > 0.05 && !this.conflicts.has(wire))
 					this.conflicts.set(wire, `${prior.name} 与 ${name} 在同一网络反向驱动 · ${(now / this.clock.mhz).toFixed(3)} µs`);
 				drivers.set(wire, { volts: port.drive, name });
 			}
 		}
 		const primary = this.clock.processors[0];
-		sim.state.ports = primary.ports;
-		sim.state.levels = primary.levels;
+		if (primary) {
+			sim.state.ports = primary.ports;
+			sim.state.levels = primary.levels;
+		}
 		sim.state.currents = this.network.currents();
 		for (const [i, p] of this.board.resistors.entries()) {
 			const r = this.settings.resistance.get(p.uid) ?? p.ohms!;
 			const drop = this.network.voltage(p.nets[1], p.nets[2]);
 			sim.state.loads[i] = { uid: p.uid, r, drop, ma: drop === null ? null : drop * 1000 / (r || 0.001) };
 		}
-		sim.recordSample?.(now / this.clock.mhz);
+		this.portAlarms.observe(this.network, now / this.clock.mhz, this.clock.processors);
+		sim.recordSample?.(now / this.clock.mhz, this.network);
 		onSample?.(ps, this.network);
 	}
 
@@ -204,8 +266,9 @@ export class TimedEngine<P extends PeripheralBus = PeripheralBus, B extends Runt
 					break;
 			}
 			this.publish(sim, now, onSample);
-			sim.state.warnings = [...this.board.warnings, ...sim.state.issues, ...this.conflicts.values()];
+			sim.state.warnings = [...this.board.warnings, ...sim.state.issues, ...this.conflicts.values(), ...this.portAlarms.messages()];
 			for (const processor of this.clock.processors) {
+				if (!processor.powered) sim.state.warnings.push(processor.binding.part.ref + ' · 供电不足，等待上电复位');
 				const fault = processor.cpu.fault;
 				if (fault)
 					sim.state.warnings.push(this.clock.processors.length > 1 ? `${processor.binding.part.ref} · ${fault}` : fault);

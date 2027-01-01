@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { displayGeometry, displayLayout } from '../../src/display-layout.ts';
+import { displayGeometry, displayLayout, screenAreas, screenPositions } from '../../src/display-layout.ts';
+import { wireLabels } from '../../src/wire-labels.ts';
 import { InstrumentLibrary } from '../../src/instrument-library.ts';
 import { labParts, legacyDisplayParts } from '../../src/lab-parts.ts';
 
@@ -84,6 +85,31 @@ test('按四个实际锚点还原大屏框，旋转和镜像均不反转图纸�
 				const part = placed(spec, 120, -270, xx, xy, yx, yy);
 				const result = displayLayout(drawing([part]));
 				assert.deepEqual(result.get(part.uid), { x: 120 + yx * 10, y: -270 + yy * 10, xx, xy, yx, yy });
+			}
+		}
+	}
+});
+
+test('原图标注避开 LCD 与 OLED 的实际像素区，包括旋转、镜像和分离小屏', () => {
+	for (const spec of [oled, lcd, ...compact]) {
+		for (const pose of [[1,0,0,-1],[0,1,1,0],[-1,0,0,-1]]) {
+			const part = { ...placed(spec, 200, 300, ...pose), nets:['','GND','VCC','SCL','SDA'] };
+			const board = drawing([part], [{ net:'A', line:[-100,225,500,225] }]);
+			const layout = screenPositions(board);
+			assert.equal(layout, screenPositions(board));
+			const p = layout.get(part.uid);
+			assert.ok(p);
+			const { width, height } = displayGeometry.get(part.profile);
+			const [area] = screenAreas(board);
+			assert.ok(area.left < p.x - (p.xx ? width : height) / 2);
+			assert.ok(area.top > p.y + (p.yy ? height : width) / 2);
+			const sim = { board, engine:{readVoltage:()=>3.3} };
+			const flows = [{net:'A',a:{x:-100,y:225},b:{x:500,y:225},ma:1}];
+			const labels = JSON.parse(wireLabels(sim,flows,new Map(),{voltage:true,current:true}));
+			assert.ok(labels.includes('voltage'));
+			for (let i=0; i<labels.length; i+=6) {
+				const x = labels[i+3], y = labels[i+4];
+				assert.ok(x+46<=area.left || x-46>=area.right || y+10<=area.bottom || y-10>=area.top);
 			}
 		}
 	}

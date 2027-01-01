@@ -1,5 +1,5 @@
 import type { Cpu } from './session.ts';
-import { installDevices, i2cSensors, pinSensors, storageModules } from '../../core/devices/catalogue.ts';
+import { installDevices, i2cSensors, pinSensors, storageModule } from '../../core/devices/catalogue.ts';
 import { createSerialPins } from '../../core/devices/serial-device.ts';
 import { mqtt, com } from '../../adapters/transport/profiles.ts';
 import sensor from '../../sensor-sdk/examples/sht31.binding.json' with { type: 'json' };
@@ -14,7 +14,7 @@ export type { Definition };
 interface Body { uuid: string; deviceUuid?: string; value?: string; supply?: boolean }
 interface Model {
 	set: (key: string, value: number) => void;
-	transact: (event: object) => { closed: boolean; brightness: number; ohms: number; farads: number; beta: number };
+	transact: (event: object) => { closed: boolean; brightness: number; ohms: number; farads: number; henries: number; beta: number };
 }
 interface Registry {
 	list: (type: 'device' | 'driver') => string[];
@@ -67,7 +67,7 @@ export function sensorAdapter(profile: string) {
 const displayBus = { protocol: 'I²C', lines: ['SDA', 'SCL'] as const };
 export function busAdapter(profile: string) {
 	const spec = definition(profile);
-	const storage = storageModules.find(m => m.definition.id === profile);
+	const storage = storageModule(profile);
 	if (storage)
 		return storage;
 	if (spec.category === 'display' && spec.bus.kind === 'i2c')
@@ -115,6 +115,10 @@ export function resolve(props: Record<string, string>, warnings: string[]) {
 	const def = entries[0];
 	if (entries.length > 1 || (def && ((lcsc && def.match.lcsc !== lcsc) || (mpn && def.match.mpn !== mpn))))
 		throw new Error(`料号与型号冲突 ${lcsc} / ${mpn}`);
+	if (!def && /^L\d+$/i.test(props.Designator) && props.Value) {
+		warnings.push(props.Designator + ' 按位号和标称值近似为理想电感');
+		return definition('generic.inductor');
+	}
 	if (!def && /^C\d+$/i.test(props.Designator) && props.Value) {
 		warnings.push(`${props.Designator} 按位号和标称容量近似为理想电容`);
 		return definition('generic.capacitor');

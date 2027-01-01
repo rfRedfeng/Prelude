@@ -82,6 +82,7 @@ class Tests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(replies[2]["result"]["serverInfo"]["version"],
                          json.loads(manifest.read_text(encoding="utf-8"))["version"])
         self.assertEqual(len(replies[3]["result"]["tools"]), 23)
+        self.assertNotIn("cosim_convert", [t["name"] for t in replies[3]["result"]["tools"]])
         self.assertEqual(json.loads(replies[4]["result"]["content"][0]["text"]), [{"session": "s"}])
         self.assertEqual(replies[5]["result"]["structuredContent"]["frame"], "f")
         self.assertTrue(replies[6]["result"]["isError"])
@@ -89,6 +90,54 @@ class Tests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.spawn.await_args.args[1:], ("--mcp", "stdio"))
         self.assertEqual([r["method"] for r in self.host.requests],
                          ["initialize", "notifications/initialized", "tools/call", "tools/call"])
+
+    async def test_analysis_forwards_session_and_run_scoped_requests(self):
+        envelope = {**self.frame, "runId": "R"}
+        requests = [
+            {"op": "state"},
+            {"op": "configure", "net": "VOUT", "negative": "GND", "modules": ["static", "transient", "pid"],
+             "ref": "R5", "mcu": "U1", "drive": "PB0", "target": 2.5, "intervalUs": 0.25, "band": 0.04},
+            {"op": "configure", "net": "SDA", "modules": ["bus"], "protocol": "i2c", "drive": "SCL",
+             "threshold": 1.65, "timeoutUs": 100},
+            {"op": "configure", "net": "PWM", "modules": ["plant"], "sensor": "TH1",
+             "plant": {"kind": "thermal", "mode": "firmware", "ambientC": 25, "heaterW": 150}},
+            {"op": "plant", "plant": {"ambientC": 30}},
+            {"op": "pid", "ref": "U1", "kp": 0.25, "ki": 0.0078125, "kd": 1.5, "target": 2.5},
+            {"op": "sweep", "ref": "EL1", "name": "value", "dwellUs": 10000, "values": [20, 100, 20]},
+            {"op": "sweep", "ref": "C1", "name": "farads", "dwellUs": 1000, "values": [1e-9, 1e-6]},
+            {"op": "baseline"}, {"op": "report"}, {"op": "export", "format": "csv"}, {"op": "clear"}, {"op": "disable"},
+        ]
+        for i, analysis in enumerate(requests):
+            arguments = {**envelope, "actionId": str(i), "analysis": analysis}
+            await self.client.call("cosim_analysis", arguments)
+            call = self.host.requests[-1]["params"]["arguments"]["input"]
+            self.assertEqual(call["session"], "s")
+            self.assertEqual(call["args"]["method"], "analysis")
+            self.assertEqual(call["args"]["params"], {key: val for key, val in arguments.items() if key != "session"})
+            self.assertEqual(call["args"]["actionId"], str(i))
+        self.spawn.assert_awaited_once()
+
+    async def test_analysis_rejects_invalid_operations_before_connecting(self):
+        cfg = {"op": "configure", "net": "VOUT", "modules": ["pwm"]}
+        sweep = {"op": "sweep", "ref": "J1", "name": "volts", "dwellUs": 250000, "values": [5, 6]}
+        pid = {"op": "pid", "ref": "U1", "kp": 1, "ki": 0.01, "kd": 1.5, "target": 2.5}
+        with self.assertRaises(server.ToolError):
+            await self.client.call("cosim_analysis", {**self.frame, "analysis": cfg})
+        for payload in [
+            {}, {"op": "start"}, {"op": "state", "target": 2}, {"op": "export", "format": "js"},
+            {"op": "export", "format": "csv", "path": "out.csv"}, {**cfg, "modules": ["plant"]},
+            {**cfg, "modules": ["pwm", "pwm"]}, {**cfg, "modules": ["unknown"]}, {**cfg, "intervalUs": 0},
+            {**cfg, "modules": ["plant"], "plant": {"kind": "thermal", "ambientC": True}},
+            {**cfg, "modules": ["plant"], "plant": {"kind": "motor", "constructor": "foo"}},
+            {"op": "plant", "plant": {}}, {**cfg, "modules": ["bus"], "protocol": "spi"},
+            {**sweep, "values": [1] * 5}, {**sweep, "values": [1] * 33, "dwellUs": 1},
+            {**sweep, "name": "closed"}, {**sweep, "values": []}, {**sweep, "dwellUs": 0},
+            {**sweep, "name": "farads", "values": [1e-13]},
+            {**pid, "kd": 8.1}, {**pid, "target": float("nan")}, {**pid, "ki": -1}, {**pid, "kp": False},
+        ]:
+            with self.subTest(payload=payload), self.assertRaises(server.ToolError):
+                await self.client.call("cosim_analysis", {**self.frame, "runId": "R", "analysis": payload})
+        self.spawn.assert_not_awaited()
 
     async def test_prompts_are_local(self):
         async def prompt(method, **params):
@@ -176,7 +225,6 @@ class Tests(unittest.IsolatedAsyncioTestCase):
         literal = "');throw Error('no'); //"
         for method, params in [
             ("place_thermal", {"project": "p", "frame": "f"}),
-            ("convert", {"project": "p", "source": "src", "manual": True}),
             ("bindings", {"frame": "f"}),
             ("preflight", {"frame": "f"}),
             ("sheet_preview", {"frame": "f", "ops": [{"op": "set_value", "ref": "R1", "value": "1k"}]}),

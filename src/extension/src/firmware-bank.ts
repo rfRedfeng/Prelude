@@ -50,6 +50,7 @@ function hardware(part: Part) {
 
 export class FirmwareBank {
 	private files = new Map<string, Image>();
+	private inactive = new Map<string, Image>();
 	private layout = new Map<string, string>();
 	private keys = new Map<string, string>();
 	private seen = new Set<string>();
@@ -76,7 +77,7 @@ export class FirmwareBank {
 	prepare(board: Board, scope?: FlashScope) {
 		const next = new Map<string, string>();
 		const keys = new Map<string, string>();
-		for (const { part } of board.controllers) {
+		for (const part of [...board.controllers.map(c => c.part), ...(board.suspended ?? [])]) {
 			const signature = hardware(part);
 			next.set(part.uid, signature);
 			if (scope?.project && scope.frame && part.uid)
@@ -85,9 +86,20 @@ export class FirmwareBank {
 		for (const [uid, old] of this.layout) {
 			if (next.get(uid) !== old || keys.get(uid) !== this.keys.get(uid)) {
 				this.files.delete(uid);
+				this.inactive.delete(uid);
 				this.seen.delete(uid);
 				this.faults.delete(uid);
 			}
+		}
+		for (const part of board.suspended ?? []) {
+			const image = this.files.get(part.uid);
+			if (image) this.inactive.set(part.uid, image);
+			this.files.delete(part.uid);
+		}
+		for (const { part } of board.controllers) {
+			const image = this.inactive.get(part.uid);
+			if (image) this.files.set(part.uid, image);
+			this.inactive.delete(part.uid);
 		}
 		this.keys = keys;
 		this.layout = next;
@@ -244,5 +256,6 @@ export class FirmwareBank {
 		this.seen.clear();
 		this.faults.clear();
 		this.files.clear();
+		this.inactive.clear();
 	}
 }

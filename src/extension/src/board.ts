@@ -1,3 +1,8 @@
+import { ratingPins } from '../../core/devices/ratings.ts';
+import { configurable, powerSettings, type Power } from '../../core/devices/power.ts';
+import { processorSupply } from '../../core/circuit/topology.ts';
+import type { ProcessorSupply } from '../../core/circuit/types.ts';
+import { circuitKinds, hasCircuit, isAnalog } from '../../core/devices/analog-models.ts';
 import { targets } from './firmware.ts';
 import { comProfile, definition, deviceModel, isSerialProfile, mqttProfile, resolve, sensorAdapter } from './registry.ts';
 
@@ -11,6 +16,7 @@ export type SymbolInstance = Point & {
 	pins: Array<Point & { number: string }>;
 };
 export interface Component {
+	power?: Power;
 	props: Record<string, string>;
 	pinInfoMap: Record<string, { number: string; name: string; net: string }>;
 }
@@ -27,11 +33,17 @@ export type Part = SymbolInstance & {
 	nets: string[];
 	model: string;
 	profile: string;
+	power?: Power;
+	maxVolts?: number;
+	maxReverseMa?: number;
+	ratingPins?: [number, number];
 	ohms?: number;
 	farads?: number;
+	henries?: number;
 	beta?: number;
 };
 export interface ControllerBinding {
+	supply?: ProcessorSupply;
 	part: Part;
 	gpio: Map<number, string>;
 }
@@ -39,6 +51,8 @@ export interface Board {
 	parts: Part[];
 	/** Explicitly acknowledged open-circuit symbols, never stamped into the solver. */
 	omitted?: Part[];
+	/** Paused MCUs keep their image identity but do not participate electrically. */
+	suspended?: Part[];
 	wires: Wire[];
 	controllers: ControllerBinding[];
 	/** Anchor for the persisted page index and older single-controller sessions. */
@@ -50,15 +64,18 @@ export interface Board {
 	resistors: Part[];
 	warnings: string[];
 	pinSimulation?: boolean;
+	analog?: boolean;
+	powerPads?: Array<Point & { net: string }>;
+	instrumentOrigins?: Point[];
 	/** Port feedback is sampled by the independent electrical engine after preflight. */
 	portSimulation?: boolean;
 }
 
-const categoryNames = new Map(Object.entries({ led: 'LED', switch: 'SW', resistor: 'R', capacitor: 'C', npn: 'NPN', display: 'display', source: 'source', storage: 'storage' }));
+const categoryNames = new Map(Object.entries({ ...circuitKinds, display: 'display', source: 'source', storage: 'storage' }));
 const connectorNames = new Map([[mqttProfile, 'MQTT'], [comProfile, 'COM']]);
 
 export function resistance(value: string) {
-	const match = /^(\d+(?:\.\d+)?)(?:([RKM])(\d*))?(?:Ω|ohms?)?$/i.exec(value.replace(/\s/g, ''));
+	const match = /^(\d+(?:\.\d+)?)(?:([RKM])(\d*))?(?:Ω|ohms?)?$/i.exec((value || '').replace(/\s/g, ''));
 	if (!match || (match[3] && match[1].includes('.')))
 		throw new Error(`阻值无效 ${value}`);
 	const scale: Record<string, number> = { '': 1, 'R': 1, 'r': 1, 'k': 1e3, 'K': 1e3, 'M': 1e6, 'm': 1e-3 };
@@ -69,7 +86,7 @@ export function resistance(value: string) {
 }
 
 export function capacitance(value: string) {
-	const m = /^(\d+(?:\.\d+)?)([pnuμµm]?)[fF]?$/.exec(value.replace(/\s/g, ''));
+	const m = /^(\d+(?:\.\d+)?)([pnuμµm]?)[fF]?$/.exec((value || '').replace(/\s/g, ''));
 	const units: Record<string, number> = { '': 1, 'p': 1e-12, 'n': 1e-9, 'u': 1e-6, 'μ': 1e-6, 'µ': 1e-6, 'm': 1e-3 };
 	const f = m && Number(m[1]) * units[m[2]];
 	if (!f || f < 1e-12 || f > 0.01)
@@ -77,8 +94,17 @@ export function capacitance(value: string) {
 	return f;
 }
 
+export function inductance(value: string) {
+	const m = /^(\d+(?:\.\d+)?)([nuμµm]?)[hH]?$/.exec((value || '').replace(/\s/g, ''));
+	const units: Record<string, number> = { '': 1, 'n': 1e-9, 'u': 1e-6, 'μ': 1e-6, 'µ': 1e-6, 'm': 1e-3 };
+	const l = m && Number(m[1]) * units[m[2]];
+	if (!l || l < 1e-9 || l > 100)
+		throw new Error('电感需要明确标称值，支持 1 nH ～ 100 H');
+	return l;
+}
+
 export function extraParts(board: Board) {
-	return (board.parts ?? []).filter(p => p.model === 'C' || p.model === 'NPN' || p.model === 'display' || p.model === 'source' || p.model === 'storage' || isSerialProfile(p.profile));
+	return (board.parts ?? []).filter(p => isAnalog(p.model) || p.model === 'display' || p.model === 'source' || p.model === 'storage' || isSerialProfile(p.profile));
 }
 
 export function originalParts(board: Board) {
@@ -95,7 +121,7 @@ function controller(part: Part): ControllerBinding {
 		if (!part.nets[pin].startsWith('\0'))
 			gpio.set(io, part.nets[pin]);
 	}
-	return { part, gpio };
+	return { part, gpio, supply: processorSupply(definition(part.profile), targets.get(part.profile)) };
 }
 
 export function optionalModelPin(profile: { category: string; id: string }, role: string) {
@@ -103,6 +129,7 @@ export function optionalModelPin(profile: { category: string; id: string }, role
 		const target = targets.get(profile.id);
 		return target.terminals.has(role) || !!target.optional?.includes(role);
 	}
+	if (profile.id === 'ti.ne555') return role === 'CONT' || role === 'DISCH';
 	return profile.category === 'sensor' && sensorAdapter(profile.id).optional.has(role);
 }
 
@@ -141,12 +168,17 @@ export function bind(symbol: SymbolInstance, component: Component, warnings: str
 			throw new Error(`${pin.name} 外部接线尚未建模`);
 		if (typeof pin.net !== 'string')
 			throw new Error(`缺少引脚网络 ${i}`);
-		if (!pin.net && !['mcu', 'sensor', 'connector', 'display'].includes(profile.category))
+		if (!pin.net && !['mcu', 'sensor', 'connector', 'display'].includes(profile.category) && !optionalModelPin(profile, spec.role))
 			warnings.push(`${ref}.${i} 未连接`);
 		// Open pins are distinct nodes, never a shared empty-string net.
 		nets.push(pin.net || `\0${symbol.uid}.${i}`);
 	}
-	let ohms, farads, beta;
+	let ohms, farads, henries, beta;
+	if (model === 'L') {
+		const coil = deviceModel(profile.id, nets);
+		coil.set('henries', inductance(props.Value));
+		henries = coil.transact({ action: 'stamp' }).henries;
+	}
 	if (model === 'C') {
 		const capacitor = deviceModel(profile.id, nets);
 		capacitor.set('farads', capacitance(props.Value));
@@ -159,10 +191,12 @@ export function bind(symbol: SymbolInstance, component: Component, warnings: str
 		resistor.set('ohms', resistance(props.Value || ''));
 		ohms = resistor.transact({ action: 'stamp' }).ohms;
 	}
-	return { ...symbol, model, profile: profile.id, props, nets, ohms, farads, beta };
+	if (model === 'RAIL') nets.push('GND');
+	const power = configurable(profile.id) ? powerSettings(profile.id, component.power) : undefined;
+	return { ...symbol, model, profile: profile.id, ratingPins: ratingPins(profile), props, nets, ohms, farads, henries, beta, ...(power && { power }) };
 }
 
-export function convert(symbols: SymbolInstance[], components: Record<string, Component>, wires: Wire[], profiles: Record<string, string> = {}): Board {
+export function convert(symbols: SymbolInstance[], components: Record<string, Component>, wires: Wire[], profiles: Record<string, string> = {}, allowAnalog = false): Board {
 	const parts: Part[] = [];
 	const warnings: string[] = [];
 	const errors: string[] = [];
@@ -185,11 +219,13 @@ export function convert(symbols: SymbolInstance[], components: Record<string, Co
 	for (const [uid, c] of remaining) errors.push(`${c.props.Designator || uid} 不在当前页，仅支持单页`);
 	const of = (model: string) => parts.filter(p => p.model === model);
 	const chips = parts.filter(p => definition(p.profile).category === 'mcu');
-	if (!chips.length)
+	const analog = allowAnalog && !chips.length && hasCircuit(parts);
+	if (!chips.length && !analog)
 		errors.push('需要一颗或多颗已绑定的主控');
 	if (errors.length)
 		throw new Error(errors.join('\n'));
 	const controllers = chips.map(controller);
-	const { part: mcu, gpio } = controllers[0];
-	return { parts, wires, controllers, mcu, gpio, sensors: parts.filter(p => definition(p.profile).category === 'sensor'), leds: of('LED'), switches: of('SW'), resistors: of('R'), warnings };
+	// Older page indexes need a physical anchor even with zero processors.
+	const { part: mcu, gpio } = controllers[0] ?? { part: parts[0], gpio: new Map<number, string>() };
+	return { parts, wires, ...(analog && { analog }), controllers, mcu, gpio, sensors: parts.filter(p => definition(p.profile).category === 'sensor'), leds: of('LED'), switches: of('SW'), resistors: of('R'), warnings };
 }

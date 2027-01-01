@@ -33,6 +33,8 @@ Prelude 自有源码采用 Apache-2.0。第三方代码和数据保留各自的�
 
 - STM32 温控示例使用 [HAL F1 v1.1.10](https://github.com/STMicroelectronics/stm32f1xx-hal-driver/tree/v1.1.10)（BSD-3-Clause）、[CMSIS Device F1 v4.3.5](https://github.com/STMicroelectronics/cmsis-device-f1/tree/v4.3.5)和 [Arm CMSIS 5.9.0](https://github.com/ARM-software/CMSIS_5/tree/5.9.0)（后两者为 Apache-2.0）。归档及摘要见[输入脚本](../src/kernel/stm32f1/hal/sources.py)，打包保留三份上游许可。F429 实验使用[自有 C 与汇编](../src/experiments/stm32-families/course/)，三总线示例另见[仪表盘与构建命令](../examples/04-Bus-Display/firmware/)。
 - ESP32 固件的源码、构建环境和运行库声明见[固件清单](firmware/README.md)。开发者若加入网络、无线或加密功能，应按该次链接结果重新检查 SDK 和预编译库的分发条件。
-- 旧的 SimulIDE 集成实验曾复用[原扩展](https://github.com/easyeda/eext-simulation-with-simulide)的入口和二进制。其[版权文件](SimulIDE-copyright.txt)和 [AGPLv3 许可](AGPL-3.0.txt)只作历史依据。独立包使用 Prelude 的电路求解器，不从旧扩展加载代码或 Wasm。宿主图页类型名称仍含 SimulIDE。旧包不属于本版可分发产物。
-- 分发前复核四份工程中嵌入的器件库符号、品牌图形、截图、动图与字体的使用权限。确认这些材料的来源与许可后再决定公开范围。用户导入的私有图纸、固件、日志和投稿视频不随 Git 或扩展发布。
+- 旧的 SimulIDE 集成实验曾复用[原扩展](https://github.com/easyeda/eext-simulation-with-simulide)的入口和二进制。其[版权文件](SimulIDE-copyright.txt)和 [AGPLv3 许可](AGPL-3.0.txt)只作历史依据。独立包在普通原理图使用 Prelude 的电路求解器，不从旧扩展加载代码或 Wasm。旧包不属于本版可分发产物。
+- [示例打包脚本](../tools/examples-archive.py)为 01–04 保留源码、LICENSE、NOTICE 和随固件分发的运行库声明。工程中嵌入的外部器件符号、封装和品牌图形仍待逐项核对来源与再分发条件。05–10 的可编辑电路也使用工程库，需一并复核。校验通过只说明文件和引用一致。
+- VitePress [教程主题](../docs/manual/.vitepress/theme/index.ts)使用系统字体。[站点检查](../docs/manual/.vitepress/check.mjs)拒绝将 WOFF、WOFF2、TTF 和 OTF 文件打进静态网站。历史归档中的字体、工程内嵌字体、固件点阵字形和原有截图、动图仍需分别确认来源与许可。网站检查不覆盖这些材料。
+- 分发前按实际附件逐项复核待审材料并确定公开范围。用户导入的私有图纸、固件、日志和投稿视频不随 Git 或扩展发布。
 - 保留各组件适用的版权、条件和免责文本。对 Apache-2.0 材料，保留适用的 NOTICE 和修改说明，详见 [Apache 第 4 节](https://www.apache.org/licenses/LICENSE-2.0#redistribution)。对 MIT 组件保留[许可及版权声明](https://opensource.org/license/mit)。本清单记录具体输入与核验范围，不能替代新增材料的授权审查。

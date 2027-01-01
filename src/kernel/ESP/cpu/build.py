@@ -148,6 +148,10 @@ if chip == 's3':
 for filename in ('Cargo.toml', 'lib.rs'):
     shutil.copyfile(here / filename, stage / filename)
 if options.debug_dir:
+    from uart_dma import patch as install_uart_dma
+    install_uart_dma(stage, 'esp32' + chip)
+    hook = '        let uart = &mut m.bus.periph.uart[1];'
+    patch('lib.rs', [(hook, '        if byte >= 0 && m.bus.prelude_uhci_rx(byte as u8) { m.sync_irq(); return; }\n' + hook)])
     with (stage / "lib.rs").open("a") as lib:
         lib.write((here.parent / "spi.rs").read_text())
 # Keep the original ABI and byte-for-byte fixture hashes for default builds.

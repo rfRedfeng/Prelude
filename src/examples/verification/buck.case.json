@@ -1,0 +1,25 @@
+{
+  "version": 2,
+  "name": "Buck 开关导通、二极管续流、反馈调节与 EN 关断",
+  "steps": [
+    { "us": 10, "inputs": [], "checks": [
+      {"kind": "branch", "uid": "U1", "path": "VIN → SW", "field": "ma", "min": 103, "max": 108},
+      {"kind": "branch", "uid": "D1", "field": "ma", "min": 0, "max": 0.01}
+    ] },
+    { "us": 9, "inputs": [], "checks": [
+      {"kind": "branch", "uid": "U1", "path": "VIN → SW", "field": "ma", "min": 0, "max": 0.01},
+      {"kind": "branch", "uid": "D1", "field": "ma", "min": 139, "max": 149}
+    ] },
+    { "us": 2981, "inputs": [], "checks": [
+      {"kind": "branch", "uid": "R1", "field": "drop", "min": 3.21, "max": 3.3899999999999997},
+      {"kind": "branch", "uid": "LED1", "field": "ma", "min": 2, "max": 3}
+    ] },
+    { "us": 3000, "inputs": [{"uid": "RF", "name": "ohms", "value": 16000}], "checks": [
+      {"kind": "branch", "uid": "R1", "field": "drop", "min": 2.5100000000000002, "max": 2.69}
+    ] },
+    { "us": 6000, "inputs": [{"uid": "SW1", "name": "closed", "value": true}], "checks": [
+      {"kind": "branch", "uid": "R1", "field": "drop", "min": 0, "max": 0.65},
+      {"kind": "branch", "uid": "U1", "path": "VIN → SW", "field": "ma", "min": 0, "max": 0.01}
+    ] }
+  ]
+}

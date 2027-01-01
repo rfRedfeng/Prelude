@@ -6,8 +6,12 @@ export interface Identity {
 }
 
 interface Values {
+	maxVolts?: number;
+	maxReverseMa?: number;
+	power?: import('../devices/power.ts').Power;
 	ohms?: number;
 	farads?: number;
+	henries?: number;
 	beta?: number;
 }
 
@@ -40,6 +44,8 @@ export interface CircuitTarget {
 	ground: readonly number[];
 	optionalGround?: readonly number[];
 	supplyHint?: string;
+	/** Equivalent core load at 3.3 V. Excludes output drivers. */
+	nominalMa?: number;
 }
 
 export interface CircuitModels {
@@ -48,13 +54,21 @@ export interface CircuitModels {
 }
 
 export interface RuntimePart extends Identity, Values {
+	ratingPins?: [number, number];
 	profile: string;
 	model: string;
 	/** Indexed by one-based model terminal number. Each open pin has a unique node. */
 	nets: string[];
 }
 
+export interface ProcessorSupply {
+	positive: number;
+	negative: number;
+	nominalMa: number;
+}
+
 export interface ControllerBinding {
+	supply?: ProcessorSupply;
 	part: RuntimePart;
 	gpio: Map<number, string>;
 }
@@ -71,6 +85,7 @@ export interface RuntimeCircuit {
 	resistors: RuntimePart[];
 	warnings: string[];
 	pinSimulation?: boolean;
+	analog?: boolean;
 }
 
 export interface Electrical {

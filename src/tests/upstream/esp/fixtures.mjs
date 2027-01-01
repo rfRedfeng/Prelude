@@ -1,4 +1,5 @@
 // One project and one external circuit; no chip-specific mock peripherals.
+import { existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { familyPackages } from '../../../kernel/families/index.ts';
@@ -27,7 +28,8 @@ for (const key of requested.length ? requested : packages.keys()) {
   cpu.terminals = Object.fromEntries(device.pins.map(p => [p.role, nets[p.role] ?? null]));
   const asset = key + '-gpio.bin';
   const resources = [...backend.assets, asset].map(id => {
-    const bytes = readFileSync(id === asset ? new URL('../' + key + '.bin', dir) : new URL('lab/debug-engines/' + id, root));
+    const local = new URL('../' + key + '.bin', dir);
+    const bytes = readFileSync(id === asset && existsSync(local) ? local : new URL('lab/debug-engines/' + id, root));
     const sha256 = digest(bytes);
     if (id !== asset && pins[id] && pins[id] !== sha256) throw Error('Unexpected engine ' + id);
     writeFileSync(new URL(id, dir), bytes);

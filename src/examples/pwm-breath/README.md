@@ -1,10 +1,10 @@
 # ESP32-C3 双开关 PWM 呼吸灯
 
-用 EDA-Cosim 的四通道示波器同时观察两个开关输入和一路 PWM 输出。开关改变 GPIO 输入电压，ESP32-C3 固件读取电平，再决定 LED 是否点亮。调光由 [固件](main/main.c) 中的 `esp_timer` 软件 PWM 完成。
+用 Prelude 的四通道示波器同时观察两个开关输入和一路 PWM 输出。开关改变 GPIO 输入电压，ESP32-C3 固件读取电平，再决定 LED 是否点亮。调光由 [固件](main/main.c) 中的 `esp_timer` 软件 PWM 完成。
 
 ## 接线
 
-在独立的 SimulIDE 图页上，从 EDA-Cosim 器件库放置 ESP32-C3 和四通道示波器，从系统仿真库放置 3.3 V 电源、地、两只 SPST 开关、三只电阻和一只 LED。所有地都接到 GND。
+在单页普通原理图上，从 Prelude 器件库放置 ESP32-C3 和四通道示波器，再接入 3.3 V 电源、地、两只 SPST 开关、三只电阻和一只 LED。所有地都接到 GND。
 
 | 连接点 | 实际接线 | 示波器 SC1 |
 | --- | --- | --- |
@@ -24,7 +24,7 @@ CH4 留空。[circuit.json](circuit.json) 是供仿真内核使用的电路定�
 bash examples/pwm-breath/build.sh ./lab/pwm-breath
 ```
 
-双击 U1，选择「导入合并 .bin」，加载 `lab/pwm-breath/pwm-breath-c3.bin`。确认两只开关断开，点图页「Prelude → 运行 → 开始」。固件在每个 10 ms 周期开始时读取一次开关，因此输入改变后最多等待一个仿真周期。
+双击 U1，选择「选择 .bin」，加载 `lab/pwm-breath/pwm-breath-c3.bin`。确认两只开关断开，点图页「Prelude → 运行 → 开始」。固件在每个 10 ms 周期开始时读取一次开关，因此输入改变后最多等待一个仿真周期。
 
 | SW1 | SW2 | CH2、CH3 | CH1 与 LED1 |
 | --- | --- | --- | --- |
@@ -47,7 +47,7 @@ bash examples/pwm-breath/build.sh ./lab/pwm-breath
 
 ## 可选联合实验 · 同时测 PWM 和 I²C
 
-保留上述接线，在同一张图上增加 SHT31（TH1）、两只上拉电阻和 EDA-Cosim 四通道逻辑分析仪 LA1。使用[联合电路定义](sht31/circuit.json)和[传感器采集程序](sht31/main/sht31.c)。与温控灯例程相比，IO5、IO6 已分配给开关，I²C 另接 IO4、IO8。
+保留上述接线，在同一张图上增加 SHT31（TH1）、两只上拉电阻和 Prelude 四通道逻辑分析仪 LA1。使用[联合电路定义](sht31/circuit.json)和[传感器采集程序](sht31/main/sht31.c)。与温控灯例程相比，IO5、IO6 已分配给开关，I²C 另接 IO4、IO8。
 
 | 主控和传感器 | 上拉 | LA1 |
 | --- | --- | --- |
@@ -84,4 +84,4 @@ bash examples/pwm-breath/sht31/build.sh ./lab/pwm-layout layout
 | SW2 闭合熄灭，优先 | IO8 | SC1 CH1 |
 | 驱动 LED1 | IO7 | SC1 CH4 |
 
-两路输入都接在各自的上拉电阻与开关之间。若错接到上拉电阻的电源端，闭合开关也无法拉低输入。SC1 和 LA1 各用短导线连接系统仿真库里的 Ground，线端需与引脚吸附。普通原理图的 GND 网络标识无法替代这里的仿真地器件。SC1 CH3 和 LA1 D2、D3 留空。
+两路输入都接在各自的上拉电阻与开关之间。若错接到上拉电阻的电源端，闭合开关也无法拉低输入。SC1 和 LA1 的地脚都要接到 GND 网络，导线端点需与引脚吸附。SC1 CH3 和 LA1 D2、D3 留空。

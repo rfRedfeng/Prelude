@@ -8,7 +8,9 @@ import {
 	REQUEST_TOPIC_V1,
 	REQUEST_TOPIC_V2,
 	respond,
+	status,
 } from '../../src/automation.ts';
+import { sourceActive } from '../../src/source-simulation.ts';
 import { convert } from '../../src/board.ts';
 import { applySheetEdit, previewSheetEdit, SheetVersionMismatch } from '../../src/lab-experiment.ts';
 import { computeSheetVersion, summarizeConnections } from '../../src/lab-network.ts';
@@ -33,6 +35,7 @@ function mockWorkspace() {
 		closed: false,
 	};
 	const view = {
+		schematic: { parentProjectUuid: 'p', uuid: 'frame' },
 		raw,
 		source: board,
 		board,
@@ -320,8 +323,9 @@ function createInMemorySheet(t) {
 	const prev = globalThis.eda;
 	globalThis.eda = {
 		dmt_Project: { getCurrentProjectInfo: async () => ({ uuid: 'P1' }) },
-		dmt_SelectControl: { getCurrentDocumentInfo: async () => ({ documentType: 9, tabId: 'sim@P1' }) },
-		dmt_EditorControl: { getSplitScreenTree: async () => ({ tabs: [{ documentType: 9, tabId: 'sim@P1' }] }) },
+		dmt_Schematic: { getAllSchematicPagesInfo: () => [{ uuid: 'F1', parentSchematicUuid: 'parent' }] },
+		dmt_SelectControl: { getCurrentDocumentInfo: async () => ({ documentType: 1, uuid: 'F1', tabId: 'sch@P1', parentProjectUuid: 'P1' }) },
+		dmt_EditorControl: { getSplitScreenTree: async () => ({ tabs: [{ documentType: 1, uuid: 'F1', tabId: 'sch@P1', parentProjectUuid: 'P1' }] }) },
 		lib_LibrariesList: { getSystemLibraryUuid: async () => 'sys' },
 		sch_PrimitiveAttribute: { getAll: async () => [] },
 		sch_PrimitiveComponent: {
@@ -382,6 +386,10 @@ test('previewSheetEdit 与 applySheetEdit 支持活坐标接线、版本校验�
 	assert.deepEqual(preview.affectedRefs, ['R1', 'U1']);
 	assert.equal(components.size, 1);
 
+	const unsafe = await previewSheetEdit('P1', 'F1', [{ op: 'remove', ref: 'U1' }]);
+	assert.equal(unsafe.canApply, false);
+	assert.ok(unsafe.issues.some(line => line.includes('完整恢复')));
+
 	// Reject stale version without modifying the sheet.
 	await assert.rejects(
 		applySheetEdit('P1', 'F1', 'sv1-deadbeef-00000000', ops),
@@ -425,12 +433,38 @@ test('previewSheetEdit 与 applySheetEdit 支持活坐标接线、版本校验�
 	assert.ok(![...components.values()].some(c => c.ref === 'R2'));
 });
 
-test('status 返回配对同步字段 sync，respond 附带 ActionReceipt 回执', async (t) => {
+test('半离线工程从当前文档一次读取工程、图页和标签，缺失或切换后拒绝旧身份', { timeout: 1500 }, async t => {
+	const previous = globalThis.eda;
+	t.after(() => { globalThis.eda = previous; });
+	const page = { documentType: 1, uuid: 'f', parentProjectUuid: 'p', tabId: 'tab' };
+	let active = page, reads = 0, lookups = 0;
+	globalThis.eda = {
+		dmt_Project: { getCurrentProjectInfo() { lookups++; return new Promise(() => {}); } },
+		dmt_SelectControl: { getCurrentDocumentInfo() { reads++; return active; } },
+	};
+	assert.deepEqual(await status(), { project: 'p', source: 'f', frame: 'f', page: 'schematic' });
+	assert.equal(reads, 1);
+	assert.equal(await sourceActive(page), true);
+	assert.equal(reads, 2);
+	for (const patch of [{ tabId: 'other' }, { parentProjectUuid: 'other' }, { uuid: 'other' }]) {
+		active = { ...page, ...patch };
+		assert.equal(await sourceActive(page), false);
+	}
+	for (active of [undefined, { ...page, uuid: '' }, { ...page, parentProjectUuid: ' ' },
+		{ ...page, tabId: undefined }, { ...page, documentType: 3 }]) {
+		assert.equal((await status()).page, 'other');
+		assert.equal(await sourceActive(page), false);
+		assert.equal(await sourceActive(active), false);
+	}
+	assert.equal(lookups, 0);
+});
+
+test('status 返回直接联算字段 sync，respond 附带 ActionReceipt 回执', async (t) => {
 	const published = [];
 	const prev = globalThis.eda;
 	globalThis.eda = {
 		dmt_Project: { getCurrentProjectInfo: async () => ({ uuid: 'p' }) },
-		dmt_SelectControl: { getCurrentDocumentInfo: async () => ({ documentType: 9 }) },
+		dmt_SelectControl: { getCurrentDocumentInfo: async () => ({ documentType: 1, uuid: 'frame', tabId: 'tab', parentProjectUuid: 'p' }) },
 		sch_PrimitiveComponent: { getAll: async () => [{ getState_ComponentType: () => 'sheet', getState_PrimitiveId: () => 'frame', getState_OtherProperty: () => undefined }] },
 		sys_MessageBus: { publish: (topic, data) => published.push({ topic, data }) },
 	};
@@ -449,25 +483,9 @@ test('status 返回配对同步字段 sync，respond 附带 ActionReceipt 回执
 	assert.deepEqual(published[0].data.receipt, receipt);
 });
 
-test('重开配对仿真图可读取已核验的原图绑定，不要求重新转换', async (t) => {
-	const { view, remote } = mockWorkspace();
-	view.map = { ...view.map, direct: undefined, source: 'sch' };
-	view.raw = { ...view.raw, symbols: symbols(view.raw) };
-	const prev = globalThis.eda;
-	globalThis.eda = {
-		dmt_Project: { getCurrentProjectInfo: async () => ({ uuid: 'p' }) },
-		dmt_SelectControl: { getCurrentDocumentInfo: async () => ({ documentType: 9 }) },
-		sch_PrimitiveComponent: { getAll: async () => [{
-			getState_ComponentType: () => 'sheet', getState_PrimitiveId: () => 'frame',
-			getState_OtherProperty: () => ({ CosimPageV2: '1' }),
-		}] },
-	};
-	t.after(() => { globalThis.eda = prev; });
-	const read = method => remote.execute({ protocolVersion: 2, id: method, method, params: { frame: 'frame' } });
-	assert.equal((await read('status')).source, 'sch');
-	const { rows, models } = await read('bindings');
-	assert.equal(rows.length, view.raw.symbols.length);
-	assert.ok(rows.some(row => models.some(m => m.id === row.choice?.profile && m.category === 'led')));
+test('离开普通原理图后，旧页控制请求不得触发第二个运行', async () => {
+	const { view, remote, calls } = mockWorkspace();
 	view.active = async () => false;
-	await assert.rejects(read('bindings'), /图页已切换/);
+	await assert.rejects(remote.execute({ protocolVersion: 2, id: 'stale', method: 'start', params: { frame: 'frame' } }), /已切换/);
+	assert.deepEqual(calls, []);
 });

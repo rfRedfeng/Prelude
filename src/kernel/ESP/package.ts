@@ -5,6 +5,7 @@ import { checkImage, defaultTable, maxImage } from './c3-image.ts';
 import { EspProcessor } from './c3.ts';
 import { assembleEsp, writeEspFlash } from './flash-import.ts';
 import { parseEspManifest } from './flash-manifest.ts';
+import { espBusCapabilities, espBusLimits } from './peripherals.ts';
 import { c3Module, gpioTerminals, s3Adapter } from './profiles.ts';
 
 export { c3Module, s3Adapter };
@@ -65,8 +66,8 @@ export function espPackage(chip: EspChip): ProcessorPackage {
 		backend: {
 			api: 1, timing: 'functional', engine: engineFor(id, [chip]),
 			assets: [file + '.wasm', file + '.rom'],
-			capabilities: ['gpio.input', 'gpio.push-pull', 'gpio.pull', 'gpio.bitbang.i2c', 'gpio.bitbang.spi', 'spi2.master.mode0', 'spi2.dma.tx-rx', 'gpio.matrix', 'i2c0.master', 'uart1.8n1'],
-			limitations: ['功能计时，主控须同频', '硬件 I²C 仅支持控制器 0', 'UART1 仅支持非反相、无回环的 8N1 格式'],
+			capabilities: ['gpio.input', 'gpio.push-pull', 'gpio.pull', ...espBusCapabilities],
+			limitations: ['多主控须同频', ...espBusLimits],
 		},
 	};
 }

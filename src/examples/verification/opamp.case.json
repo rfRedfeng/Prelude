@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "name": "运放同相放大、反馈改值、输出饱和与恢复",
+  "steps": [
+    { "us": 1, "inputs": [], "checks": [
+      {"kind": "branch", "uid": "R1", "field": "drop", "min": 3.21, "max": 3.3899999999999997},
+      {"kind": "branch", "uid": "U1", "path": "VCC → OUT", "field": "ma", "min": 5, "max": 7}
+    ] },
+    { "us": 1, "inputs": [{"uid": "RF", "name": "ohms", "value": 5000}], "checks": [
+      {"kind": "branch", "uid": "R1", "field": "drop", "min": 2.3850000000000002, "max": 2.565}
+    ] },
+    { "us": 1, "inputs": [{"uid": "RF", "name": "ohms", "value": 30000}], "checks": [
+      {"kind": "branch", "uid": "R1", "field": "drop", "min": 4.8, "max": 4.9799999999999995}
+    ] },
+    { "us": 1, "inputs": [{"uid": "RF", "name": "ohms", "value": 10000}], "checks": [
+      {"kind": "branch", "uid": "R1", "field": "drop", "min": 3.21, "max": 3.3899999999999997}
+    ] }
+  ]
+}

@@ -21,7 +21,7 @@ svg{color:var(--blue);flex-shrink:0}
 #status[data-phase=running],.on{color:var(--green)}
 #status[data-phase=paused],#status[data-phase=stalled],#warning{color:#ffca76}
 #status[data-phase=blocked],.controller #tip.blocked{color:#ffad98}
-.controller #tip.blocked{padding:7px 9px;background:#412e2b;border-radius:4px;overflow-wrap:anywhere}
+.controller #tip.blocked{padding:7px 9px;background:#412e2b;border-radius:4px;overflow-wrap:anywhere;max-height:5.8em;overflow:auto}
 #file{margin:6px 0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#c0cbd6;font-family:Consolas,"Microsoft YaHei",monospace}
 #file.hint{font:11px/1.55 "Segoe UI","Microsoft YaHei",sans-serif;white-space:normal}
 #chip{overflow-wrap:anywhere}
@@ -40,6 +40,9 @@ svg{color:var(--blue);flex-shrink:0}
 #map{height:25px;padding:0 8px;color:#98d2ff;background:#23384a;border-color:#446783}
 #fields{margin-bottom:5px}
 #chipRow{min-width:0}
+#deviceConfig{flex:none;padding:2px 5px;font-size:11px}
+#portNote{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+#portNote.alert{color:#ffbf75}
 #pinGuide{flex:none;padding:0;width:22px;height:22px;border-radius:50%;border-color:transparent;color:#a5d6ff;background:none;font:16px/1 "Segoe UI Symbol",sans-serif}
 #pinGuide:hover{background:#23384a}
 #selectFile button{min-width:0;padding-inline:4px}
@@ -66,7 +69,7 @@ svg{color:var(--blue);flex-shrink:0}
 #flashMessage[data-ok=true]{color:var(--green)}
 #flashMessage:empty{display:none}
 body:not(.controller) #flash{display:none}
-.controller header:has(#flash[open]:not([hidden])) :is(#steps,#targetRow,#file,#tip,#firmwareSummary){display:none}
+.controller header:has(#flash[open]:not([hidden])) :is(#steps,#targetRow,#file,#tip:not(.blocked),#firmwareSummary){display:none}
 .controller header:has(#flash[open]:not([hidden])){overflow:auto;max-height:calc(100vh - 82px);scrollbar-width:thin}
 #selectFile #local{flex:1.3}
 #local{background:#1377d1;border-color:#248beb;color:white;font-weight:600}
@@ -145,7 +148,7 @@ body.logOnly #idfRows{font-size:13px;padding:10px 12px}
  body.logOnly #logNote{padding:0}
 }
 @media(max-height:520px){
- .controller:has(#firmware:not([hidden])) header :is(#steps,#targetRow,#tip,#file,#firmwareSummary){display:none}
+ .controller:has(#firmware:not([hidden])) header :is(#steps,#targetRow,#tip:not(.blocked),#file,#firmwareSummary){display:none}
 }
 @media(max-height:410px){
  .controller:has(#firmware:not([hidden])) header :is(#selectFile,#flash,#transport){display:none}
@@ -259,6 +262,7 @@ body.sensor #instance{padding:7px 9px}
  .controller footer .muted{display:flex;align-items:center;flex-wrap:wrap;column-gap:4px}
  .controller footer .muted br{display:none}
  .controller #firmware{gap:3px}
+ .controller #idfRows{min-height:60px}
 }
 @media(max-width:315px){.controller #file,.controller #local,.controller .controls{font-size:11px}.controller .pad{padding:4px 5px}}
 @media(max-height:345px){.controller #steps{display:none}}
@@ -294,7 +298,7 @@ nav{overflow-x:auto;scrollbar-width:thin}
 <header>
  <div class="row between"><div class="row" id="chipRow">
  <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 1v4m6-4v4M9 19v4m6-4v4M1 9h4m-4 6h4m14-6h4m-4 6h4M9 9h6v6H9z"/></svg>
- <strong id="chip">器件</strong><button id="pinGuide" hidden title="引脚与接线" aria-label="引脚与接线">ⓘ</button></div><span id="status" role="status">正在连接</span></div>
+ <strong id="chip">器件</strong><button id="pinGuide" hidden title="引脚与接线" aria-label="引脚与接线">ⓘ</button><button id="deviceConfig" hidden>仿真设置</button></div><span id="status" role="status">正在连接</span></div>
  <ol id="steps" aria-label="固件仿真步骤" hidden><li><b>1</b>导入固件</li><li><b>2</b>开始仿真</li><li><b>3</b>观察结果</li></ol>
  <div class="row controls" id="targetRow" hidden><span class="muted" id="originChip"></span><button id="map" disabled>更换主控 / 引脚</button></div>
  <div class="row controls" id="runActions" hidden>
@@ -317,7 +321,8 @@ nav{overflow-x:auto;scrollbar-width:thin}
  </details>
  <div id="transport" class="controls" hidden><button id="openClock">联算控制条</button><button id="wave">波形</button></div>
  <div id="busAddress" hidden style="color:var(--green);margin-top:5px;font-variant-numeric:tabular-nums"></div>
- <div id="tip"></div>
+ <div id="tip" role="status"></div>
+ <div id="portNote" hidden></div>
 </header>
 <nav role="tablist" aria-label="查看仿真数据"><button role="tab" aria-controls="pins" aria-selected="true">引脚</button><button id="debugTab" role="tab" aria-controls="debug" aria-selected="false" hidden>调试</button><button role="tab" aria-controls="firmware" aria-selected="false">固件日志</button><button role="tab" aria-controls="history" aria-selected="false">操作</button></nav>
 <main>
@@ -446,7 +451,7 @@ nav{overflow-x:auto;scrollbar-width:thin}
  </div>
 </section>
 <section id="history" role="tabpanel" hidden>
- <h3>插件操作记录</h3><small>本次配对的最近 100 条记录 · 本地时间 · 新到旧</small><div id="records"></div>
+ <h3>插件操作记录</h3><small>当前会话的最近 100 条记录 · 本地时间 · 新到旧</small><div id="records"></div>
 </section>
 </main>
 <footer><span class="muted">仿真时间<br><time id="clock">—</time></span><button id="step" disabled>单步</button><button id="unload" disabled>卸载固件</button></footer>
@@ -561,7 +566,7 @@ function phaseLabel(s){
 }
 let phase='empty',seen=Date.now(),last='',busy=false;
 const pinName=(s,io)=>s.terminalNames?.[io]??('IO'+io);
-let ownerUid;
+let ownerUid,transportScope;
 // File handles stay inside the chooser. Expose only firmware candidates
 // from this explicit selection and release them when assembly finishes.
 let buildSpec, buildOwner, dismissBuild;
@@ -763,6 +768,7 @@ for(const id of controls) $(id).onclick=()=>{
 };
 $('openClock').onclick=()=>command('clock');
 $('wave').onclick=()=>command('analyzer');
+$('deviceConfig').onclick=()=>{if(ownerUid)command({type:'deviceConfig',uid:ownerUid})};
 $('pinGuide').onclick=()=>{if(ownerUid)command({type:'pinGuide',uid:ownerUid})};
 let lastDevices='',lastLog='',lastChannels='';
 let draftRandomUid;
@@ -890,7 +896,7 @@ function plotSignals(s){
  c.fillStyle='#b9c3ce';c.fillText('事务',10,219);
  for(const f of frames){c.fillStyle=f.ack?'#e7b95e':'#ff8181';c.fillRect(x(f.simNs)-2,195,4,30);}
  if(times.length){c.fillStyle='#b9c3ce';c.fillText(stamp(t0),100,270);c.textAlign='right';c.fillText(stamp(t1),563,270);c.textAlign='left';}
- $('scopeNote').textContent=!s.taps.length?'停止后选择仿真图上已接线的引脚。':edges.length?'捕获 '+edges.length+' 个电平记录，含离散采样。黄色刻度表示模型事务。':'尚无 GPIO 边沿。硬件 I²C 可能只提供事务，无法还原逐位电平。';
+ $('scopeNote').textContent=!s.taps.length?'停止后选择原理图上已接线的引脚。':edges.length?'捕获 '+edges.length+' 个电平记录，含离散采样。黄色刻度表示模型事务。':'尚无 GPIO 边沿。硬件 I²C 可能只提供事务，无法还原逐位电平。';
  }
  $('scopeFrames').textContent=frames.slice(-16).reverse().map(f=>stamp(Number(f.simNs))+'  0x'+f.address.toString(16)+' '+(f.ack?'ACK':'NACK')+'  '+(f.direction==='write'||f.writeHex?'写 '+f.writeHex:'读 '+f.responseHex)+(f.acks?.length>1?'  '+f.acks.slice(1).map(a=>a?'✓':'N').join(' '):'')).join('\n')||'暂无配对总线事务';
  $('flow').replaceChildren(...frames.slice(-3).reverse().map(f=>el('div',!f.ack?'0x'+f.address.toString(16)+' · 地址未应答':(f.direction==='write'||f.writeHex)?s.ref+'  →  写 '+(f.writeHex||'地址')+'  →  0x'+f.address.toString(16):'0x'+f.address.toString(16)+'  →  '+f.readLen+' 字节  →  '+s.ref,'card')));
@@ -1141,7 +1147,7 @@ function renderDevices(s) {
  if(sensor?.uid!==draftRandomUid)draftRandomUid=undefined;
  const draftRandom=!!sensor&&draftRandomUid===sensor.uid&&!variation;
  const load=s.loads.find(p=>p.uid===s.selected);
- const sw=category==='switch'?s.switches?.find(p=>p.uid===s.selected):null;
+ const sw=['switch','inlet','rail','eload'].includes(category)?s.switches?.find(p=>p.uid===s.selected):null;
  const lamp=category==='led'&&s.leds.find(p=>p.uid===s.selected);
  const flash=storageChip;
  if(display){
@@ -1150,6 +1156,11 @@ function renderDevices(s) {
  }else if(sensor){
   $('tip').textContent='环境设置 · 最近 48 次变化　/　完整数据帧 '+(sensor.reads??0)+' 次';
   cards(sensor);
+ }else if(sw&&category!=='switch'){
+  const sample=active?s.branches?.find(p=>p.uid===s.selected):null;
+  $('tip').textContent='单击切换，双击查看。停机后在器件与引脚映射中保存初始设置。';
+  metrics([[category==='eload'?'负载':'供电',active?(sample?.status==='过流保护'?'过流已断开':sample?.status??(sw.closed?'接通':'断开')):'待启动'],
+   ['端电压',sample?unit(sample.drop,'V'):'—'],['电流',sample?unit(category==='eload'||sample.ma==null?sample.ma:-sample.ma,'mA'):'—']]);
  }else if(sw){
   const sample=active?s.branches?.find(p=>p.uid===s.selected):null;
   $('tip').textContent='切换触片通断会立即重算节点电压、电流与灯体状态。';
@@ -1164,18 +1175,28 @@ function renderDevices(s) {
  }else if(lamp){
   const sample=active?s.branches?.find(p=>p.uid===s.selected):null;
   const measured=sample?Number.isFinite(sample.drop)&&Number.isFinite(sample.ma):!s.integrated&&active&&Number.isFinite(lamp.ma);
-  $('tip').textContent='A 是阳极，K 是阴极。灯的亮灭取决于流过它的电流。';
-  metrics([['灯体状态',measured?(lamp.lit?'亮':'灭'):sample?'浮空':'待采样',measured?lamp.lit:undefined],
-   sample?['瞬时功率',unit(sample.mw,'mW')]:['支路电流',measured?unit(lamp.ma,'mA'):'—']]);
+  $('tip').textContent='A 为阳极，K 为阴极。亮度按最近 20 ms 内的平均正向电流显示。';
+  const level=lamp.visualBrightness??lamp.brightness;
+  metrics([['灯体亮度',measured?Math.round(level/255*100)+'%':sample?'浮空':'待采样',measured?level>0:undefined],
+   ['平均电流',measured?unit(lamp.meanMA??lamp.ma,'mA'):'—'],['瞬时电流',measured?unit(lamp.ma,'mA'):'—'],
+   ['瞬时功率',sample?unit(sample.mw,'mW'):'—']]);
+ }else if(category==='regulator'&&active&&s.branches?.find(p=>p.uid===s.selected&&p.status)){
+  const p=s.branches.find(p=>p.uid===s.selected&&p.status);
+  $('tip').textContent='行为模型 · 结温按 25 °C 环境和 80 K/W 热阻估算。';
+  metrics([['状态',p.status],['输入',unit(p.vin,'V')],['输出',unit(p.vout,'V')],['输出电流',unit(p.ma,'mA')],['损耗',unit(p.watts,'W')],['估算结温',unit(p.temperatureC,'°C')]]);
+ }else if(['highside','inductor','capacitor','timer','diode','regulator','mosfet','npn','buck','boost','opamp'].includes(category)){
+  $('tip').textContent='电流以箭头为正方向。负功率表示该支路正在向外释放能量。';
+  const rows=active?(s.branches||[]).filter(p=>p.uid===s.selected):[];
+  metrics(rows.flatMap(p=>[[p.path+' 压降',unit(p.drop,'V')],[p.path+' 电流',unit(p.ma,'mA')]]));
  }else{
   $('tip').textContent='器件信息来自已核验的原理图。';
   $('cards').replaceChildren();
  }
- const signature=JSON.stringify([s.coupled,active,sw?.closed,load?.r,s.devices,s.selected,variation,draftRandom,variation?null:sensor?.inputs]);
+ const signature=JSON.stringify([s.coupled,active,sw?.closed,sw?.power,sw&&s.branches?.find(p=>p.uid===s.selected)?.status,load?.r,s.devices,s.selected,variation,draftRandom,variation?null:sensor?.inputs]);
  const hint=$('inputTiming');
  if(hint)hint.textContent=adjustmentHint(s,adjustmentLocked);
  for(const control of $('device').querySelectorAll('[data-adjust]'))
-  control.disabled=adjustmentLocked||control.dataset.atLimit==='true';
+  control.disabled=adjustmentLocked||control.dataset.atLimit==='true'||(control.dataset.live==='true'&&!active);
  if(variation&&lastDevices===signature){
   for(const [i,field] of sensor.inputs.entries()){
    const live=$('live'+i);
@@ -1189,12 +1210,25 @@ function renderDevices(s) {
  if(!selected)return;
  detail.replaceChildren(el('small',selected.reason));
  if(sw){
-  const row=el('div','','row'),btn=el('button',sw.closed?'断开开关':'闭合开关');
+  const tripped=active&&s.branches?.some(p=>p.uid===s.selected&&p.status==='过流保护');
+  const row=el('div','','row'),btn=el('button',tripped?'解除保护':category==='switch'?(sw.closed?'断开开关':'闭合开关'):sw.closed?'断开':'接通');
   btn.dataset.adjust='';
+  btn.dataset.live='true';
   btn.disabled=adjustmentLocked||!active;
   btn.onclick=()=>command({type:'switch',uid:selected.uid,closed:!sw.closed});
-  row.append(el('span',active?(sw.closed?'当前闭合':'当前断开'):'启动后可切换'),btn);
+  row.append(el('span',active?(tripped?'过流保护，解除后再接通':sw.closed?'当前闭合':'当前断开'):'启动后可切换'),btn);
   detail.append(row);
+  if(active&&sw.power){
+   const key=category==='eload'?'value':'volts', field=el('input',''),apply=el('button','本次应用');
+   Object.assign(field,{type:'number',step:'any',required:true,value:sw.power[key]});
+   field.style.width='100px';
+   const label=key==='volts'?'电压 V':sw.power.mode==='CC'?'负载 mA':sw.power.mode==='CR'?'负载 Ω':'负载 W';
+   field.setAttribute('aria-label',label);
+   apply.onclick=()=>{if(field.reportValidity())command({type:'input',uid:selected.uid,name:key,value:field.valueAsNumber})};
+   for(const item of [field,apply]){item.dataset.adjust='';item.disabled=adjustmentLocked;}
+   const setting=el('div','','row');
+   setting.append(el('span',label),field,apply);detail.append(setting);
+  }
   return;
  }
  if(load?.r){
@@ -1205,7 +1239,7 @@ function renderDevices(s) {
   for(const control of [input,apply]) { control.dataset.adjust='';control.disabled=adjustmentLocked; }
   apply.onclick=()=>{if(input.reportValidity())command({type:'electrical',uid:selected.uid,value:input.valueAsNumber})};
   row.append(el('span','阻值'),input,el('span','Ω'),apply);
-  detail.append(row,el('small',s.standalone?'调整联算电阻，下一步生效。重新转换恢复图纸值。':'仅调整本次配对的直流模型，重新转换后恢复图纸阻值。'));
+  detail.append(row,el('small',s.standalone?'调整联算电阻，下一步生效。重新加载后恢复图纸值。':'仅调整当前会话的直流模型，重新读取原理图后恢复图纸阻值。'));
  }
 
  if(display){
@@ -1336,20 +1370,22 @@ function renderHistory(s){
  }
 }
 const runActions=['startPrelude','pausePrelude','resumePrelude','stopPrelude'];
-for(const action of runActions)$(action).onclick=()=>command({type:'transport',uid:ownerUid,action});
+for(const action of runActions)$(action).onclick=()=>{
+ if(transportScope&&ownerUid)command({type:'transport',...transportScope,uid:ownerUid,action});
+};
 function guide(s){
  $('runActions').hidden=!s.integrated;
- $('startPrelude').disabled=!s.file||s.connected||s.hostActive||!!s.controllers?.some(c=>!c.file);
+ const blocked=s.integrated&&!s.connected&&!s.hostActive&&s.emptyValues?.length>0;
+ $('startPrelude').disabled=!s.file||s.connected||s.hostActive||blocked||!!s.controllers?.some(c=>!c.file);
  $('pausePrelude').disabled=!s.hostActive||s.paused;
  $('resumePrelude').disabled=!s.hostActive||!s.paused;
  $('stopPrelude').disabled=!s.hostActive;
  const running=s.phase==='running'||s.phase==='paused';
  const locked=s.connected||(s.integrated&&s.hostActive);
- const blocked=s.integrated&&!locked&&!running&&s.emptyValues?.length>0;
  const stage=running&&(s.us>0||s.debug)?2:s.file?1:0;
  $('steps').hidden=!s.integrated||blocked;
  $('steps').children[1].lastChild.textContent=s.debugEnabled?'运行或调试':'开始仿真';
- $('tip').classList.toggle('blocked',!!blocked);
+ $('tip').classList.toggle('blocked',!!(blocked||s.fault||s.stalled||(s.hostActive&&!s.coupled)));
  for(const [i,step] of [...$('steps').children].entries()){
   step.classList.toggle('done',i<stage);
   if(i===stage)step.setAttribute('aria-current','step');
@@ -1375,7 +1411,7 @@ function guide(s){
  $('local').title=buildSpec?'可选择单个合并包，或同时选择引导程序、分区表和应用程序':s.imageLabel||'';
  $('local').disabled=locked||!!dismissBuild;
  $('firmwareSummary').hidden=!s.firmwareSummary&&!s.flashFault;
- $('firmwareSummary').textContent=s.flashFault?'本机 Flash 校验失败，请先清除，再导入完整固件。':s.firmwareSummary||'';
+ $('firmwareSummary').textContent=s.flashFault?'本机 Flash 校验失败。请先备份原始镜像，再清除这颗主控的 Flash 并导入完整固件。':s.firmwareSummary||'';
  $('firmwareSummary').style.color=s.flashFault?'#ffca76':'';
  const key=s.flashSaved||s.flashFault?JSON.stringify([s.mcuUid,s.file,s.firmwareSummary]):'';
  if(key!==eraseKey||locked){eraseKey=key;cancelErase();}
@@ -1386,12 +1422,12 @@ function guide(s){
   const refs=s.emptyValues.slice(0,4).join('、')+(s.emptyValues.length>4?' 等 '+s.emptyValues.length+' 个器件':'');
   $('status').textContent='检查图页';
   $('status').dataset.phase='blocked';
-  $('tip').textContent=refs+' 的“值”为空。请补全该属性'+(s.direct?'':'或从原图更新仿真页')+'，再点底部「检查 ERC」。';
+  $('tip').textContent=refs+' 的“值”为空。请在原理图中补全参数，再到「Prelude → 原理图 → 器件与引脚映射」校验并应用。';
  }
  else if(s.fault)$('tip').textContent='仿真异常 · '+s.fault.message;
- else if(s.hostActive&&!s.coupled)$('tip').textContent='联算未启动，请点Prelude 菜单停止并检查绑定。';
+ else if(s.hostActive&&!s.coupled)$('tip').textContent='联算未启动，请在「Prelude → 运行」停止并检查固件与接线。';
  else if(!running&&s.controllers?.some(c=>!c.file))$('tip').textContent='还需导入固件 · '+s.controllers.filter(c=>!c.file).map(c=>c.ref).join('、');
- else if(s.stalled)$('tip').textContent='仿真时间已至少 3 秒没有变化。请确认图页在前台，点Prelude 菜单暂停再继续。';
+ else if(s.stalled)$('tip').textContent='仿真时间已至少 3 秒没有变化。请回到当前原理图，用联算控制条暂停再继续。';
  else $('tip').textContent='';
 }
 // Read only the current snapshot. A pin filter is local to this MCU's frame.
@@ -1441,7 +1477,7 @@ function watchValues(s,d){
  if(load&&!rows.length)rows.push(load);
  const light=s.leds?.find(x=>x.uid===d.uid);
  if(light&&Number.isFinite(light.ma)&&(!rows.length||Number.isFinite(rows[0].drop))){
-  add('state','状态',light.lit?'亮':'灭');
+  add('state','灯体亮度',Math.round((light.visualBrightness??light.brightness)/255*100)+'%');
   if(!rows.length)add('ma','电流',unit(light.ma,'mA'));
  }
  const display=s.displays?.find(x=>x.uid===d.uid);
@@ -1590,8 +1626,8 @@ function showMeasurements(s,sampled){
 const debugHex=(n,width=8)=>n.toString(16).toUpperCase().padStart(width,'0');
 let debugPrevious,debugCurrent,debugOwner,debugSample,debugFile,debugMemoryAt;
 function debugCommand(action){
- if(!debugOwner||ownerUid!==debugOwner||busy)return;
- const request={type:'transport',uid:ownerUid,action};
+ if(!debugOwner||ownerUid!==debugOwner||busy||!transportScope)return;
+ const request={type:'transport',...transportScope,uid:ownerUid,action};
  if(!$('debugCoreRow').hidden&&(action==='instruction'||action==='runToPC'))request.core=Number($('debugCore').value);
  $('debugError').textContent='';
  if(action==='runToPC'||action==='debugMemory'){
@@ -1680,7 +1716,7 @@ function showDebug(s){
  $('debugLive').hidden=!data;
  if(data)$('clock').textContent=data.us.toFixed(4)+' µs';
  $('debugState').textContent=s.debugEdited?'接线已更改，请停止后重新启动。':
-  !s.file?'请先在上方导入当前主控的固件。':s.phase==='running'?(s.followHost?'点「暂停」后查看寄存器。':'点「暂停」，即可查看寄存器和执行单条指令。'):
+  !s.file?'请先在上方导入当前主控的固件。':s.phase==='running'?'点「暂停」，即可查看寄存器和执行单条指令。':
   ready?'使用本页接线和当前固件，从第一条指令前暂停。':data?'':'请检查图页和固件，或停止当前仿真。';
  if(!data)return;
  $('debugAddress').placeholder=data.ram?'0x'+debugHex(data.ram.start):'十六进制地址';
@@ -1729,17 +1765,20 @@ function render(s) {
   renderFirmware({});
  }
  ownerUid=selected;
+ transportScope=selected?{project:s.project,frame:s.frame,runId:s.runId??null}:undefined;
  const own=s.controllers?.find(c=>c.uid===selected);
  const source=s.controllers?own:selected&&selected===s.mcuUid?s:undefined;
  $('pinGuide').hidden=!(s.direct&&ownerUid&&source);
  $('pinGuide').disabled=false;
+ $('logWindow').disabled=!source;
  if(source&&!s.compact&&!$('firmware').hidden)renderFirmware({...source,startedAt:s.startedAt});
  if(logOnly){
-  seen=Date.now();
+  if(source)seen=Date.now();
   phase=s.phase;
   return;
  }
  if(!selected)return;
+ $('tip').classList.remove('blocked');
  const device=s.sensors?.find(c=>c.uid===selected);
  if(device)s={...s,sensor:device,variation:s.variations?.[selected]};
  if(own){
@@ -1748,6 +1787,18 @@ function render(s) {
   s={...s,...own,mcuUid:selected,connections,phase};
  }
  s={...s,selected};
+ const part=s.devices.find(d=>d.uid===selected);
+ $('deviceConfig').hidden=!(part&&s.direct&&!s.connected&&!s.hostActive&&s.runState==='idle'&&!s.wiringEdited);
+ const notes=part&&!s.wiringEdited?(s.portWarnings||[]).filter(m=>m.startsWith(part.ref+' · ')):[];
+ const alarm=notes.length>0;
+ const peak=part&&!s.wiringEdited&&s.portHistory?.reverse.find(r=>r.ref===part.ref);
+ const delta=part&&!s.wiringEdited&&s.portHistory?.differential.find(r=>r.ref===part.ref);
+ if(peak&&!notes.some(m=>m.includes('倒灌超限')))
+  notes.push(peak.path+' 回流峰值 '+Number(peak.ma.toPrecision(5))+' mA'+(peak.limit==null?'（未设限）':'（允许 '+peak.limit+' mA）'));
+ if(delta&&!peak)notes.push('OUT 高于 '+(delta.reference||'IN')+' 的最大压差 '+Number(delta.delta.toPrecision(5))+' V，模型未计算反向电流。');
+ $('portNote').hidden=!notes.length;
+ $('portNote').classList.toggle('alert',alarm);
+ $('portNote').textContent=notes.join(' · ');
 
  seen=Date.now();
  busy=false;
@@ -1782,10 +1833,8 @@ function render(s) {
  $('openClock').hidden=!!s.integrated;
  $('transport').style.gridTemplateColumns=s.integrated?'1fr':'';
  $('openClock').disabled=$('wave').disabled=false;
- let instruction='点控制条「开始联算」，运行后可暂停或单步采样。';
- if(s.hostPaused) instruction=s.coupled?'用控制条暂停或继续，点Prelude 菜单停止结束。':'保持官方暂停，点控制条「开始联算」。';
- else if(s.nativeLights) instruction='请点官方暂停，再从控制条开始联算。';
- else if(s.hostActive) instruction=s.followHost?'请先停止当前图页的联算。':'请先在主控面板停止联算。';
+ let instruction='点联算控制条的「开始」，运行后可暂停或单步采样。';
+ if(s.hostActive) instruction='请在 Prelude 联算控制条或主控面板停止联算。';
  else if(!active) instruction='请先导入固件。';
  else if(s.coupled) instruction=s.paused?'联算已暂停。可单步采样，或点控制条「继续」。':'当前显示电气求解的读数。可用控制条暂停。';
  if(!s.integrated)$('tip').textContent=s.standalone?instruction:tip;
@@ -1817,12 +1866,22 @@ const subscription=bus.subscribe('prelude-telemetry-v1',render);
 function poll() {
  if(document.hidden)return;
  command({type:'poll',logs:!$('firmware').hidden||!$('history').hidden});
- if(Date.now()-seen>2800&&!busy) {
+ if(Date.now()-seen>2800) {
+  transportScope=undefined;
+  if(logOnly){
+   $('idfFile').textContent=$('idfFile').title='连接中断，请重新打开主控的固件日志';
+   $('txt').disabled=$('jsonl').disabled=true;
+   return;
+  }
   if(memoryOpen){memoryRun=undefined;clearMemory('连接已断开，请重新打开器件。');}
   $('status').textContent='未连接';
+  $('status').dataset.phase='blocked';
   $('clock').textContent='—';
-  $('tip').textContent='数据已停止更新。请回到仿真图双击器件。工程副本可从原图更新。';
-  $('flashControls').disabled=$('build').disabled=true;
+  $('tip').classList.add('blocked');
+  $('tip').textContent='数据已停止更新。请回到原理图双击器件。';
+  $('flashControls').disabled=$('build').disabled=$('logWindow').disabled=$('txt').disabled=$('jsonl').disabled=true;
+  $('generatorApply').disabled=$('generatorTrigger').disabled=true;
+  for(const control of $('device').querySelectorAll('[data-adjust]'))control.disabled=true;
   for(const id of [...controls,...runActions,'openClock','wave','pinGuide','debugStart','instruction','debugStop','debugRead','debugRun']) $(id).disabled=true;
  }
 }

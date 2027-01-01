@@ -3,8 +3,6 @@ import type { SramRequest } from './readings.ts';
 import type { Choices } from './bindings.ts';
 import type { Image } from './firmware.ts';
 import { targets } from './firmware.ts';
-import { hasLabController } from './lab-parts.ts';
-import { readPage } from './sheet.ts';
 
 export const PROTOCOL_VERSION = 2;
 export const REQUEST_TOPIC_V2 = 'prelude-request-v2';
@@ -37,15 +35,14 @@ export interface Request {
 	actionId?: string;
 	origin?: Origin;
 	method:
-		| 'status' | 'place_thermal' | 'convert' | 'bindings' | 'apply'
+		| 'status' | 'place_thermal' | 'bindings' | 'apply'
 		| 'preflight' | 'firmware' | 'start' | 'pause' | 'resume' | 'advance'
 		| 'page_debug' | 'input' | 'result' | 'stop' | 'cancel_upload' | 'close_page'
-		| 'open' | 'capture' | 'samples' | 'sheet_preview' | 'sheet_apply';
+		| 'analysis' | 'open' | 'capture' | 'samples' | 'sheet_preview' | 'sheet_apply';
 	params: {
+		analysis?: Record<string,unknown>;
 		frame?: string;
 		project?: string;
-		source?: string;
-		manual?: boolean;
 		example?: string;
 		offset?: number;
 		size?: number;
@@ -104,24 +101,19 @@ export class Upload {
 	}
 }
 
-export async function status() {
-	const project = (await eda.dmt_Project.getCurrentProjectInfo())?.uuid;
-	const doc = await eda.dmt_SelectControl.getCurrentDocumentInfo();
-	if (doc?.documentType === 1)
-		return { project, source: doc.uuid, page: 'schematic' };
-	if (!project || (doc?.documentType != null && doc.documentType !== 9))
-		return { project, page: 'other' };
-	const items = await eda.sch_PrimitiveComponent.getAll();
-	const frame = items.find(i => i.getState_ComponentType() === 'sheet')?.getState_PrimitiveId();
-	const props = items.map(p => p.getState_OtherProperty?.()).filter(Boolean);
-	return { project, frame, page: props.some(p => p?.CosimDraft) ? 'draft' : props.some(p => p?.CosimPageV2) ? 'paired' : hasLabController(items) ? 'lab' : 'unpaired' };
+// The selected document already carries its owning project. A separate
+// project lookup can hang in semi-offline projects or race a tab switch.
+export function isSchematic(doc?: IDMT_EditorDocumentItem): doc is IDMT_EditorDocumentItem & { parentProjectUuid: string } {
+	return doc?.documentType === 1 && [doc.parentProjectUuid, doc.uuid, doc.tabId]
+		.every(id => typeof id === 'string' && id.trim().length > 0);
 }
 
-export async function authorizedSource(q: Request) {
-	const page = await readPage();
-	if (!q.params.project || q.params.project !== page.parentProjectUuid || q.params.source !== page.uuid || q.method !== 'convert')
-		throw new Error('当前工程或原图与请求不一致，请重新读取状态');
-	return page;
+export async function status() {
+	const doc = await eda.dmt_SelectControl.getCurrentDocumentInfo();
+	const project = doc?.parentProjectUuid;
+	if (isSchematic(doc))
+		return { project, source: doc.uuid, frame: doc.uuid, page: 'schematic' };
+	return { project, page: 'other' };
 }
 
 export async function respond(
@@ -158,6 +150,7 @@ export async function respond(
 export function installRemote(
 	run: (request: Request) => Promise<void>,
 	readLegacyStatus?: () => Promise<Record<string, unknown>>,
+	interrupt?: (request: Request) => void,
 ) {
 	let pending = Promise.resolve();
 	eda.sys_MessageBus.subscribe(REQUEST_TOPIC_V2, (q: Request) => {
@@ -168,6 +161,11 @@ export function installRemote(
 			protocolVersion: q.protocolVersion ?? PROTOCOL_VERSION,
 			actionId: q.actionId ?? q.params.actionId ?? q.id,
 		};
+		// The host may await message-bus subscribers. Signal a running sweep now,
+		// while keeping the actual operation and its receipt in the serial queue.
+		if (normalized.protocolVersion === PROTOCOL_VERSION && (normalized.method === 'stop'
+			|| (normalized.method === 'analysis' && normalized.params.analysis?.op === 'disable')))
+			interrupt?.(normalized);
 		const result = pending.then(() => run(normalized));
 		pending = result.catch(() => {});
 		return result;

@@ -1,0 +1,55 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<style>
+*{box-sizing:border-box}body{height:100vh;margin:0;background:#20262e;color:#e6edf4;font:13px/1.45 "Microsoft YaHei",sans-serif;display:flex;flex-direction:column}
+header,footer{padding:10px 13px}header{background:#29323c}header div,.line{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+#unit{font-weight:700;color:var(--accent)}small,footer{font-size:12px;color:#bdcbd7}input{width:100%;margin-top:8px;background:#192028;color:inherit;border:1px solid #506171;padding:6px 8px;border-radius:4px}
+main{overflow:auto;flex:1;scrollbar-gutter:stable}article{padding:9px 13px;border-bottom:1px solid #364351}b,small{overflow-wrap:anywhere}
+strong{white-space:nowrap;font-size:15px;font-variant-numeric:tabular-nums;color:var(--t)}i{display:block;background:#35424e;height:3px;border-radius:3px;margin:6px 0}i:after{content:"";display:block;width:var(--w);height:100%;background:var(--t)}
+footer{border-top:1px solid #3e4955}p{padding:0 13px;color:#bfcedb}
+</style>
+<header><div><span id="unit"></span><span id="status">等待原理图</span></div><input id="filter" aria-label="筛选" placeholder="查找网络、器件或支路"></header>
+<main id="rows"></main><footer id="legend"></footer>
+<script>
+const view='voltage';
+const config={
+ voltage:['V','对地电压','#65c2ff','相对 GND。负值低于参考地，浮空或未知显示 —。'],
+ current:['mA','瞬时电流','#48dfc0','按箭头方向为正，负值表示反向。未计量的支路不推算电流。'],
+ power:['mW','瞬时功率','#ffd078','P = 压降 × 电流。正值吸收，负值送出。只列可识别支路，不代表整机功耗。']
+};
+const [unit,label,color,legend]=config[view],get=id=>document.getElementById(id),bus=eda.sys_MessageBus;
+document.body.style.setProperty('--accent',color);
+get('unit').textContent=label+' · '+unit;
+get('legend').textContent=legend+' 条长按可见读数绝对值归一。';
+const add=(p,k,t)=>{const e=document.createElement(k);if(t!==undefined)e.textContent=t;p.append(e);return e};
+let data,seen=Date.now();
+function draw(){
+ const state=data?.state,status={running:'运行中',paused:'已暂停',idle:'待开始',inactive:'图页失效',lost:'已断开'};
+ const live=state==='running'||state==='paused';
+ get('status').textContent=(status[state]||'等待读数')+(live?' · '+(data.us/1000).toFixed(3)+' ms':'');
+ const query=get('filter').value.trim().toLowerCase();
+ const rows=(live?data.rows:[])?.filter(r=>(r.title+' '+r.route).toLowerCase().includes(query))||[];
+ const max=rows.reduce((m,r)=>Math.max(m,Math.abs(r.value||0)),0);
+ const list=get('rows'),out=document.createDocumentFragment(),scroll=list.scrollTop;
+ if(!rows.length)add(out,'p',data?.tip||(live?'未找到对应测点':state==='inactive'?'请返回当前原理图':'请在原理图启动联算'));
+ for(const r of rows){
+  const valid=Number.isFinite(r.value),row=add(out,'article');
+  row.style.setProperty('--t',!valid?'#b1bec9':r.value<0?'#ff9b89':color);
+  row.style.setProperty('--w',(max&&valid?Math.abs(r.value)/max*100:0)+'%');
+  const top=add(row,'div');top.className='line';
+  add(top,'b',r.title);
+  add(top,'strong',valid?Number(r.value.toPrecision(5))+' '+unit:'—');
+  add(row,'i');const foot=add(row,'div');foot.className='line';
+  add(foot,'small',r.route);add(foot,'small',r.detail);
+ }
+ list.replaceChildren(out);list.scrollTop=scroll;
+}
+get('filter').oninput=draw;
+const sub=bus.subscribe('prelude-'+view+'-state-v1',msg=>{data=msg;seen=Date.now();draw()});
+function poll(){
+ if(document.hidden)return;
+ if(Date.now()-seen>3400){data={state:'lost',tip:'等待原理图响应，请确认当前图页'};draw()}
+ bus.publish('prelude-'+view+'-request-v1',{op:'ready'});
+}
+const timer=setInterval(poll,500);poll();
+window.addEventListener('pagehide',()=>{clearInterval(timer);sub.cancel()},{once:true});
+</script></html>

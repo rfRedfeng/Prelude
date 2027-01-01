@@ -1,9 +1,12 @@
-import type { NativePage } from './native.ts';
 import type { Frame } from './port-engine.ts';
 import type { Simulation } from './session.ts';
 import { bindPorts } from './port-engine.ts';
 
-export function planSession(view: NativePage) {
+// Used only by the archived instrument trace reader.
+export function planSession(view: {
+	board: Parameters<typeof bindPorts>[1]; measured: number[]; connected: boolean;
+	ownsOutput: boolean; paused: boolean; xml: string; resistorOrder: string[];
+}) {
 	const { board, measured } = view;
 	if (!view.connected || (!view.ownsOutput && !view.paused) || !measured.length)
 		throw new Error('请在 GPIO 上接入原生探针或示波器再启动');

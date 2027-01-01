@@ -33,9 +33,9 @@ export async function openClock() {
 	if (await frame.isIFrameAlreadyExist(clockId) && await frame.showIFrame(clockId))
 		return true;
 	const viewport = eda.sys_Window.getViewportSize();
-	const width = Math.min(340, viewport.width - 24);
-	return frame.openIFrame('/iframe/clock.html', width, 52, clockId, {
-		title: '嵌入式联算',
+	const width = Math.min(525, viewport.width - 24);
+	return frame.openIFrame('/iframe/clock.html', width, width < 424 ? 86 : 58, clockId, {
+		title: 'Prelude · 原理图联算',
 		grayscaleMask: false,
 		minimizeButton: true,
 		minimizeStyle: 'collapsed',

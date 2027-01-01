@@ -172,3 +172,29 @@ export function displayLayout(board: Board): Map<string, DisplayPlacement> {
 	}
 	return result;
 }
+
+// A compiled board belongs to one wiring revision. Share the very same
+// placement between the screen renderer and the optional wire annotations.
+const placements = new WeakMap<Board, ReadonlyMap<string, DisplayPlacement>>();
+export function screenPositions(board: Board) {
+	let layout = placements.get(board);
+	if (!layout) {
+		layout = displayLayout(board);
+		placements.set(board, layout);
+	}
+	return layout;
+}
+
+export function screenAreas(board: Board) {
+	const areas: Box[] = [];
+	const layout = screenPositions(board);
+	for (const part of board.parts) {
+		const p = layout.get(part.uid);
+		const shape = displayGeometry.get(part.profile);
+		if (!p || !shape) continue;
+		const w = (p.xx ? shape.width : shape.height) / 2;
+		const h = (p.yy ? shape.height : shape.width) / 2;
+		areas.push(rect(p.x, p.y, w + 4, h + 4));
+	}
+	return areas;
+}

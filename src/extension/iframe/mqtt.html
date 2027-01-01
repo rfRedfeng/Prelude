@@ -479,7 +479,7 @@ function records(events,running){
   item.append(el('time',Number(event.ms).toFixed(1)),el('b',labels[event.type]||'事件'),detail);
   return item;
  });
- if(!rows.length)rows.push(el('li',running?'等待连接器事件':'导入主控固件后，点击图页顶部的开始按钮。\n连接器无需加载固件。','empty'));
+ if(!rows.length)rows.push(el('li',running?'等待连接器事件':'导入主控固件后，点击 Prelude 联算控制条的开始按钮。\n连接器无需加载固件。','empty'));
  log.replaceChildren(...rows);
  if(old>0)log.scrollTop=old;
 }

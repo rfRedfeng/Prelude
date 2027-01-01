@@ -10,9 +10,9 @@ export function installF429(env: ModelEnvironment = legacyEnvironment) {
 	const backend: EnginePackage = {
 		api: 1, timing: 'functional', engine: f429Engine, assets: ['stm32f429.wasm'],
 		capabilities: ['debug.registers', 'debug.sram', 'debug.step', 'svc', 'gpio.input', 'gpio.push-pull',
-			'gpio.open-drain', 'gpio.pull', 'rcc.pll', 'irq.exti', 'systick', 'usart1', 'tim3.pwm', 'iwdg', 'rtc', 'adc1.temperature'],
+			'gpio.open-drain', 'gpio.pull', 'rcc.pll', 'irq.exti', 'systick', 'usart1', 'tim3.pwm', 'iwdg', 'rtc', 'adc1.temperature', 'adc1.external', 'pid.mailbox.v1'],
 		limitations: ['整数 Thumb 教学子集，无 FPU、CCM 和 DMA', '每条指令一拍，外部高速时钟设为 25 MHz',
-			'仅覆盖课程使用的外设与复用路径，温度为模型输入，非样机测量'],
+			'ADC1 外部通道 0～15，单通道软件触发，统一以实际 VDD 为参考'],
 	};
 	env.installProcessor({ device, target, backend });
 	installF4Variants(env, backend);

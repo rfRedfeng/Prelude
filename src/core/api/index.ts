@@ -8,6 +8,7 @@ import { isAssetId } from '../registry/resources.ts';
 import { bootProcessors, freeProcessors, validateImages } from '../runtime/boot.ts';
 import { advanceInstructions, inspectClock, inspectCore, readRam } from '../runtime/debug.ts';
 import { Peripherals } from '../runtime/peripherals.ts';
+import { circuitClock } from '../scheduler/processors.ts';
 import { initialState, TimedEngine } from '../runtime/engine.ts';
 import { createNodalSolver } from '../solver/index.ts';
 import { withPower } from '../measurement/power.ts';
@@ -116,7 +117,7 @@ export function createAssembler({ models, drivers = new Map<string, DeviceDriver
 			engines.set(part.uid, engine);
 			for (const id of pkg.assets) await read(id);
 		}
-		validateImages(board, models, images);
+		if (!board.analog) validateImages(board, models, images);
 		return { ...assembled, devices, images, engines, read };
 	}
 
@@ -127,8 +128,8 @@ export function createAssembler({ models, drivers = new Map<string, DeviceDriver
 
 	async function createSession(experiment: Experiment, options: SessionOptions = {}) {
 		const { board, electrical, images, engines, read, devices } = await prepare(experiment);
-		const cpus = await bootProcessors(board, models, images, read, engines);
-		const cpu = cpus.get(board.mcu.uid)!;
+		const cpus = board.analog ? new Map<string, ReturnType<typeof circuitClock>>() : await bootProcessors(board, models, images, read, engines);
+		const cpu = board.analog ? circuitClock() : cpus.get(board.mcu.uid)!;
 		const bus = new Peripherals();
 		const adapters = new Map<string, ReturnType<DeviceDriver['install']>>();
 		const sink: RuntimeSink = { state: initialState(), recorder: options.recorder };
@@ -168,6 +169,7 @@ export function createAssembler({ models, drivers = new Map<string, DeviceDriver
 		function setInput({ uid, name, value }: Input) {
 			ready();
 			if (name === 'closed' && typeof value === 'boolean') engine.setContact(uid, value);
+			else if (typeof value === 'number' && board.parts.some(p => p.uid === uid && p.power)) engine.setPower(uid, name, value);
 			else if (name === 'ohms' && typeof value === 'number') engine.setLoad(uid, value);
 			else if (cpus.get(uid)?.setInput?.(name, value) !== true && adapters.get(uid)?.set?.(name, value) !== true) throw Error('无效激励 ' + uid + '.' + name);
 		}

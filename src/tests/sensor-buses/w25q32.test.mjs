@@ -13,7 +13,7 @@ function flash() {
   const { definition } = w25q32;
   const part = { uid: 'memory', ref: 'FL1', profile: definition.id, nets: ['', ...definition.pins.map(p => p.role)] };
   const chip = mountPinModule(bus, part, w25q32, 1, () => definition);
-  const v = new Map([['3V3', 3.3]]);
+  const v = new Map([['3V3', 3.3], ['VDD', 3.3], ['GND', 0]]);
   const net = { v, digital: name => v.get(name) > 1.65, voltage: name => v.get(name) ?? null };
   let tick = 0;
   function pins(cs, clock, mosi) {
@@ -40,7 +40,12 @@ function flash() {
     bus.observe(tick, net);
     assert.equal(bus.next, Infinity);
   }
-  return { chip, bus, transfer, finish };
+  const current = () => {
+    const pads = [];
+    bus.stamp(pads);
+    return 3300 / pads.find(b => b.a === 'VDD' && b.b === 'GND').r;
+  };
+  return { chip, bus, transfer, finish, pins, current };
 }
 
 test('W25Q32JV · only aligned page starts are accepted, with detached bytes', () => {
@@ -126,4 +131,23 @@ test('W25Q32JV · preserve the last programmed page across erases and isolate fr
     assert.equal(other.inspectPage(0, true), undefined);
     assert.deepEqual(other.inspectPage(0), { address: 0, bytes: erased() });
   }
+});
+
+test('W25Q32JV · 片选、编程、擦除及返回待机的负载随调度切换', () => {
+  const { transfer, pins, finish, current } = flash();
+  assert.equal(current(), 0.01);
+  pins(1, 0, 0);
+  pins(0, 0, 0);
+  assert.equal(current(), 4);
+  pins(1, 0, 0);
+  transfer(6);
+  transfer(2, 0, 0, 0, 0x55);
+  assert.equal(current(), 15);
+  finish();
+  assert.equal(current(), 0.01);
+  transfer(6);
+  transfer(0x20, 0, 0, 0);
+  assert.equal(current(), 25);
+  finish();
+  assert.equal(current(), 0.01);
 });

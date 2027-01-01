@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "supply": { "power": "3V3", "ground": "GND", "volts": 3.3 },
+  "parts": [
+    { "uid": "U1", "ref": "U1", "profile": "generic.ldo33", "version": 1, "terminals": { "IN": "5V", "GND": "GND", "OUT": "VREG" } },
+    { "uid": "C1", "ref": "C1", "profile": "generic.capacitor", "version": 1, "farads": 0.000001, "terminals": { "P": "VREG", "N": "GND" } },
+    { "uid": "R1", "ref": "R1", "profile": "generic.resistor", "version": 1, "ohms": 330, "terminals": { "P": "VREG", "N": "GND" } },
+    { "uid": "SW1", "ref": "SW1", "profile": "bzcn.tsa016", "version": 1, "terminals": { "A": "VREG", "A2": null, "B": "GATE", "B2": null } },
+    { "uid": "R2", "ref": "R2", "profile": "generic.resistor", "version": 1, "ohms": 10000, "terminals": { "P": "GATE", "N": "GND" } },
+    { "uid": "Q1", "ref": "Q1", "profile": "generic.nmos", "version": 1, "terminals": { "G": "GATE", "S": "GND", "D": "SW" } },
+    { "uid": "L1", "ref": "L1", "profile": "generic.inductor", "version": 1, "henries": 0.01, "terminals": { "P": "VREG", "N": "COIL" } },
+    { "uid": "R3", "ref": "R3", "profile": "generic.resistor", "version": 1, "ohms": 100, "terminals": { "P": "COIL", "N": "SW" } },
+    { "uid": "D1", "ref": "D1", "profile": "generic.diode", "version": 1, "terminals": { "K": "VREG", "A": "SW" } }
+  ]
+}

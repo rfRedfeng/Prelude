@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "supply": { "power": "3V3", "ground": "GND", "volts": 3.3 },
+  "parts": [
+    { "uid": "U1", "ref": "U1", "profile": "ti.ne555", "version": 1,
+      "terminals": { "VCC": "5V", "GND": "GND", "RESET": "5V", "TRIG": "RC", "THRES": "RC", "CONT": null, "DISCH": "DIS", "OUT": "OUT" } },
+    { "uid": "RA", "ref": "RA", "profile": "generic.resistor", "version": 1, "ohms": 10000, "terminals": { "P": "5V", "N": "DIS" } },
+    { "uid": "RB", "ref": "RB", "profile": "generic.resistor", "version": 1, "ohms": 10000, "terminals": { "P": "DIS", "N": "RC" } },
+    { "uid": "C1", "ref": "C1", "profile": "generic.capacitor", "version": 1, "farads": 1e-7, "terminals": { "P": "RC", "N": "GND" } },
+    { "uid": "R1", "ref": "R1", "profile": "generic.resistor", "version": 1, "ohms": 330, "terminals": { "P": "OUT", "N": "A" } },
+    { "uid": "D1", "ref": "D1", "profile": "xinglight.green", "version": 1, "terminals": { "A": "A", "K": "GND" } }
+  ]
+}

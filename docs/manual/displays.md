@@ -4,10 +4,10 @@
 
 ## 放置电路或打开工程
 
-1. [安装并自检](quickstart.md#安装-prelude)后，在空白仿真页选「高级 → Prelude → 示例 → LCD/OLED 双屏」。插件会自动放置并绑定内置程序。若要导入工程，可直接将 [Prelude-03.epro2](https://github.com/rfRedfeng/Prelude/blob/main/examples/03-LCD-OLED/Prelude-03.epro2) 导入新工程，打开保存好的 SimulIDE 仿真页。普通原理图用于参考，不要重新转换覆盖已接好的仿真页。
+1. [安装并自检](quickstart.md#安装-prelude)后，在空白原理图选「Prelude → 示例 → LCD/OLED 双屏」。插件会自动放置并绑定内置程序。若要导入工程，可直接将 [Prelude-03.epro2](https://github.com/rfRedfeng/Prelude/blob/main/examples/03-LCD-OLED/Prelude-03.epro2) 导入新工程，打开其中的普通原理图，按[绑定说明](schematic.md)确认器件和固件。
 2. 停机时双击 ESP32-C3 检查绑定。若导入后缺少程序，按[恢复步骤](firmware.md#在已有图页恢复示例)导入 `cat-typing-c3.bin` 或用 MCP 绑定 `displays`。核对 IO4 接 SDA、IO5 接 SCL，两块屏幕共用电源、地、信号线及上拉。
 3. 双击两块屏，核对位号和七位地址。打开 LA1，按实际通道指定 SDA、SCL。要观察初始化，先预约单次采集。
-4. 选择「高级 → Prelude → 运行 → 开始」。等 LCD 输出两行，随后看 OLED。启动时不会自动再弹一块屏。画面在双击打开的器件子页刷新。
+4. 选择「Prelude → 联算控制条 → 开始」。等 LCD 输出两行，随后看 OLED。启动时不会自动再弹一块屏。画面在双击打开的器件子页刷新。
 
 | 观察对象 | 七位地址 | 正常现象 |
 | --- | --- | --- |

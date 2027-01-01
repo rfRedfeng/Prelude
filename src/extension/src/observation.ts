@@ -90,18 +90,18 @@ export class Observation {
 					const net = original.nets[Number(pin)];
 					route.push(`${from} ↔ ${to}`);
 					const old = this.routes.get(key);
-					this.record(`${from} · ${direct ? '本页接线' : `原图网络 ${net} · 仿真页`} ${old && old !== to ? `${old} → ` : ''}${to}`);
+					this.record(`${from} · ${direct ? '本页接线' : `原图网络 ${net}`} ${old && old !== to ? `${old} → ` : ''}${to}`);
 					routes.set(key, to);
 				}
 				route.push(bus.address === undefined ? adapter.protocol : `${adapter.protocol} · 0x${bus.address.toString(16)}`);
 			}
 			this.record(`${part.ref} · ${reason} → ${def.id} · ${part.pins.length} 脚`);
-			return { uid: part.uid, ref: part.ref, model: ['display', 'storage'].includes(def.category) ? def.match.mpn : part.model, category: def.category, reason, route };
+			return { uid: part.uid, ref: part.ref, model: ['display', 'storage', 'inlet', 'rail', 'eload', 'highside', 'regulator'].includes(def.category) ? def.match.mpn : part.model, category: def.category, reason, route };
 		});
 		this.routes = routes;
 		for (const omitted of source.omitted ?? [])
 			this.record(`${omitted.ref} · 仅保留图形，各引脚按开路处理`);
-		this.record(`${direct ? '已读取本页接线' : '源图与仿真页已核对'} · ${target.parts.length} 个器件 · ${target.wires.length} 组导线`);
+		this.record(`${direct ? '已读取本页接线' : '已核对原理图'} · ${target.parts.length} 个器件 · ${target.wires.length} 组导线`);
 	}
 
 	select(uid: string) {
@@ -113,14 +113,14 @@ export class Observation {
 		this.record(`选中 ${part.ref} · ${part.model}`);
 	}
 
-	start(file: string, probes: number[]) {
+	start(file: string, probes: number[], analog = false) {
 		this.watched = new Set(probes);
 		this.run = { startedAt: new Date().toISOString(), file, connections: this.connections! };
 		this.stopped = undefined;
 		this.stoppedChips.clear();
 		this.previous = undefined;
 		this.lastTransaction = 0;
-		this.record(`启动固件 · ${file}`);
+		this.record(analog ? '启动电路瞬态仿真' : `启动固件 · ${file}`);
 	}
 
 	sample(sim: Simulation) {
@@ -136,6 +136,7 @@ export class Observation {
 		this.stopRecorders();
 		const count = sim.sensor?.transactions;
 		sim.console.flush();
+		if (sim.board.analog) return this.record('电路仿真已停止');
 		this.stopped = capture(sim);
 		if (sim.board.controllers.length > 1) {
 			for (const { part } of sim.board.controllers) {

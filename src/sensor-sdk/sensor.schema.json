@@ -29,7 +29,8 @@
         "switch",
         "led",
         "resistor",
-        "capacitor"
+        "capacitor",
+        "inductor"
       ]
     },
     "view": {

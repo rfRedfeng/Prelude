@@ -1,3 +1,6 @@
+import { contacts } from '../../core/devices/power.ts';
+import type { CircuitSolver } from '../../core/solver/solver.ts';
+import { CurrentVisuals } from './current-visuals.ts';
 import type { Board } from './board.ts';
 import type { TimedChip } from './firmware.ts';
 import type { PortEngine } from './port-engine.ts';
@@ -51,6 +54,7 @@ export class Simulation {
 		read: (us: number) => { coverageUs: number; mean: (number | null)[] };
 	};
 
+	analysisSample?: (us:number) => void;
 	recorder?: Pick<Recorder, 'observe' | 'advance'>;
 	board: Board;
 	engine?: PortEngine | WireEngine;
@@ -74,15 +78,18 @@ export class Simulation {
 	electrical = defaults();
 	samples: Sample[] = [];
 	sampleCount = 0;
+	readonly visuals?: CurrentVisuals;
 
 	constructor(board: Board, cpu: Cpu | TimedChip, bytes: Uint8Array, electrical = defaults(), engine?: PortEngine | WireEngine, initial?: ReturnType<typeof solve>) {
 		this.electrical = electrical;
 		this.board = board;
 		this.cpu = cpu;
+		for (const p of contacts(board)) if (p.power?.enabled) this.closed.add(p.uid);
 		for (const sw of board.switches) this.contacts.set(sw.uid, deviceModel(sw.profile));
 		this.state = initial ?? solve(board, this.closed, 0, 0, electrical);
 		this.engine = engine;
-		if (engine && 'clock' in engine)
+		if (engine && 'clock' in engine && (board.leds.length || board.powerPads)) this.visuals = new CurrentVisuals(board);
+		if (engine && 'clock' in engine && engine.clock.processors.length)
 			this.console = engine.clock.processors[0].console;
 		if (engine) {
 			this.state.ports.clear();
@@ -98,8 +105,10 @@ export class Simulation {
 		this.sync();
 	}
 
-	recordSample(simUs: number) {
+	recordSample(simUs: number, net?: CircuitSolver) {
+		if (net) this.visuals?.observe(simUs, this, net);
 		this.meter?.observe(simUs);
+		this.analysisSample?.(simUs);
 		this.sampleCount++;
 		const resistance = Object.fromEntries(this.electrical.resistance);
 		const vdd = this.electrical.vdd;
@@ -145,10 +154,10 @@ export class Simulation {
 
 	toggle(uid: string) {
 		const contact = this.contacts.get(uid);
-		if (!contact)
+		if (!contact && !this.board.parts.some(p => p.uid === uid && p.power))
 			throw new Error('未绑定开关');
 		const previous = this.closed.has(uid);
-		const state = contact.transact({ action: 'Checked', value: !previous });
+		const state = contact?.transact({ action: 'Checked', value: !previous }) ?? { closed: !previous };
 		try {
 			this.engine?.setContact(uid, state.closed);
 			if (state.closed)
@@ -158,7 +167,7 @@ export class Simulation {
 				this.sync();
 		}
 		catch (error) {
-			contact.transact({ action: 'Checked', value: previous });
+			contact?.transact({ action: 'Checked', value: previous });
 			if (previous)
 				this.closed.add(uid);
 			else this.closed.delete(uid);

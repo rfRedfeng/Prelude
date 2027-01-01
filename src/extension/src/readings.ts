@@ -1,3 +1,4 @@
+import { contacts } from '../../core/devices/power.ts';
 import type { Board, ControllerBinding } from './board.ts';
 import type { Simulation } from './session.ts';
 import { withPower } from '../../core/measurement/power.ts';
@@ -60,18 +61,20 @@ export function readings(board: Board, sim?: Simulation, settings?: ReadonlyMap<
 		};
 	});
 	return {
-		ref: board.mcu.ref,
-		mcuUid: board.mcu.uid,
+		ref: board.analog ? '电路' : board.mcu.ref,
+		mcuUid: board.analog ? '' : board.mcu.uid,
 		sensor: sensors.length === 1 ? sensors[0] : null,
 		sensors,
 		us: sim ? sim.cpu.cycles() / sim.cpu.cycles_per_us() : 0,
-		switches: board.switches.map(p => ({ uid: p.uid, ref: p.ref, closed: sim?.closed.has(p.uid) ?? null })),
+		switches: contacts(board).map(p => ({ uid: p.uid, ref: p.ref, ...(p.power && { power: sim?.engine && 'power' in sim.engine ? sim.engine.power(p.uid) ?? p.power : p.power }), closed: sim?.closed.has(p.uid) ?? null })),
 		leds: board.leds.map((p) => {
 			const ma = sim?.state.currents.get(p.uid);
 			const brightness = ma === undefined ? null : intensity(ma, p);
-			return { uid: p.uid, ref: p.ref, ma: ma ?? null, brightness, lit: brightness !== null && brightness > 0 };
+			const meanMA = sim?.visuals?.led(p.uid);
+			const visualBrightness = meanMA === undefined ? brightness : intensity(meanMA, p);
+			return { uid: p.uid, ref: p.ref, ma: ma ?? null, brightness, meanMA, visualBrightness, lit: brightness !== null && brightness > 0 };
 		}),
-		pins: padReadings(board.controllers[0], sim),
+		pins: board.analog ? [] : padReadings(board.controllers[0], sim),
 		warnings: sim?.state.warnings ?? board.warnings,
 		trace: sim?.trace ?? [],
 		uart: compact ? undefined : sim?.uart ?? '',
@@ -146,6 +149,7 @@ export function observations(sim: Simulation) {
 		})),
 		loads: resistorReadings(sim.board, sim.state.loads),
 		branches: branchReadings(sim),
+		...(sim.engine && 'portAlarms' in sim.engine && { portHistory: sim.engine.portAlarms.history() }),
 		...(displays.length && { displays }),
 		...(Object.keys(generators).length && { generators }),
 		storage: storageReadings(sim),

@@ -5,7 +5,8 @@ import test from 'node:test';
 import { compileFunction } from 'node:vm';
 import JSZip from 'jszip';
 import { examplePage } from './example-page.mjs';
-import { labC3, labSht } from '../../src/lab-parts.ts';
+import { labNetwork } from '../../src/lab-network.ts';
+import { labC3, labSht, labParts } from '../../src/lab-parts.ts';
 
 const profile = process.env.PRELUDE_PROFILE ?? 'marketplace';
 const compatibility = profile === 'compat';
@@ -110,8 +111,9 @@ async function integratedHost() {
 
 	// Each launch re-evaluates the extension. Only the supplied disk and,
 	// when explicitly requested, the serialized user configuration survive.
-	function launch(disk, { project = 'project', frame = 'lab', dual = false, rename = {}, parts: imported, wires: lines, storage } = {}) {
+	function launch(disk, { project = 'project', frame = 'lab', dual = false, rename = {}, parts: imported, wires: lines, storage, flags = [] } = {}) {
 		const { parts, wires } = imported ? { parts: imported, wires: lines } : drawing(dual);
+		for (const part of parts) part.UniqueId ??= 'lab-' + part.PrimitiveId;
 		for (const part of parts)
 			part.Designator = rename[part.PrimitiveId] ?? part.Designator;
 		const sheet = wrap({ PrimitiveId: frame, ComponentType: 'sheet', OtherProperty: {} });
@@ -123,7 +125,7 @@ async function integratedHost() {
 		const reports = [];
 		const guides = [];
 		let selected = [];
-		const h = { messages, frames, windows, reports, guides, states: [], project, frame };
+		const h = { markers: [], messages, frames, windows, reports, guides, project, frame };
 		const bus = {
 			subscribe(key, fn) {
 				topics.set(key, fn);
@@ -134,34 +136,22 @@ async function integratedHost() {
 		const register = (id, _, fn) => listeners.set(id, fn);
 		const sdk = {
 			dmt_Project: { getCurrentProjectInfo: () => ({ uuid: h.project }) },
-			dmt_SelectControl: { getCurrentDocumentInfo: () => undefined },
-			dmt_EditorControl: { getSplitScreenTree: () => ({ tabs: [{ tabId: `${frame}@${project}`, documentType: 9 }] }) },
 			dmt_Event: { addEditorTabEventListener: (_, event, fn) => { h.close = () => fn(event, { tabId: `${frame}@${project}` }); } },
 			lib_LibrariesList: { getSystemLibraryUuid: () => 'system', registerExtendLibrary: () => 'addon' },
 			sch_Event: {
 				isEventListenerAlreadyExist: id => listeners.has(id),
 				addMouseEventListener: register,
 				addPrimitiveEventListener: register,
-				addSimulationEnginePullEventListener: (id, kind, fn) => {
-					register(id, kind, fn);
-					h.pull = fn;
-				},
+				addSimulationEnginePullEventListener: () => assert.fail('普通原理图不能注册宿主仿真引擎'),
 				removeEventListener: id => listeners.delete(id),
 			},
-			sch_SimulationEngine: { pushData: (type, data) => {
-				if (type === 'SESSION_STATE') {
-					h.states.push(data.state);
-					if (h.echo) h.pull('SESSION_STATE_QUERY', {});
-					return;
-				}
-				frames.push(JSON.parse(data));
-			} },
+			sch_SimulationEngine: { pushData: (...args) => { frames.push(args); assert.fail('禁止写入宿主引擎'); } },
 			sch_PrimitiveComponent: {
 				get: (id) => {
 					const part = parts.find(p => p.PrimitiveId === id);
 					return part && wrap(part);
 				},
-				getAll: kind => [...(kind ? [] : [sheet]), ...parts.map(wrap)],
+				getAll: kind => [...(kind ? [] : [sheet, ...flags.map(wrap)]), ...parts.map(wrap)],
 				getAllPrimitiveId: () => [h.frame],
 				getAllPinsByPrimitiveId: id => parts.find(p => p.PrimitiveId === id).pins.map(wrap),
 			},
@@ -200,6 +190,35 @@ async function integratedHost() {
 			sys_Dialog: { showInformationMessage: text => messages.push(text) },
 			sys_Message: { showToastMessage: text => messages.push(text) },
 		};
+		{
+			const tabId = frame + '@' + project;
+			sdk.dmt_SelectControl = { getCurrentDocumentInfo: () => ({ documentType: 1, uuid: h.frame, tabId, parentProjectUuid: h.project }) };
+			sdk.dmt_Schematic = { getAllSchematicPagesInfo: () => [{ uuid: frame, parentSchematicUuid: 'schematic' }] };
+			sdk.dmt_EditorControl = {
+				getSplitScreenTree: () => ({ tabs: [{ tabId, documentType: 1 }] }),
+				generateIndicatorMarkers: (marks, color, width, zoom, tab) => {
+					assert.equal(tab, tabId);
+					assert.equal(zoom, false);
+					h.markers.push({ marks, color, width });
+					return true;
+				},
+				removeIndicatorMarkers: tab => { assert.equal(tab, tabId); h.markers.push({ clear: true }); return true; },
+			};
+			sdk.sch_ManufactureData = { getNetlistFile: () => {
+				const graph = labNetwork(wires.map(w => ({ line: w.getState_Line(), label: w.getState_Net() })),
+					flags.map(({ X, Y, Net }) => ({ x: X, y: Y, name: Net })));
+				// Ordinary schematic netlists carry the power flags' actual net names.
+				for (const flag of flags) if (['3V3','5V','GND'].includes(flag.Net))
+					graph.power(flag.X, flag.Y, flag.Net, flag.PrimitiveId);
+				const components = Object.fromEntries(parts.map(p => [p.UniqueId || 'net-' + p.PrimitiveId, {
+					props: { ...p.OtherProperty, Designator: p.Designator },
+					pinInfoMap: Object.fromEntries(p.pins.map(pin => [pin.PinNumber, {
+						number: pin.PinNumber, name: pin.PinName ?? '', net: pin.Net ?? graph.net(pin.X, pin.Y),
+					}])),
+				}]));
+				return new Blob([JSON.stringify({ components })]);
+			} };
+		}
 		for (const kind of ['Attribute', 'Arc', 'Rectangle', 'Object', 'Bus', 'Circle', 'Polygon', 'Text'])
 			sdk[`sch_Primitive${kind}`] = { getAll: () => [] };
 		bus.subscribe('prelude-telemetry-v1', (data) => {
@@ -218,14 +237,23 @@ async function integratedHost() {
 		};
 		h.edit = () => listeners.get('prelude-page-v1')?.();
 		h.control = cmd => bus.publish('prelude-control-v1', cmd);
+		h.analysisPanel = async (op, runId, body = {}) => {
+			let reply;
+			const tool = body.tool ?? 'sweep';
+			const task = bus.subscribe('prelude-analysis-v1-' + tool, data => { reply = data; });
+			try { await h.control({ type:'analysis', tool, id:1, op, project:h.project, frame:h.frame, runId, ...body }); }
+			finally { task.cancel(); }
+			assert.ok(reply, '面板没有收到回执');
+			return reply;
+		};
 		let reqSeq = 0;
-		h.request = async (method, params = {}) => {
+		h.request = async (method, params = {}, origin = 'mcp') => {
 			let reply;
 			const id = `test-${++reqSeq}`;
 			const task = bus.subscribe('prelude-reply-v2', (data) => {
 				reply = data;
 			});
-			await bus.publish('prelude-request-v2', { protocolVersion: 2, id, actionId: id, origin: 'mcp', method, params: { frame, ...params } });
+			await bus.publish('prelude-request-v2', { protocolVersion: 2, id, actionId: id, origin, method, params: { frame, ...params } });
 			task.cancel();
 			assert.ok(reply?.ok, reply?.error || messages.join('\n'));
 			return reply.data;
@@ -238,14 +266,13 @@ async function integratedHost() {
 		};
 		h.files = async () => Object.fromEntries((await h.request('status')).controllers.map(c => [c.ref, c.file]));
 		h.start = async () => {
-			if (compatibility) await h.pull('SESSION_START', { netlist });
-			else await api().startPrelude();
+			await api().startPrelude();
 			await h.control('snapshot');
 			assert.equal(h.readings?.phase, 'running', messages.join('\n'));
 		};
-		h.end = () => compatibility ? h.pull('SESSION_STOP', {}) : api().stopPrelude();
-		h.pause = () => compatibility ? h.pull('SESSION_PAUSE', {}) : api().pausePrelude();
-		h.resume = () => compatibility ? h.pull('SESSION_RESUME', {}) : api().resumePrelude();
+		h.end = () => api().stopPrelude();
+		h.pause = () => api().pausePrelude();
+		h.resume = () => api().resumePrelude();
 		h.write = async (ref, action) => {
 			const uid = 'lab-' + parts.find(p => p.Designator === ref).PrimitiveId;
 			await h.request('open', { ref });
@@ -266,11 +293,6 @@ async function integratedHost() {
 			task.cancel();
 			return receipt;
 		};
-		h.nativeCommands = (dispatch) => {
-			sdk.sys_Environment = { getEditorCurrentVersion: () => '4.1.128' };
-			listeners.set('da6f02cde1cd4384abe56140588973b1.sim-engine-monitor', true);
-			sdk.sys_Window.openUI = dispatch;
-		};
 		const api = () => load(sdk, (fn, delay) => {
 			// Only virtualize the periodic editor ticker. One-shot UI waits
 			// and acknowledgement timeouts need independent cancellation.
@@ -282,7 +304,7 @@ async function integratedHost() {
 			else clearTimeout(id);
 		}, URL);
 		api().activate('onStartupFinished');
-		assert.equal(typeof h.pull, 'function', '有事件接口时应能跟随播放');
+		h.actions = config.headerMenus.sch[0].menuItems.flatMap(m => m.menuItems ?? [m]).map(m => m.registerFn);
 		h.stop = () => api().stop();
 		h.menu = action => { assert.ok(h.actions.includes(action)); return api()[action](); };
 		h.import = async (name, bytes) => {
@@ -379,8 +401,7 @@ test('本机固件 · 独立页重启、按地址写入、隔离及失败恢复'
 		}
 		assert.ok(fresh.readings.uart.includes(line), fresh.readings.uart.slice(-500));
 		assert.ok(fresh.readings.leds[0].lit);
-		if (compatibility) assert.ok(fresh.frames.at(-1)['Led-20'][0][1] > 0);
-		else assert.equal(fresh.frames.length, 0, '独立包不得写入宿主仿真输出');
+		assert.equal(fresh.frames.length, 0, '独立包不得写入宿主仿真输出');
 		await fresh.end();
 		assert.deepEqual(await fresh.files(), { U1: 'app.bin' });
 		await fresh.stop();
@@ -542,6 +563,54 @@ test('本机固件 · 独立页重启、按地址写入、隔离及失败恢复'
 	});
 });
 
+test('同一工程四张普通原理图各用 U1，重开后不串固件且可直接运行', async () => {
+	const { launch } = await integratedHost();
+	const disk = { ...localDisk(), getEdaPath() { throw Error('denied'); } };
+	const settings = new Map();
+	const storage = {
+		getExtensionUserConfig: key => structuredClone(settings.get(key)),
+		setExtensionUserConfig: async (key, value) => !!settings.set(key, structuredClone(value)),
+	};
+	const cases = [
+		['01-Temperature-LED','thermal','温控灯示例'],
+		['02-PWM-Instruments','pwm','PWM 与仪器'],
+		['03-LCD-OLED','displays','LCD 与 OLED'],
+		['04-Bus-Display','buses','三总线与 OLED'],
+	];
+	const open = async name => launch(disk, { ...await examplePage(name), project:'shared-examples', storage });
+	const frames = new Set();
+	for (const [name, example, label] of cases) {
+		const page = await open(name);
+		try {
+			assert.deepEqual(await page.files(), {U1:null});
+			assert.ok((await page.request('preflight')).ok);
+			frames.add(page.frame);
+			assert.equal((await page.request('firmware', {ref:'U1',example})).name,label);
+		}
+		finally { await page.close(); }
+	}
+	assert.equal(frames.size, cases.length);
+	for (const [name, example, label] of cases.reverse()) {
+		const page = await open(name);
+		try {
+			assert.deepEqual(await page.files(), {U1:label});
+			const {runId} = await page.request('start',{paused:true});
+			try {
+				const data = await page.request('advance',{runId,us:250000},'cli');
+				assert.equal(data.runId,runId);
+				assert.equal(data.controllers[0].file,label);
+				if (example === 'thermal') assert.ok(data.sensor.reads>0 && data.leds.length===1);
+				if (example === 'pwm') assert.equal(data.instruments.length,2);
+				if (example === 'displays') assert.equal(data.displays.length,2);
+				if (example === 'buses') assert.equal(data.storage[0].erases,1);
+			}
+			finally { await page.request('stop',{runId}); }
+			assert.equal((await page.request('status')).state,'idle');
+		}
+		finally { await page.close(); }
+	}
+});
+
 test('示例工程库与图页仪器', async (t) => {
 	const { launch } = await integratedHost();
 	for (const [name, example] of [['02-PWM-Instruments', 'pwm'], ['03-LCD-OLED', 'displays']]) {
@@ -601,7 +670,7 @@ test('引脚说明 · 接线中只读，接好后按面板归属打开，断线�
 		await page.doubleClick('U1');
 		assert.deepEqual([...page.windows.keys()], ['preludePinGuide'], page.messages.join('\n'));
 		assert.equal(page.guides.at(-1).ref, 'U1');
-		await assert.rejects(page.request('preflight'));
+		assert.equal((await page.request('preflight')).ok, false);
 		board.wires.unshift(supply);
 		await page.doubleClick('U1');
 		assert.ok(page.windows.has('preludeFirmware'), page.messages.join('\n'));
@@ -666,192 +735,6 @@ test('引脚说明 · 接线中只读，接好后按面板归属打开，断线�
 	});
 });
 
-test('宿主启停与面板共用图页求解器，重复事件不重启，其他项目无法控制', async (t) => {
-	const { launch } = await integratedHost();
-	const disk = localDisk();
-	const first = launch(disk);
-	await first.write('U1', 'thermalDemo');
-	await first.close();
-	const page = launch(disk);
-	t.after(() => page.stop());
-	await page.pull('SESSION_START', { fileContent: netlist });
-	await page.tick();
-	const initial = await page.request('result');
-	assert.equal(initial.control, 'eda', page.messages.join(' / '));
-	assert.ok(initial.us > 0 && initial.loads.length > 0);
-	assert.equal(page.readings.followHost, true);
-	assert.equal(page.header, 'Prelude · 运行中');
-	assert.deepEqual(page.actions, ['pausePrelude', 'stopPrelude']);
-	await page.pull('SESSION_START', { netlist });
-	await page.pull('SESSION_PAUSE', {});
-	assert.equal((await page.request('status')).hostClock.phase, 'paused');
-	await page.tick();
-	assert.equal((await page.request('result')).us, initial.us);
-	assert.deepEqual(page.states, []);
-	const button = action => page.control({ type: 'transport', uid: 'lab-U1', slot: 0, action });
-	await button('resumePrelude');
-	assert.equal((await page.request('status')).hostClock.phase, 'running');
-	assert.deepEqual(page.actions, ['pausePrelude', 'stopPrelude']);
-	await page.menu('pausePrelude');
-	assert.equal(page.header, 'Prelude · 已暂停');
-	assert.deepEqual(page.actions, ['resumePrelude', 'stopPrelude', 'step']);
-	assert.equal(page.readings.phase, 'paused');
-	assert.equal((await page.request('status')).hostClock.phase, 'paused');
-	assert.deepEqual(page.states, ['RUNNING', 'PAUSED']);
-	assert.match(page.messages.at(-1), /原生引擎/);
-	await page.pull('SESSION_RESUME', {});
-	await page.tick();
-	assert.ok((await page.request('result')).us > initial.us);
-	for (const [project, frame] of [['other', 'lab'], ['project', 'wrong']]) {
-		await page.control({ type: 'engine', kind: 'SESSION_STOP', data: {}, frame, project });
-		assert.equal((await page.request('status')).hostClock.phase, 'running');
-	}
-	await button('stopPrelude');
-	assert.equal((await page.request('status')).hostActive, false);
-	assert.equal(page.header, 'Prelude');
-	assert.deepEqual(page.actions, ['startPrelude']);
-	assert.deepEqual(page.states, ['RUNNING', 'PAUSED', 'STOPPED']);
-	await page.pull('SESSION_STOP', {});
-	page.states.length = 0;
-	page.echo = true;
-	await page.menu('startPrelude');
-	await page.tick();
-	const local = await page.request('result');
-	assert.equal(local.control, 'menu');
-	assert.deepEqual(page.states, ['RUNNING']);
-	await page.pull('SESSION_PAUSE', {});
-	await page.pull('SESSION_PAUSE', {});
-	await page.tick();
-	assert.equal((await page.request('status')).hostClock.phase, 'paused');
-	assert.equal((await page.request('result')).us, local.us);
-	await page.pull('SESSION_STATE_QUERY', {});
-	assert.deepEqual(page.states, ['RUNNING', 'PAUSED']);
-	await page.pull('SESSION_RESUME', {});
-	await page.pull('SESSION_START', { netlist });
-	assert.equal((await page.request('result')).us, local.us);
-	assert.equal((await page.request('result')).control, 'menu');
-	for (const key of ['project', 'frame']) {
-		const before = page[key];
-		page[key] = 'other';
-		await page.pull('SESSION_PAUSE', {});
-		await page.pull('SESSION_STOP', {});
-		page[key] = before;
-		assert.equal((await page.request('status')).hostClock.phase, 'running');
-	}
-	await page.pull('SESSION_START', { netlist });
-	await page.pull('SESSION_STOP', {});
-	assert.equal((await page.request('status')).hostActive, false);
-	await page.pull('SESSION_STATE_QUERY', {});
-	assert.deepEqual(page.states, ['RUNNING', 'PAUSED', 'STOPPED']);
-	await page.control('startPrelude');
-	await page.pull('SESSION_STOP', {});
-	assert.equal((await page.request('status')).hostActive, false, '面板启动后无需等待顶部 START');
-	const mcpStarted = await page.request('start', { paused: true });
-	assert.ok(mcpStarted.runId);
-	// Under the unified runtime, host events act on the SAME runId.
-	await page.pull('SESSION_START', { netlist });
-	assert.equal((await page.request('status')).runId, mcpStarted.runId);
-	await page.pull('SESSION_RESUME', {});
-	assert.equal((await page.request('status')).state, 'running');
-	await page.pull('SESSION_PAUSE', {});
-	assert.equal((await page.request('status')).state, 'paused');
-	await page.pull('SESSION_STOP', {});
-	assert.equal((await page.request('status')).running, false);
-	assert.equal((await page.request('status')).state, 'idle');
-	const beforeMcp = page.states.length;
-	await button('debugStart');
-	assert.ok(page.readings.debug?.pc);
-	for (const kind of ['SESSION_START', 'SESSION_STOP', 'SESSION_STATE_QUERY']) await page.pull(kind, { netlist });
-	assert.ok(page.readings.debug?.pc);
-	await button('debugStop');
-	assert.equal(page.states.length, beforeMcp);
-	assert.ok(page.frames.some(f => Array.isArray(f['Led-20']) && f['Led-20'].length > 0), '独立版启用原生输出后应推送 Led-20 STREAM_DATA');
-});
-
-test('原生 SESSION_START 推送 STREAM_DATA，暂停时电阻变更立即重算并刷新 LED 帧', async (t) => {
-	const { launch } = await integratedHost();
-	const disk = localDisk();
-	const first = launch(disk);
-	await first.write('U1', 'thermalDemo');
-	await first.close();
-	const page = launch(disk);
-	t.after(() => page.stop());
-	await page.pull('SESSION_START', { fileContent: netlist });
-	await page.control({ type: 'select', uid: 'lab-TH1' });
-	await page.control({ type: 'input', uid: 'lab-TH1', name: 'temperature', value: 30 });
-	const line = 'THERMO: T=30.00 C GPIO7=1 LED=ON';
-	for (let i = 0; i < 120 && !page.readings.uart.includes(line); i++) {
-		await page.tick();
-		await page.control('snapshot');
-	}
-	assert.ok(page.readings.uart.includes(line), page.readings.uart.slice(-500));
-	assert.ok(page.readings.leds[0].lit);
-	assert.ok(page.frames.some(f => Array.isArray(f['Led-20']) && f['Led-20'].some(([, v]) => Number(v) > 0)), 'Led-20 应收到非零原生亮度帧');
-	await page.pull('SESSION_PAUSE', {});
-	const beforeFrames = page.frames.length;
-	const resistor = (await page.request('result')).loads[0];
-	assert.ok(resistor, '需要可调限流电阻');
-	await page.request('input', { ref: resistor.ref, name: 'ohms', value: resistor.r * 10 });
-	assert.ok(page.frames.length > beforeFrames, '暂停时变更阻值应立即推送新的 STREAM_DATA 帧');
-	assert.ok(Array.isArray(page.frames.at(-1)['Led-20']) && page.frames.at(-1)['Led-20'].length > 0);
-	await page.pull('SESSION_STOP', {});
-	const stoppedFrames = page.frames.length;
-	await page.tick();
-	assert.equal(page.frames.length, stoppedFrames, '停机后不得继续推送 STREAM_DATA');
-});
-
-test('02 交叉控制回归：触点去重、开关换序、MCP 先启接入原生网表', async (t) => {
-	const { launch } = await integratedHost();
-	const make = async (order = [1, 2]) => {
-		const page = launch(localDisk(), await examplePage('02-PWM-Instruments'));
-		t.after(() => page.close());
-		await page.request('firmware', { ref: 'U1', example: 'pwm' });
-		const start = () => page.pull('SESSION_START', {
-			netlist: '<circuit><item itemtype="Led" CircId="Led-20" Designator="LED1"/>'
-				+ order.map(i => `<item itemtype="Switch" CircId="Switch-${39 + i}" Designator="SW${i}" Checked="false"/>`).join('') + '</circuit>',
-		});
-		const native = (index, closed) => page.pull('COMPONENT_UPDATE', {
-			updateCirID: 'Switch-' + (39 + index), attrInput: 'Checked', updateValueStr: closed,
-		});
-		const tick = async (us) => {
-			const target = (await page.request('result')).us + us;
-			for (let i = 0; i < 1000; i++) {
-				await page.tick();
-				const r = await page.request('result');
-				if (r.us >= target) return r;
-			}
-			assert.fail('仿真时钟未推进');
-		};
-		return { page, start, native, tick };
-	};
-	// 1) Native start -> MCP closes SW2 -> native opens SW2.
-	const a = await make();
-	await a.start();
-	await a.native(1, true);
-	await a.tick(250000);
-	await a.page.request('input', { ref: 'SW2', name: 'closed', value: 1 });
-	assert.equal((await a.tick(30000)).leds.find(l => l.ref === 'LED1').ma, 0);
-	await a.native(2, false);
-	assert.ok((await a.tick(30000)).leds.find(l => l.ref === 'LED1').ma > 3.5);
-	// 2) Swapped switch order with explicit Designator still hits SW1.
-	const b = await make([2, 1]);
-	await b.start();
-	await b.native(1, true);
-	const rb = await b.tick(250000);
-	assert.deepEqual(Object.fromEntries(rb.switches.map(s => [s.ref, s.closed])), { SW1: true, SW2: false });
-	// 3) MCP starts first, late host SESSION_START attaches onto same runId.
-	const c = await make();
-	const { runId } = await c.page.request('start', { paused: true });
-	await c.page.request('advance', { us: 250000, runId });
-	await c.start();
-	await c.page.pull('SESSION_RESUME', {});
-	await c.native(2, true);
-	const rc = await c.tick(30000);
-	assert.equal(rc.runId, runId);
-	assert.deepEqual(Object.fromEntries(rc.switches.map(s => [s.ref, s.closed])), { SW1: false, SW2: true });
-	assert.ok(c.page.frames.length > 0);
-});
-
 test('04 正式工程通过 MCP 绑定 F429 固件，无预设停点也能读 SRAM、单步及复位', async (t) => {
 	const { launch } = await integratedHost();
 	const page = launch(localDisk(), await examplePage('04-Bus-Display'));
@@ -878,27 +761,6 @@ test('04 正式工程通过 MCP 绑定 F429 固件，无预设停点也能读 SR
 		}
 		finally { await page.request('stop'); }
 	}
-});
-
-test('宿主启动 04 走真实工程接线和内置 F429，空网表失败后可重启', async (t) => {
-	const { launch } = await integratedHost();
-	const page = launch(localDisk(), await examplePage('04-Bus-Display'));
-	t.after(() => page.stop());
-	await page.request('firmware', { ref: 'U1', example: 'buses' });
-	await page.pull('SESSION_START', {});
-	assert.equal((await page.request('status')).hostActive, false);
-	await page.pull('SESSION_STOP', {});
-	await page.pull('SESSION_START', { netlist: '<circuit/>' });
-	for (let i = 0; i < 3000 && (await page.request('status')).hostClock?.us < 250000; i++) await page.tick();
-	const result = await page.request('result');
-	assert.equal(result.control, 'eda', page.messages.join(' / '));
-	assert.equal(result.loads.length, 6);
-	assert.ok(result.us >= 250000, String(result.us));
-	assert.equal(result.displays[0].on, true);
-	assert.ok(result.displays[0].writes > 0);
-	assert.deepEqual(result.storage.map(f => f.erases), [1]);
-	await page.pull('SESSION_STOP', {});
-	assert.equal((await page.request('status')).hostActive, false);
 });
 
 test('内置示例选择 · 默认关闭外部文件权限时仍可重开 04', async (t) => {
@@ -944,7 +806,7 @@ test('内置示例选择 · 默认关闭外部文件权限时仍可重开 04', a
 		for (const changes of [
 			{ project: 'other-project' },
 			{ frame: 'other-frame' },
-			{ parts: board.parts.map(p => p === chip ? { ...p, PrimitiveId: 'new-chip' } : p) },
+			{ parts: board.parts.map(p => p === chip ? { ...p, PrimitiveId: 'new-chip', UniqueId: 'new-chip-uid' } : p) },
 		]) {
 			const separate = open(changes);
 			assert.deepEqual(await separate.files(), { U1: null });
@@ -1087,76 +949,515 @@ test('图页命令直接启动，主控暂停后由同一运行编号继续和�
 	assert.equal((await page.request('status')).hostActive, false);
 });
 
-test('4.1.128 菜单和 MCP 等待同图宿主回执，顶部暂停后继续沿用同一轮', async (t) => {
+test('普通原理图 02 在同一次运行中处理 PWM、真实分流、双仪器与开关，不触发仿真页', async () => {
 	const { launch } = await integratedHost();
-	const page = launch(localDisk());
-	t.after(() => page.close());
-	await page.write('U1', 'thermalDemo');
-	const commands = [];
-	let paused = false;
-	page.nativeCommands(async (command) => {
-		commands.push(command);
-		const event = command === 'stop_sim' ? 'SESSION_STOP' : command === 'pause_sim' ? 'SESSION_PAUSE' : paused ? 'SESSION_RESUME' : 'SESSION_START';
-		paused = command === 'pause_sim';
-		await page.pull(event, { netlist: netlist.replace('Led-20"', 'Led-20" label="Led-20"') });
-	});
-	const { runId } = await page.request('start', { paused: true });
-	assert.equal((await page.request('status')).nativePlayback, 'paused');
-	assert.equal((await page.request('advance', { runId, us: 30000 })).us, 30000);
-	assert.ok(page.frames.at(-1)['Led-20']);
-	await page.menu('resumePrelude');
-	await page.tick();
-	const last = page.frames.at(-1)['Led-20'];
-	const pushes = page.frames.length;
-	await page.pull('SESSION_PAUSE', {});
-	assert.equal(page.frames.length, pushes + 1);
-	assert.deepEqual(page.frames.at(-1)['Led-20'], last);
-	paused = true;
-	const before = await page.request('result');
-	assert.equal(before.state, 'paused');
-	assert.equal(before.runId, runId);
-	assert.ok(before.us > 30000);
-	await page.request('resume', { runId });
-	await page.request('pause', { runId });
-	await page.control({ type: 'transport', uid: 'lab-U1', slot: 0, action: 'stopPrelude' });
-	assert.equal((await page.request('status')).state, 'idle');
-	assert.deepEqual(commands, ['start_sim', 'pause_sim', 'start_sim', 'start_sim', 'pause_sim', 'stop_sim']);
-	await page.pull('SESSION_START', { netlist });
-	const native = await page.request('status');
-	assert.equal(native.hostClock.control, 'eda');
-	await page.request('stop', { runId: native.runId });
-	assert.equal(commands.at(-1), 'stop_sim');
-	assert.equal((await page.request('status')).nativePlayback, 'detached');
+	const data = await examplePage('02-PWM-Instruments', 'SCH_PAGE');
+	const config = new Map();
+	const storage = { getExtensionUserConfig: k => config.get(k), setExtensionUserConfig: (k,v) => !!config.set(k,v) };
+	const page = launch(localDisk(), { ...data, storage });
+	try {
+		const status = () => page.request('status');
+		const idle = await status();
+		assert.equal(idle.page, 'schematic');
+		assert.equal(idle.protocolVersion, 2);
+		assert.equal(idle.frame, idle.source);
+		assert.equal(idle.capabilities.schematicRun, true);
+		assert.equal(idle.capabilities.sheetEdit, true);
+		const check = await page.request('preflight');
+		assert.equal(check.ok, true, JSON.stringify(check.issues));
+		await page.request('firmware', { ref: 'U1', example: 'pwm' });
+		const { runId } = await page.request('start', { paused: true });
+		assert.ok(runId);
+		for (const ref of ['LA1','SC1']) await page.request('capture', { ref, ms: 200, runId });
+		const result = await page.request('advance', { us: 250000, runId });
+		assert.equal(result.instruments.length, 2);
+		for (const device of result.instruments) assert.ok(device.segment.done && device.segment.count > 1);
+		const lamp = result.leds[0];
+		assert.ok(lamp.meanMA > 0 && lamp.meanMA < 3.6, JSON.stringify(lamp));
+		const lastPaint = () => page.markers.slice(page.markers.findLastIndex(m => m.clear) + 1);
+		const lampColor = () => lastPaint().find(m => m.marks.some(mark => mark.type === 'circle'))?.color;
+		const pwmColor = lampColor();
+		assert.ok(pwmColor?.g > 0);
+		const marks = lastPaint().filter(m => m.width === 2.2).flatMap(m => m.marks);
+		assert.ok(marks.some(m => m.startY === 375 && m.startX >= 415 && m.endX <= 450), JSON.stringify(marks));
+		assert.ok(marks.some(m => m.startX === 450 && m.startY >= 340 && m.startY <= 375));
+		assert.ok(marks.some(m => m.startY === 340 && m.startX >= 550 && m.startX <= 590));
+		assert.ok(!marks.some(m => m.startY === 375 && m.startX > 450 && m.endX > 450), '高阻示波器支线不应闪动');
+		await page.menu('toggleCurrent');
+		assert.equal(page.readings.currentAnimation, false);
+		assert.equal(config.get('prelude.currentAnimation.v1'), false);
+		await page.menu('toggleVoltageLabels');
+		await page.control({ type:'bar', action:'toggleCurrentLabels', project: page.project, frame: page.frame, runId });
+		assert.deepEqual({...page.readings.wireLabels}, {voltage:true,current:true});
+		assert.equal(page.readings.us, result.us);
+		assert.equal(config.get('prelude.wireLabels.v1'),3);
+		await page.control({ type:'bar', action:'toggleVoltageLabels', project: page.project, frame:'stale', runId });
+		assert.equal(config.get('prelude.wireLabels.v1'),3);
+		await page.menu('toggleCurrentLabels');
+		await page.menu('toggleVoltageLabels');
+		assert.equal(config.get('prelude.wireLabels.v1'),0);
+		assert.equal(page.readings.runId,runId);
+		assert.ok(!lastPaint().some(m => m.width === 2.2 && m.marks.some(mark => mark.startY === 375)));
+		assert.deepEqual(lampColor(), pwmColor);
+		await page.control({ type:'bar', action:'toggleCurrent', project: page.project, frame: page.frame, runId });
+		assert.equal(page.readings.currentAnimation, true);
+		assert.equal(page.readings.runId, runId);
+		assert.equal(page.readings.us, result.us);
+		assert.ok(lastPaint().some(m => m.width === 2.2 && m.marks.some(mark => mark.startY === 375)));
+		const toggle = (ref, value) => page.request('input', { ref, name: 'closed', value, runId });
+		const after = async () => (await page.request('advance', { us: 80000, runId })).leds[0];
+		await page.pick(data.parts.find(p => p.Designator === 'SW1').PrimitiveId);
+		const on = await after();
+		assert.ok(on.meanMA > lamp.meanMA && on.lit, JSON.stringify({ lamp,on }));
+		assert.ok(lampColor().g >= pwmColor.g);
+		await toggle('SW2', 1);
+		const off = await after();
+		assert.equal(off.visualBrightness, 0);
+		assert.equal(lampColor(), undefined);
+		await toggle('SW1', 0);
+		await toggle('SW2', 0);
+		await page.resume();
+		assert.equal((await status()).state, 'running');
+		await page.pause();
+		assert.equal((await status()).state, 'paused');
+		assert.equal((await status()).runId, runId);
+		assert.ok((await after()).visualBrightness > 0);
+		page.project = 'different-project';
+		await assert.rejects(page.request('stop', { runId }), /切换|不匹配/);
+		page.project = data.project;
+		assert.equal((await status()).runId, runId);
+		await page.request('stop', { runId });
+		assert.equal(page.markers.at(-1).clear, true);
+		assert.deepEqual(page.frames, []);
+		data.wires.splice(data.wires.findIndex(w => w.getState_Line().flat().join(',') === '495,340,510,340'), 1);
+		await page.request('start', { paused: true });
+		assert.equal((await page.request('advance', { us: 60000 })).leds[0].visualBrightness, 0);
+		await page.request('stop');
+	}
+	finally { await page.close(); }
 });
 
-test('原生拒绝启动可重试，关闭正在联动的图页只发一次停止', async (t) => {
+function analogDrawing() {
+	const parts = [];
+	function add(ref, model, nets, value) {
+		const spec = labParts.find(p => p.model === model);
+		const props = spec ? spec.attributes('system') : model === 'SW'
+			? { 'Sim Model': '297204aca42f4c8b975c2bc006e9ca18', 'Sim Model Title': 'SPST' }
+			: model === 'R'
+			? { 'Sim Model': '8be60972bfca48309599b114ee1ccaf4', 'Sim Model Title': 'Resistor' }
+			: { 'Sim Model': '44bd69847a634b36a1289e6297577e87', 'Sim Model Title': 'LED' };
+		const X = 100 * (1 + parts.length);
+		parts.push({
+			PrimitiveId: ref, ComponentType: 'part', Designator: ref, OtherProperty: { ...props, Value: value ?? props.Value ?? ref },
+			Component: { uuid: spec?.deviceId ?? ref }, Symbol: { uuid: spec?.symbolId ?? ref }, Mirror: false,
+			X, Y: 100, Rotation: 0, pins: nets.map((Net,i) => ({
+				Net, PinNumber: spec?.pins[i]?.number ?? String(i + 1), PinName: spec?.pins[i]?.name ?? String(i + 1), X, Y: i * 10,
+			})),
+		});
+	}
+	return { parts, add };
+}
+
+function timerDrawing() {
+	const { parts, add } = analogDrawing();
+	add('U1', 'ti.ne555', ['GND','timing','out','5V','ctrl','timing','dis','5V']);
+	add('R1','R',['5V','dis'],'10k');
+	add('R2','R',['dis','timing'],'10k');
+	add('C1','generic.capacitor',['timing','GND'],'100nF');
+	add('R3','R',['out','lamp'],'330');
+	add('LED1','LED',['lamp','GND']);
+	return { parts, wires: [] };
+}
+
+test('普通原理图纯电路 NE555 定时与 LED 无需主控和固件，暂停及停止共用运行', async () => {
 	const { launch } = await integratedHost();
-	const page = launch(localDisk());
-	t.after(() => page.close());
-	await page.write('U1', 'thermalDemo');
-	page.nativeCommands(async () => { throw Error('cancel'); });
-	await assert.rejects(page.request('start'), /EDA 未确认/);
-	assert.equal((await page.request('status')).state, 'idle');
-	const commands = [];
-	page.nativeCommands(async (command) => {
-		commands.push(command);
-		await page.pull(command === 'stop_sim' ? 'SESSION_STOP' : 'SESSION_START', { netlist });
-	});
-	const { runId } = await page.request('start');
-	assert.equal((await page.request('close_page')).stoppedRunId, runId);
-	assert.deepEqual(commands, ['start_sim', 'stop_sim']);
+	const h = launch(localDisk(), timerDrawing());
+	try {
+		const check = await h.request('preflight');
+		assert.equal(check.ok, true, JSON.stringify(check.issues));
+		assert.deepEqual((await h.request('status')).controllers, []);
+		const start = await h.request('start', { paused: true });
+		assert.ok(start.leds[0].lit);
+		const low = await h.request('advance', { us: 2300, runId: start.runId });
+		assert.ok(!low.leds[0].lit);
+		const high = await h.request('advance', { us: 800, runId: start.runId });
+		assert.ok(high.leds[0].lit);
+		assert.equal(high.runId, start.runId);
+		await h.request('stop');
+		assert.equal((await h.request('status')).state, 'idle');
+	}
+	finally { await h.close(); }
 });
 
-test('原生停止未确认时停下本地联算且不报告成功', async (t) => {
+test('成包原理图分析 · 从面板零时刻启动、通过 MCP 扫描、CLI 读取，停机后面板仍可取回', async () => {
 	const { launch } = await integratedHost();
-	const page = launch(localDisk());
-	t.after(() => page.close());
-	await page.write('U1', 'thermalDemo');
-	page.nativeCommands(async (command) => {
-		if (command === 'stop_sim') throw Error('cancel');
-		await page.pull('SESSION_START', { netlist });
+	const page = launch(localDisk(), timerDrawing());
+	try {
+		await page.menu('analysisSweep');
+		await page.menu('analysisTransient');
+		assert.equal(page.windows.get('preludeAnalysis-sweep')?.path, '/dist/analysis-sweep.html');
+		assert.equal(page.windows.get('preludeAnalysis-transient')?.path, '/dist/analysis-transient.html');
+		assert.equal((await page.analysisPanel('poll', null, {tool:'transient'})).tab, 'transient');
+		const initial = await page.analysisPanel('poll', null);
+		assert.equal(initial.state, 'idle');
+		const started = await page.analysisPanel('startPaused', null);
+		assert.equal(started.state, 'paused', started.error);
+		const { runId } = started;
+		assert.ok(runId);
+		const read = (op, args={}) => page.analysisPanel(op, runId, args);
+		const configured = await read('configure', { modules:['transient','pwm'], net:'out', ref:'R3', intervalUs:10 });
+		assert.equal(configured.report.us, 0);
+		assert.equal((await read('poll',{stamp:configured.stamp})).unchanged, true);
+		const {rows} = await page.request('analysis',{runId,analysis:{op:'sweep',ref:'R3',name:'ohms',values:[330,680],dwellUs:10000}});
+		assert.equal(rows.length, 2);
+		const result = await page.request('analysis',{runId,analysis:{op:'report'}},'cli');
+		const panel = await read('poll',{stamp:configured.stamp});
+		assert.deepEqual(panel.report.sweep, result.sweep);
+		assert.equal(panel.report.us,20000);
+		assert.ok(panel.report.pwm.cycles > 0);
+		assert.ok(panel.report.pwm.peakMa > 0);
+		await page.request('stop',{runId});
+		assert.match((await read('advance',{us:10})).error,/运行已变化/);
+		const last = await page.analysisPanel('poll',null);
+		assert.equal(last.state,'idle');
+		assert.equal(last.report.us,20000);
+		assert.equal(last.enabled,false);
+	}
+	finally { await page.close(); }
+});
+
+test('成包原理图分析 · NE555 的 MCP、CLI 与菜单共用运行，停用释放采集且不改时钟', async () => {
+	const { launch } = await integratedHost();
+	const page = launch(localDisk(), timerDrawing());
+	try {
+		const { runId } = await page.request('start', { paused: true });
+		assert.ok(runId);
+		const analysis = (request, origin = 'mcp', id = runId) =>
+			page.request('analysis', { runId: id, analysis: request }, origin);
+		const status = await page.request('status');
+		assert.equal(status.capabilities.analysis, true);
+		const initial = await analysis({ op: 'state' }, 'cli');
+		assert.equal(initial.enabled, false);
+		assert.ok(initial.nets.includes('out') && initial.nets.includes('timing'));
+		assert.ok(initial.parts.some(p => p.ref === 'R3'));
+		const config = { op: 'configure', modules: ['static', 'pwm'], net: 'out', ref: 'R3', intervalUs: 10 };
+		await assert.rejects(page.request('analysis', { analysis: config }), /runId/);
+		await assert.rejects(analysis(config, 'cli', 'stale'), /运行编号/);
+		assert.equal((await analysis(config)).enabled, true);
+		const result = await page.request('advance', { us: 14000, runId }, 'cli');
+		await assert.rejects(analysis({ op: 'disable' }, 'cli', 'stale'), /运行编号/);
+		const report = await analysis({ op: 'report' });
+		assert.equal(report.runId, runId);
+		assert.equal(report.sheetVersion, result.sheetVersion);
+		assert.equal(report.us, result.us);
+		assert.equal(report.options.net, 'out');
+		assert.equal(report.theory.ref, 'U1');
+		assert.ok(report.pwm.cycles >= 4);
+		assert.ok(Math.abs(report.pwm.hz - report.theory.hz) < 10);
+		assert.ok(report.pwm.meanMa > 1);
+		const r = report.branches.find(p => p.ref === 'R3');
+		const load = result.loads.find(p => p.ref === 'R3');
+		assert.ok(r.ma > 3 && r.drop > 1);
+		const volts = net => report.nodes.find(row => row.net === net).v;
+		assert.ok(Math.abs(volts('out') - volts('lamp') - r.drop) < 1e-6);
+		assert.equal(r.ma, load.ma);
+		assert.equal(r.drop, load.drop);
+		assert.ok(Math.abs(r.ma - result.leds[0].ma) < 1e-6);
+		const data = await analysis({ op: 'export', format: 'json' }, 'cli');
+		const saved = JSON.parse(data.content);
+		assert.equal(saved.summary.runId, runId);
+		assert.equal(saved.points.length, report.count);
+		assert.ok(saved.points.some(p => p.ma > 3) && saved.points.some(p => Math.abs(p.ma) < 0.01));
+		await page.menu('analysisPwm');
+		assert.equal(page.windows.get('preludeAnalysis-pwm')?.path, '/dist/analysis-pwm.html');
+		await page.menu('analysisOff');
+		assert.equal((await analysis({ op: 'state' }, 'cli')).enabled, false);
+		await assert.rejects(analysis({ op: 'report' }), /采集/);
+		const after = await page.request('status');
+		assert.equal(after.runId, runId);
+		assert.equal(after.sampleSeq, result.sampleSeq);
+		assert.equal(after.hostClock.phase, 'paused');
+		assert.equal(after.hostClock.us, result.us);
+		assert.equal((await page.request('advance', { us: 100, runId })).us, result.us + 100);
+		await page.request('stop', { runId });
+		const restart = await page.request('start', { paused: true }, 'cli');
+		assert.notEqual(restart.runId, runId);
+		await assert.rejects(analysis(config), /运行编号/);
+		assert.equal((await analysis({ op: 'state' }, 'cli', restart.runId)).enabled, false);
+		await page.request('stop', { runId: restart.runId });
+	}
+	finally { await page.close(); }
+});
+
+test('普通原理图 LDO 带载，点击 N-MOS 控制开关后与图页命令共享续流、限流和恢复读数', async () => {
+	const { launch } = await integratedHost();
+	const { parts, add } = analogDrawing();
+	add('U1','generic.ldo33',['5V','GND','reg']);
+	add('C1','generic.capacitor',['reg','GND'],'1uF');
+	add('R1','R',['reg','GND'],'330');
+	add('SW1','SW',['reg','gate']);
+	add('R2','R',['gate','GND'],'10k');
+	add('Q1','generic.nmos',['gate','GND','sw']);
+	add('L1','generic.inductor',['reg','coil'],'10mH');
+	add('R3','R',['coil','sw'],'100');
+	add('D1','generic.diode',['reg','sw']);
+	const page = launch(localDisk(), { parts, wires: [] });
+	try {
+		const pre = await page.request('preflight');
+		assert.equal(pre.ok, true, JSON.stringify(pre.issues));
+		const { runId } = await page.request('start', { paused: true });
+		const at = us => page.request('advance', { us, runId });
+		const ma = (data, ref) => data.branches.find(b => b.ref === ref).ma;
+		const volts = data => data.loads.find(b => b.ref === 'R1').drop;
+		assert.ok(Math.abs(volts(await at(100)) - 3.3) < 0.01);
+		await page.pick('SW1');
+		const on = await at(200);
+		assert.ok(Math.abs(ma(on,'L1') - 28.5) < 0.2);
+		assert.equal(ma(on,'D1'), 0);
+		await page.request('input', { ref:'SW1', name:'closed', value:0, runId });
+		const off = await at(10);
+		assert.ok(Math.abs(ma(off,'D1') - 25.1) < 0.2);
+		assert.ok(Math.abs(ma(off,'D1') - ma(off,'L1')) < 0.001);
+		await at(390);
+		await page.request('input', { ref:'R1', name:'ohms', value:10, runId });
+		const limited = await at(60);
+		assert.ok(Math.abs(ma(limited,'U1') - 150) < 0.1);
+		assert.ok(Math.abs(volts(limited) - 1.5) < 0.02);
+		await page.request('input', { ref:'R1', name:'ohms', value:330, runId });
+		assert.ok(Math.abs(volts(await at(60)) - 3.3) < 0.01);
+		await page.request('stop', { runId });
+		assert.deepEqual(page.frames, []);
+	}
+	finally { await page.close(); }
+});
+
+test('普通原理图 01 直接读电源符号、实体器件与导线，运行温控灯', async () => {
+	const { launch } = await integratedHost();
+	const page = launch(localDisk(), await examplePage('01-Temperature-LED'));
+	try {
+		const check = await page.request('preflight');
+		assert.equal(check.ok, true, JSON.stringify(check.issues));
+		await page.request('firmware', { ref: 'U1', example: 'thermal' });
+		const { runId } = await page.request('start', { paused: true });
+		const result = await page.request('advance', { us: 200000, runId });
+		assert.equal(result.leds.length, 1);
+		await page.request('stop', { runId });
+	}
+	finally { await page.close(); }
+});
+
+for (const model of ['buck', 'boost', 'opamp']) {
+	test(`普通原理图 ${model} 使用同一控制条、开关、MCP 和 CLI 会话`, async () => {
+		const { launch } = await integratedHost();
+		const { parts, add } = analogDrawing();
+		const circuit = JSON.parse(readFileSync(new URL(`../../../core/circuit/examples/${model}.json`, import.meta.url)));
+		for (const p of circuit.parts) {
+			const led = p.profile === 'xinglight.green';
+			const kind = led ? 'LED' : p.profile === 'generic.resistor' ? 'R' : p.profile;
+			const nets = led ? [p.terminals.A, p.terminals.K] : Object.values(p.terminals).map(n => n ?? '');
+			add(p.ref, kind, nets, p.ohms?.toString() ?? (p.farads ? '22uF' : p.henries ? '470uH' : undefined));
+		}
+		const h = launch(localDisk(), { parts, wires: [] });
+		try {
+			const check = await h.request('preflight');
+			assert.equal(check.ok, true, JSON.stringify(check.issues));
+			await h.menu('clock');
+			assert.ok(h.windows.has('preludeClock'), h.messages.join('\n'));
+			const bar = (action, extra = {}) => h.control({ type: 'bar', project: h.project, frame: h.frame, runId: h.readings.runId, action, ...extra });
+			await bar('startPrelude', { frame: 'another' });
+			assert.equal((await h.request('status')).state, 'idle');
+			await bar('startPrelude');
+			assert.equal(h.readings.runState, 'running', h.messages.join('\n'));
+			await bar('pausePrelude');
+			const paused = await h.request('status');
+			const { runId } = paused;
+			assert.ok(runId);
+			assert.equal(paused.state, 'paused');
+			await bar('stopPrelude', { runId: 'stale' });
+			const result = await h.request('advance', { us: 3000, runId });
+			const output = data => Math.abs(data.loads.find(b => b.ref === 'R1').drop);
+			assert.ok(Math.abs(output(result) - (model === 'boost' ? 5 : 3.3)) < 0.1, String(output(result)));
+			assert.ok(result.leds[0].lit);
+			assert.equal(result.runId, runId);
+			if (model !== 'opamp') {
+				await h.pick('SW1');
+				const off = await h.request('advance', { us: 6000, runId }, 'cli');
+				assert.ok(output(off) < output(result) - 1, String(output(off)));
+			}
+			await bar('step');
+			assert.equal(h.readings.runId, runId);
+			await h.request('resume', { runId }, 'cli');
+			assert.equal(h.readings.runState, 'running');
+			await bar('stopPrelude');
+			assert.equal((await h.request('status')).state, 'idle');
+			assert.deepEqual(h.frames, []);
+		}
+		finally { await h.close(); }
 	});
-	const { runId } = await page.request('start');
-	await assert.rejects(page.request('stop', { runId }), /原生停止未确认/);
-	assert.equal((await page.request('status')).state, 'idle');
+}
+
+test('普通原理图 Type-C 点按供电、AMS1117 压差、电子负载和外部控制使用同一个运行', async () => {
+	const { launch } = await integratedHost();
+	const { parts, add } = analogDrawing();
+	add('J1','prelude.usb-c',['VBUS','GND']);
+	add('VR1','ams.ams1117-33',['GND','3V3','VBUS']);
+	add('R1','R',['3V3','GND'],'330');
+	add('EL1','prelude.load',['3V3','GND']);
+	const page = launch(localDisk(), { parts, wires: [] });
+	try {
+		const check = await page.request('preflight');
+		assert.equal(check.ok, true, JSON.stringify(check.issues));
+		const { runId } = await page.request('start', { paused:true });
+		const at = () => page.request('advance', { us:100, runId });
+		const input = (ref, name, value) => page.request('input', { ref, name, value, runId });
+		const out = data => data.loads.find(b => b.ref === 'R1').drop;
+		assert.ok(out(await at()) < 0.01);
+		await page.doubleClick('J1');
+		await page.control('snapshot');
+		assert.ok(page.readings.panels.includes('lab-J1'));
+		assert.ok(out(await at())<0.01);
+		await page.pick('J1');
+		await new Promise(done=>setTimeout(done,570));
+		const on = await at();
+		assert.ok(Math.abs(out(on)-3.3) < 0.01);
+		assert.equal(on.branches.find(b => b.ref === 'VR1').status,'稳压');
+		await input('EL1','closed',1);
+		await input('EL1','value',200);
+		const loaded = await at();
+		assert.ok(loaded.branches.find(b => b.ref === 'VR1').ma > 209);
+		await page.control('snapshot');
+		assert.equal(page.readings.switches.find(p=>p.ref==='EL1').power.value,200);
+		await page.doubleClick('EL1');
+		await page.control('snapshot');
+		const uid = 'lab-EL1';
+		const slot = page.readings.panels.indexOf(uid);
+		assert.ok(slot>=0);
+		await page.control({type:'input',uid,slot,name:'value',value:50});
+		assert.ok(Math.abs((await at()).branches.find(b=>b.ref==='EL1').ma-50)<0.01);
+		await input('J1','closed',0);
+		assert.ok(out(await at()) < 0.01);
+		await page.request('stop', {runId});
+		const restart = await page.request('start', { paused:true });
+		assert.ok(out(restart) < 0.01);
+		await page.control('snapshot');
+		assert.equal(page.readings.switches.find(p=>p.ref==='EL1').power.value,100);
+		await page.request('stop', {runId:restart.runId});
+	}
+	finally { await page.close(); }
+});
+
+test('普通原理图 · 同名电源符号只绑定一次，沿用、外部供电和仅网络的行为隔离', async () => {
+	const { launch } = await integratedHost();
+	const { parts, add } = analogDrawing();
+	add('R1','R',['3V3','GND'],'330');
+	const flags = ['B','A'].map((id,i) => ({ PrimitiveId:'flag'+id, ComponentType:'netflag', Net:'3V3', X:200+i*100, Y:100 }));
+	const settings = new Map();
+	const storage = {
+		getExtensionUserConfig:key => structuredClone(settings.get(key)),
+		setExtensionUserConfig(key,value) { settings.set(key,structuredClone(value)); return true; },
+	};
+	async function run(project, profile, expected) {
+		const wires=[wrap({PrimitiveId:'w1',Line:[100,0,200,0,200,100,300,100],Net:''})];
+		const page=launch(localDisk(),{parts,wires,flags,project,storage});
+		try {
+			const { rows } = await page.request('bindings');
+			const [flag] = rows.filter(p=>p.ref==='@3V3');
+			assert.equal(rows.length,2);
+			assert.equal(flag.uid,'@rail-flagA');
+			if (profile) {
+				const bindings=Object.fromEntries(rows.map(p=>[p.uid,p.choice]));
+				bindings[flag.uid]={profile,pins:{1:'1'},...(profile==='prelude.rail'&&{power:{volts:3.2,enabled:true}})};
+				await page.request('apply',{bindings});
+			}
+			const {runId} = await page.request('start',{paused:true});
+			const result = await page.request('advance',{us:100,runId});
+			assert.ok(Math.abs(result.loads[0].drop-expected)<0.005,JSON.stringify(result.loads));
+			await page.request('stop',{runId});
+		} finally { await page.close(); }
+	}
+	await run('test','prelude.rail',3.2);
+	flags.reverse();
+	await run('test',undefined,3.2);
+	await run('another',undefined,3.3);
+	await run('test','prelude.net',0);
+});
+
+test('普通原理图 · 自有多脚 Type-C 手动绑定，未指定 CC 与数据脚保留，错误的双 VBUS 拒绝', async () => {
+	const { launch } = await integratedHost();
+	const { parts, add } = analogDrawing();
+	add('J1','R',['VIN','GND','CC','VIN','DP']);
+	const connector=parts[0];
+	connector.OtherProperty={'Manufacturer Part':'USB-C-16P'};
+	connector.pins.forEach((pin,i)=>{pin.PinNumber=['A4','B1','A5','B4','A6'][i];pin.PinName=['VBUS','GND','CC1','VBUS','D+'][i];});
+	add('R1','R',['VIN','GND'],'100');
+	const config = new Map();
+	const storage = {
+		getExtensionUserConfig:key=>structuredClone(config.get(key)),
+		setExtensionUserConfig(key,value) { config.set(key,structuredClone(value)); return true; },
+	};
+	const page=launch(localDisk(),{parts,wires:[],storage});
+	try {
+		const original = structuredClone(connector);
+		const { rows }=await page.request('bindings');
+		const row=rows.find(p=>p.ref==='J1');
+		assert.equal(row.origin,'auto');assert.equal(row.choice.profile,'ignore');
+		const bindings=Object.fromEntries(rows.map(p=>[p.uid,p.choice]));
+		bindings[row.uid]={profile:'prelude.usb-c',pins:{1:'A4',2:'B1'},power:{volts:9,enabled:true}};
+		connector.pins[3].Net='OTHER';
+		await assert.rejects(page.request('apply',{bindings}),/多个 VBUS/);
+		connector.pins[3].Net='VIN';
+		await page.request('apply',{bindings});
+		const {runId}=await page.request('start',{paused:true});
+		const {loads}=await page.request('advance',{us:100,runId},'cli');
+		assert.ok(Math.abs(loads[0].drop-8.991)<0.001);
+		await page.request('stop',{runId});
+		assert.deepEqual(connector,original);
+	} finally { await page.close(); }
+});
+
+test('普通原理图 · F429 完整封装导入 HEX 闭环降压，MCP 与 CLI 共用负载阶跃', async t => {
+	const file = new URL('../../../lab/stm32-f4/buck.hex',import.meta.url);
+	if (!existsSync(file)) return t.skip('请先运行 tools/check-power.sh 编译用户固件');
+	const { fixture } = await import('../../../examples/f429/digital-power/circuit.mjs');
+	const { device, target } = await import('../../../kernel/stm32f4/target.ts');
+	const { circuit, models } = fixture();
+	const { launch } = await integratedHost();
+	const {parts,add}=analogDrawing();
+	const power = new Map();
+	for (const p of circuit.parts) {
+		const cpu=p.ref==='U1';
+		const spec=cpu?device:models.definition(p.profile);
+		const nets=spec.pins.map(pin=>cpu&&target.power.includes(+pin.number)?'3V3'
+			:cpu&&target.ground.includes(+pin.number)?'GND':p.terminals[pin.role]??'');
+		add(p.ref,p.ohms?'R':spec.id,nets,p.ohms?.toString()??(p.farads?'47uF':p.henries?'470uH':undefined));
+		if (cpu) {
+			const chip = parts.at(-1);
+			chip.OtherProperty = {'Manufacturer Part':device.match.mpn,'Supplier Part':device.match.lcsc};
+			chip.pins.forEach((pin,i)=>{pin.PinName=spec.pins[i].label;});
+		}
+		if (p.power) power.set(p.ref,p.power);
+	}
+	const state=new Map();
+	const storage={ getExtensionUserConfig:key=>structuredClone(state.get(key)), setExtensionUserConfig(key,value){state.set(key,structuredClone(value)); return true;} };
+	const page=launch(localDisk(),{parts,wires:[],storage});
+	try {
+		const {rows}=await page.request('bindings');
+		for (const row of rows) {
+			if (row.ref==='U1') row.choice={profile:device.id,pins:Object.fromEntries(row.pins.map(pin=>[pin.number,pin.number]))};
+			assert.ok(row.choice,row.reason);
+		}
+		const bindings=Object.fromEntries(rows.map(r=>[r.uid,{...r.choice,...(power.has(r.ref)&&{power:power.get(r.ref)})}]));
+		await page.request('apply',{bindings});
+		const image=readFileSync(file);
+		await page.request('firmware',{ref:'U1',name:'buck.hex',size:image.length,hex:image.toString('hex'),offset:0});
+		const {runId}=await page.request('start',{paused:true});
+		const out=async us=>(await page.request('advance',{us,runId},'cli')).loads.find(p=>p.ref==='R5').drop;
+		assert.ok(Math.abs(await out(16000)-2.5)<0.04);
+		await page.request('input',{ref:'EL1',name:'closed',value:1,runId});
+		const sag = await out(100);
+		assert.ok(sag > 2.28 && sag < 2.42);
+		assert.ok(Math.abs(await out(900)-2.5)<0.04);
+		assert.ok(Math.abs(await out(9000)-2.5)<0.04);
+		await page.request('stop',{runId});
+	} finally { await page.close(); }
 });

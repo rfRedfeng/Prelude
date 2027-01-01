@@ -148,3 +148,10 @@ for line in sys.stdin:
   await assert.rejects(main(['eda', 'status', '--session', 'S']), { code: 'eda_error' });
   await assert.rejects(main(['eda', 'unknown-cmd']), { code: 'argument' });
 });
+
+test('旧转换命令在连接编辑器前拒绝执行', async () => {
+  const { runEda } = await import('../../cli/eda.mjs');
+  let connected = false;
+  await assert.rejects(runEda('convert', [], { openEditor() { connected = true; } }), /未知原理图命令/);
+  assert.equal(connected, false);
+});

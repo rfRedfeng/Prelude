@@ -1,0 +1,28 @@
+{
+  "version": 2,
+  "name": "F429 PID · 改目标、检查固件应答、关闭控制",
+  "steps": [
+    { "us": 6000, "checks": [
+      { "kind": "register", "uid": "U1", "name": "PID.ready", "equals": 1 },
+      { "kind": "register", "uid": "U1", "name": "PID.ack", "equals": 0 },
+      { "kind": "branch", "uid": "R5", "field": "drop", "min": 2.46, "max": 2.54 }
+    ] },
+    { "us": 100, "inputs": [
+      { "uid": "U1", "name": "pid", "value": "{\"kp\":0.25,\"ki\":0.0078125,\"kd\":1.5,\"target\":2.2}" }
+    ], "checks": [
+      { "kind": "register", "uid": "U1", "name": "PID.ack", "equals": 1 },
+      { "kind": "register", "uid": "U1", "name": "PID.target", "equals": 2.2 }
+    ] },
+    { "us": 4900, "checks": [
+      { "kind": "register", "uid": "U1", "name": "PID.feedback", "min": 2.16, "max": 2.24 },
+      { "kind": "branch", "uid": "R5", "field": "drop", "min": 2.16, "max": 2.24 }
+    ] },
+    { "us": 100, "inputs": [
+      { "uid": "U1", "name": "pid", "value": "{\"kp\":0,\"ki\":0,\"kd\":0,\"target\":2.2}" }
+    ], "checks": [
+      { "kind": "register", "uid": "U1", "name": "PID.ack", "equals": 2 },
+      { "kind": "register", "uid": "U1", "name": "PID.saturated", "equals": 1 },
+      { "kind": "register", "uid": "U1", "name": "TIM3.CCR3", "equals": 0 }
+    ] }
+  ]
+}

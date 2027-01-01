@@ -5,10 +5,31 @@ import { canonicalWire, routes as wireRoutes } from './instrument-wires.ts';
 import { lab } from './instrument-library.ts';
 import { computeSheetVersion, readLabWires, summarizeConnections } from './lab-network.ts';
 import { labC3, labMqtt, labParts, labSht } from './lab-parts.ts';
-import { directContext, emptyDrawing, openLabPage } from './native.ts';
+import { openSourceSimulation } from './schematic-page.ts';
+import { readPage } from './sheet.ts';
+import { sourceActive } from './source-simulation.ts';
 import { body, serialPins } from './registry.ts';
-import { simulationFlags } from './simulation-symbol.ts';
 import { copyValue } from './simulation-values.ts';
+
+async function directContext() {
+	const page = await readPage();
+	if (!page.parentProjectUuid || !await sourceActive(page)) throw Error('请核对原理图所属工程');
+	const pages = await eda.dmt_Schematic.getAllSchematicPagesInfo();
+	const parent = pages.find(p => p.uuid === page.uuid)?.parentSchematicUuid;
+	if (!parent || pages.filter(p => p.parentSchematicUuid === parent).length !== 1)
+		throw Error('仅支持单页普通原理图');
+	const items = await eda.sch_PrimitiveComponent.getAll('part' as ESCH_PrimitiveComponentType, false);
+	return { page, items, project: page.parentProjectUuid, frame: page.uuid };
+}
+
+async function emptyDrawing() {
+	const [parts, ...graphics] = await Promise.all([
+		eda.sch_PrimitiveComponent.getAll(), eda.sch_PrimitiveArc.getAll(), eda.sch_PrimitiveRectangle.getAll(),
+		eda.sch_PrimitiveObject.getAll(), eda.sch_PrimitiveBus.getAll(), eda.sch_PrimitiveCircle.getAll(),
+		eda.sch_PrimitivePolygon.getAll(), eda.sch_PrimitiveText.getAll(), eda.sch_PrimitiveWire.getAll(),
+	]);
+	return parts.every(p => p.getState_ComponentType() === 'sheet') && graphics.every(g => !g.length);
+}
 
 // A placement recipe only. No graph or solved values from this file are
 // ever passed to the runtime. Students may change any wire after placement.
@@ -66,18 +87,15 @@ async function place(project: string, frame: string, mqtt: boolean, layout?: Awa
 	const system = await eda.lib_LibrariesList.getSystemLibraryUuid();
 	const library = await lab.install();
 	if (!library || !system)
-		throw new Error('请先确认 Prelude 库和系统仿真库已加载');
+		throw new Error('请先确认 Prelude 库和系统器件库已加载');
 	const context = await directContext();
-	// Pro 4.1.128 can omit the active tab id with multiple SimulIDE tabs.
-	// Placement never activates a tab. Tie it to the current project and
-	// unique frame captured at click time, and recheck before every write.
+	// Bind each write to the original project, document and editor tab.
 	if (!project || !frame || context.project !== project || context.frame !== frame)
-		throw new Error('当前工程或图页已切换，请在目标仿真页重新选择示例');
-	if (context.items.length || (await api.getAll()).length !== 1 || !await emptyDrawing(frame) || (await readLabWires()).size)
-		throw new Error('请新建一张空白仿真页，不覆盖已有内容');
+		throw new Error('当前工程或图页已切换，请在目标普通原理图重新选择示例');
+	if (context.items.length || !await emptyDrawing() || (await readLabWires()).size)
+		throw new Error('请新建一张空白普通原理图，不覆盖已有内容');
 	const ensure = async () => {
-		const sheets = await api.getAllPrimitiveId('sheet' as ESCH_PrimitiveComponentType, false);
-		if (sheets?.length !== 1 || sheets[0] !== frame || (await eda.dmt_Project.getCurrentProjectInfo())?.uuid !== project)
+		if (!await sourceActive(context.page))
 			throw new Error('放置期间已切页，请回到原测试页检查');
 	};
 	const created: string[] = [];
@@ -95,7 +113,7 @@ async function place(project: string, frame: string, mqtt: boolean, layout?: Awa
 			await ensure();
 			const placed = await api.create(local
 				? { libraryUuid: library, uuid: spec.deviceId }
-				: { libraryUuid: system, uuid: body(spec).uuid }, x, y, undefined, rotation, false, ...simulationFlags);
+				: { libraryUuid: system, uuid: body(spec).uuid }, x, y, undefined, rotation, false, false, false);
 			if (!placed)
 				throw new Error(`器件库放置失败 ${ref}`);
 			const id = placed.getState_PrimitiveId();
@@ -152,7 +170,7 @@ async function place(project: string, frame: string, mqtt: boolean, layout?: Awa
 			}
 		}
 		await ensure();
-		const view = await openLabPage();
+		const view = await openSourceSimulation(context.page);
 		const { board } = view;
 		const expected = layout?.expected ?? (mqtt ? 7 : 6);
 		if (mqtt) {
@@ -254,6 +272,16 @@ function wireTouches(line: number[] | number[][], point: Location) {
 	return wireRoutes({ line }).some(([x1, y1, x2, y2]) => (x1 === point[0] && y1 === point[1]) || (x2 === point[0] && y2 === point[1]));
 }
 
+// Only remove parts that can be recreated from the exact original device.
+// A BOM / PCB part or a custom symbol may carry data we cannot restore.
+function restorable(item: ISCH_PrimitiveComponent) {
+	if (item.getState_AddIntoBom?.() !== false || item.getState_AddIntoPcb?.() !== false) return;
+	const id = item.getState_Component?.()?.uuid;
+	if (!id) return;
+	return labParts.find(p => p.deviceId === id)
+		?? (['R', 'LED', 'SW', 'V', 'G'] as const).find(key => body(key).uuid === id);
+}
+
 async function readSheetSnapshot() {
 	const api = eda.sch_PrimitiveComponent;
 	const context = await directContext();
@@ -269,6 +297,7 @@ async function readSheetSnapshot() {
 		const id = item.getState_PrimitiveId();
 		const ref = item.getState_Designator() || '';
 		const props = item.getState_OtherProperty() ?? {};
+		if (ref && byRef.has(ref)) throw Error(`位号 ${ref} 重复，无法安全编辑`);
 		if (ref)
 			byRef.set(ref, item);
 		const pads = await api.getAllPinsByPrimitiveId(id) ?? [];
@@ -284,7 +313,7 @@ async function readSheetSnapshot() {
 			rotation: item.getState_Rotation?.() ?? 0,
 			mirror: item.getState_Mirror?.() ?? false,
 			value: String(props.Value ?? ''),
-			model,
+			model: JSON.stringify([model, item.getState_Component?.()?.uuid, item.getState_AddIntoBom?.(), item.getState_AddIntoPcb?.()]),
 			pins: pads.map(pin => ({
 				number: String(pin.getState_PinNumber()),
 				name: pin.getState_PinName?.() ?? '',
@@ -299,6 +328,7 @@ async function readSheetSnapshot() {
 		line: w.getState_Line(),
 	}));
 	const sheetVersion = computeSheetVersion(versionParts, versionWires, flags);
+	if (!await sourceActive(context.page)) throw Error('读取原理图期间已切页');
 	return { context, byRef, pinsByEndpoint, wires, flags, sheetVersion };
 }
 
@@ -330,6 +360,8 @@ export async function previewSheetEdit(project: string, frame: string, ops: Shee
 		else if (op.op === 'remove') {
 			if (!plannedRefs.has(op.ref))
 				issues.push(`未找到待移除器件 ${op.ref}`);
+			else if (!snapshot.byRef.has(op.ref) || !restorable(snapshot.byRef.get(op.ref)!))
+				issues.push(`${op.ref} 不是可完整恢复的独立实验器件，请在原理图中手动移除`);
 			else
 				plannedRefs.delete(op.ref);
 			affectedRefs.add(op.ref);
@@ -410,17 +442,22 @@ export async function applySheetEdit(project: string, frame: string, expectedShe
 		throw new SheetVersionMismatch(expectedSheetVersion || '(missing)', initial.sheetVersion);
 
 	const preview = await previewSheetEdit(project, frame, ops);
+	if (preview.sheetVersion !== expectedSheetVersion)
+		throw new SheetVersionMismatch(expectedSheetVersion, preview.sheetVersion);
 	if (!preview.canApply)
 		throw new Error(`图纸修改预检失败 · ${preview.issues.join('；')}`);
 
 	const system = await eda.lib_LibrariesList.getSystemLibraryUuid();
 	let library: string | undefined;
 	const ensure = async () => {
-		const sheets = await api.getAllPrimitiveId('sheet' as ESCH_PrimitiveComponentType, false);
-		if (sheets?.length !== 1 || sheets[0] !== frame || (await eda.dmt_Project.getCurrentProjectInfo())?.uuid !== project)
+		if (!await sourceActive(initial.context.page))
 			throw new Error('写图期间已切页，已停止写入');
 	};
 
+	const fresh = await readSheetSnapshot();
+	await ensure();
+	if (fresh.sheetVersion !== expectedSheetVersion)
+		throw new SheetVersionMismatch(expectedSheetVersion, fresh.sheetVersion);
 	const undo: UndoEntry[] = [];
 	const liveRef = new Map(initial.byRef);
 	const livePins = new Map(initial.pinsByEndpoint);
@@ -438,23 +475,27 @@ export async function applySheetEdit(project: string, frame: string, expectedShe
 				const spec = resolvePartSpec(op.model)!;
 				const local = typeof spec !== 'string';
 				if (!system)
-					throw new Error('系统仿真库不可用');
+					throw new Error('系统器件库不可用');
 				if (local) {
 					library ??= await lab.install();
 					if (!library)
 						throw new Error('Prelude 器件库不可用');
 				}
+				await ensure();
 				const placed = await api.create(
 					typeof spec !== 'string' ? { libraryUuid: library!, uuid: spec.deviceId } : { libraryUuid: system, uuid: body(spec).uuid },
-					op.x, op.y, undefined, op.rotation ?? 0, false, ...simulationFlags,
+					op.x, op.y, undefined, op.rotation ?? 0, false, false, false,
 				);
 				if (!placed)
 					throw new Error(`器件放置失败 ${op.ref}`);
 				const id = placed.getState_PrimitiveId();
 				undo.push({ kind: 'delete_component', id });
 				const props = { ...placed.getState_OtherProperty(), ...(local ? spec.attributes(system) : {}) };
-				if (!local && op.value !== undefined)
-					props[body(spec).value!] = op.value;
+				if (op.value !== undefined) {
+					props.Value = op.value;
+					if (!local && body(spec).value) props[body(spec).value!] = op.value;
+					valueChecks.push({ ref: op.ref, value: op.value });
+				}
 				const otherProperty = copyValue(props, undefined, op.value ?? String(props['Sim Model Title'] ?? ''));
 				await ensure();
 				if (!await api.modify(id, { designator: op.ref, otherProperty }))
@@ -471,19 +512,21 @@ export async function applySheetEdit(project: string, frame: string, expectedShe
 					throw new Error(`未找到待移除器件 ${op.ref}`);
 				const id = target.getState_PrimitiveId();
 				const props = { ...(target.getState_OtherProperty() ?? {}) } as Record<string, string | number | boolean>;
-				const spec = labParts.find(s => s.model === props['Cosim Device']) ?? (String(props['Sim Model Title'] ?? '') as 'R' | 'LED' | 'SW' | 'V' | 'G');
-				undo.push({
+				const spec = restorable(target);
+				if (!spec) throw Error(`无法完整恢复 ${op.ref}，已取消移除`);
+				const restore: UndoEntry = {
 					kind: 'restore_component',
-					spec: resolvePartSpec(typeof spec === 'string' ? spec : spec.model) ?? 'R',
+					spec,
 					ref: op.ref,
 					x: target.getState_X(),
 					y: target.getState_Y(),
 					rotation: target.getState_Rotation(),
 					mirror: target.getState_Mirror(),
 					otherProperty: props,
-				});
+				};
 				if (!await api.delete([id]))
 					throw new Error(`移除器件失败 ${op.ref}`);
+				undo.push(restore);
 				liveRef.delete(op.ref);
 				for (const key of [...livePins.keys()]) {
 					if (key.startsWith(`${op.ref}.`))
@@ -546,10 +589,10 @@ export async function applySheetEdit(project: string, frame: string, expectedShe
 				if (!matches.length)
 					throw new Error('未找到匹配的待删导线');
 				const ids = matches.map(w => w.getState_PrimitiveId());
-				for (const w of matches)
-					undo.push({ kind: 'restore_wire', line: w.getState_Line(), net: w.getState_Net() || undefined });
 				if (!await wireApi.delete(ids))
 					throw new Error('删除导线失败');
+				for (const w of matches)
+					undo.push({ kind: 'restore_wire', line: w.getState_Line(), net: w.getState_Net() || undefined });
 				for (const id of ids) {
 					liveWires.delete(id);
 					removedWireIds.push(id);
@@ -589,14 +632,14 @@ export async function applySheetEdit(project: string, frame: string, expectedShe
 			if (after.byRef.has(ref))
 				throw new Error(`已删器件仍在 EDA 中 ${ref}`);
 		}
-		for (const { ref, value } of valueChecks) {
+		for (const [ref, value] of new Map(valueChecks.map(v => [v.ref, v.value]))) {
 			const actual = String(after.byRef.get(ref)?.getState_OtherProperty()?.Value ?? '');
 			if (actual !== value)
 				throw new Error(`${ref} 数值回读不一致（期望 ${value}，实际 ${actual}）`);
 		}
 		let connections;
 		try {
-			const view = await openLabPage();
+			const view = await openSourceSimulation(initial.context.page);
 			connections = summarizeConnections(view.board);
 		}
 		catch {
@@ -619,24 +662,27 @@ export async function applySheetEdit(project: string, frame: string, expectedShe
 		try {
 			await ensure();
 			for (const entry of undo.reverse()) {
+				await ensure();
 				try {
 					if (entry.kind === 'delete_wire')
-						await wireApi.delete([entry.id]);
+						rollbackIncomplete = !await wireApi.delete([entry.id]) || rollbackIncomplete;
 					else if (entry.kind === 'delete_component')
-						await api.delete([entry.id]);
+						rollbackIncomplete = !await api.delete([entry.id]) || rollbackIncomplete;
 					else if (entry.kind === 'restore_wire')
-						await wireApi.create(entry.line, entry.net);
+						rollbackIncomplete = !await wireApi.create(entry.line, entry.net) || rollbackIncomplete;
 					else if (entry.kind === 'restore_value')
-						await api.modify(entry.id, { otherProperty: entry.otherProperty });
+						rollbackIncomplete = !await api.modify(entry.id, { otherProperty: entry.otherProperty }) || rollbackIncomplete;
 					else if (entry.kind === 'restore_component') {
 						const lib = typeof entry.spec !== 'string' ? (library ??= await lab.install()) : system;
 						if (!lib)
 							rollbackIncomplete = true;
 						else {
+							await ensure();
 							const restored = await api.create(
 								typeof entry.spec !== 'string' ? { libraryUuid: lib, uuid: entry.spec.deviceId } : { libraryUuid: lib, uuid: body(entry.spec).uuid },
-								entry.x, entry.y, undefined, entry.rotation, entry.mirror, ...simulationFlags,
+								entry.x, entry.y, undefined, entry.rotation, entry.mirror, false, false,
 							);
+							await ensure();
 							if (!restored || !await api.modify(restored.getState_PrimitiveId(), { designator: entry.ref, otherProperty: entry.otherProperty }))
 								rollbackIncomplete = true;
 						}

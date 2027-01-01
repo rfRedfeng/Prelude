@@ -88,6 +88,7 @@ export class F429Devices {
 
 	get next() { return Math.min(this.serial.next, this.timer.next, this.adc.next, this.watchdog.next); }
 	get resetRequested() { return this.watchdog.expired; }
+	capturePins(values: ReadonlyMap<number, number | null>, reference: number) { this.adc.capturePins(values, reference); }
 	setAnalog(temperatureC: number, vbat = 3.3, vref = 3.3) { this.adc.setAnalog(temperatureC, vbat, vref); }
 	uart() { return this.serial.drain(); }
 	snapshot(): Record<string, number> {

@@ -22,9 +22,11 @@ const load = compileFunction(compiled.outputFiles[0].text + '\nreturn guide;', [
 function host() {
 	// No drawing, no active controller, no wire, firmware or network API.
 	const listeners = new Map(), frames = new Map(), messages = [];
-	let item, pins, project = 'test-project';
+	let item, pins;
+	const doc = { documentType: 1, tabId: 'tab', uuid: 'page', parentProjectUuid: 'test-project' };
 	const eda = {
-		dmt_Project: { getCurrentProjectInfo: () => ({ uuid: project }) },
+		dmt_Project: { getCurrentProjectInfo: () => assert.fail('不能依赖半离线工程查询接口') },
+		dmt_SelectControl: { getCurrentDocumentInfo: () => doc },
 		sch_PrimitiveComponent: {
 			get: id => id === 'selected' ? item : undefined,
 			getAllPinsByPrimitiveId: id => { assert.equal(id, 'selected'); return pins; },
@@ -64,12 +66,12 @@ function host() {
 		}));
 		return pins;
 	}
-	return { catalogue, frames, listeners, messages, select, show: guide.showPinGuide, eda, switchProject: () => { project = 'other'; } };
+	return { catalogue, frames, listeners, messages, select, show: guide.showPinGuide, eda, doc };
 }
 
 test('未接线也可查看全部主控、传感器和仪器，按当前图符脚号显示，不预选固件用途', async () => {
 	const h = host();
-	assert.equal(h.catalogue.length, 349);
+	assert.equal(h.catalogue.length, 368);
 	for (const part of h.catalogue) {
 		h.select(part);
 		assert.ok(await h.show('selected'), part.name);
@@ -100,7 +102,7 @@ test('未编号器件、改名、部分端子和名称冲突按实际选择处�
 	assert.equal(h.messages.at(-1).pins[0].purpose, '待核对');
 	h.select(sensor, { 'Supplier Part': 'C80862' }, '用户定义的名称');
 	await h.show('selected');
-	h.listeners.values().next().value({ type: 'snapshot' });
+	await h.listeners.values().next().value({ type: 'snapshot' });
 	assert.equal(h.messages.at(-1).ref, '用户定义的名称');
 	h.frames.get('preludePinGuide').buttonCallbackFn('close');
 	assert.equal(h.listeners.size, 0);
@@ -109,12 +111,25 @@ test('未编号器件、改名、部分端子和名称冲突按实际选择处�
 	assert.equal(await h.show('wire'), false);
 });
 
-test('切换工程时丢弃过期的引脚读取结果', async () => {
+test('切换工程、文档和标签时丢弃过期的引脚读取结果，包括原地复用的宿主文档对象', async () => {
+	for (const patch of [{ parentProjectUuid: 'other' }, { uuid: 'new-page' }, { tabId: 'new-tab' }, { documentType: 3 }]) {
+		const h = host();
+		h.select(h.catalogue[0]);
+		const original = h.eda.sch_PrimitiveComponent.getAllPinsByPrimitiveId;
+		h.eda.sch_PrimitiveComponent.getAllPinsByPrimitiveId = id => { Object.assign(h.doc, patch); return original(id); };
+		assert.equal(await h.show('selected'), false);
+		assert.equal(h.messages.length, 0);
+		assert.equal(h.frames.size, 0);
+	}
+});
+
+test('窗口打开期间切页不推送旧引脚，切页后的快照请求也不会取得旧数据', async () => {
 	const h = host();
 	h.select(h.catalogue[0]);
-	const original = h.eda.sch_PrimitiveComponent.getAllPinsByPrimitiveId;
-	h.eda.sch_PrimitiveComponent.getAllPinsByPrimitiveId = id => { h.switchProject(); return original(id); };
+	const open = h.eda.sys_IFrame.openIFrame;
+	h.eda.sys_IFrame.openIFrame = (...args) => { h.doc.uuid = 'other'; return open(...args); };
 	assert.equal(await h.show('selected'), false);
+	await h.listeners.values().next().value({ type: 'snapshot' });
 	assert.equal(h.messages.length, 0);
 });
 

@@ -32,6 +32,10 @@ export class Lcd1602 {
 	private fourBit = false;
 	private high?: number;
 	private port = BL;
+
+	get supplyUa() {
+		return (this.on ? 1200 : 100) + (this.port & BL ? 15000 : 0);
+	}
 	private warnings = new Set<string>();
 
 	// A stop between PCF8574 writes does not reset E or the nibble latch.

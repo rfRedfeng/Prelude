@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "supply": { "power": "3V3", "ground": "GND", "volts": 3.3 },
+  "parts": [
+    {"uid": "U1", "ref": "U1", "profile": "generic.opamp", "version": 1, "terminals": {"INP": "REF", "INN": "FB", "VCC": "5V", "GND": "GND", "OUT": "VOUT"}},
+    {"uid": "R2", "ref": "R2", "profile": "generic.resistor", "version": 1, "terminals": {"P": "3V3", "N": "REF"}, "ohms": 10000},
+    {"uid": "R3", "ref": "R3", "profile": "generic.resistor", "version": 1, "terminals": {"P": "REF", "N": "GND"}, "ohms": 10000},
+    {"uid": "RF", "ref": "RF", "profile": "generic.resistor", "version": 1, "terminals": {"P": "VOUT", "N": "FB"}, "ohms": 10000},
+    {"uid": "RG", "ref": "RG", "profile": "generic.resistor", "version": 1, "terminals": {"P": "FB", "N": "GND"}, "ohms": 10000},
+    {"uid": "R1", "ref": "R1", "profile": "generic.resistor", "version": 1, "terminals": {"P": "VOUT", "N": "GND"}, "ohms": 1000},
+    {"uid": "RL", "ref": "RL", "profile": "generic.resistor", "version": 1, "terminals": {"P": "VOUT", "N": "ANODE"}, "ohms": 470},
+    {"uid": "LED1", "ref": "LED1", "profile": "xinglight.green", "version": 1, "terminals": {"K": "GND", "A": "ANODE"}}
+  ]
+}

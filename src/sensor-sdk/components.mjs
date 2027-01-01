@@ -16,6 +16,7 @@ export function installComponents(reg) {
     led: ['A', 'K'],
     resistor: ['P', 'N'],
     capacitor: ['P', 'N'],
+    inductor: ['P', 'N'],
   }))
     reg.registerCategory(type, {
       ports: roles,
@@ -57,6 +58,7 @@ export function installComponents(reg) {
   for (const [type, key] of [
     ['resistor', 'ohms'],
     ['capacitor', 'farads'],
+    ['inductor', 'henries'],
   ]) {
     reg.registerDriver('circuit.' + type, (def, layout) => {
       const field = def.inputs.find((i) => i.name === key);

@@ -59,8 +59,13 @@ export function inspectEsp(model: Model, image: Uint8Array) {
 
 export async function bootEsp(model: Model, wasm: Uint8Array, rom: Uint8Array, image: Uint8Array): Promise<TimedChip> {
 	inspectEsp(model, image);
+	const module = await WebAssembly.compile(Uint8Array.from(wasm));
+	return start(model, module, rom, image);
+}
+
+function start(model: Model, module: WebAssembly.Module, rom: Uint8Array, image: Uint8Array): TimedChip {
 	const imports = { env: { host_jit_compile: () => 0, host_jit_release: () => undefined } };
-	const { instance } = await WebAssembly.instantiate(Uint8Array.from(wasm), imports);
+	const instance = new WebAssembly.Instance(module, imports);
 	let core: Cpu | undefined = instance.exports as unknown as Cpu;
 	const active = () => {
 		if (!core) throw Error('ESP 实例已释放');
@@ -82,9 +87,9 @@ export async function bootEsp(model: Model, wasm: Uint8Array, rom: Uint8Array, i
 		const error = core.load(mb);
 		if (error) throw Error(take(error));
 	}
-	const start = parseInt(model.base, 16);
+	const base = parseInt(model.base, 16);
 	const debug = espDebug({ xtensa: model.key === 'classic', cores: model.cores,
-		ram: { start, length: parseInt(model.end, 16) - start } }, active, () => active().now());
+		ram: { start: base, length: parseInt(model.end, 16) - base } }, active, () => active().now());
 	const pins = espPins(model);
 	const spi = new SpiMaster(core, mhz);
 	const wires = core.wire_events ? new PeripheralWires(core as WireExports, mhz, model.key === 'classic') : undefined;
@@ -100,6 +105,7 @@ export async function bootEsp(model: Model, wasm: Uint8Array, rom: Uint8Array, i
 		return regs;
 	};
 	return {
+		coldBoot: () => start(model, module, rom, image),
 		debug, cycles_per_us: () => mhz, cycles: () => active().now(),
 		pad(io) {
 			const drive = spi.pad(io) ?? wires?.pad(io);

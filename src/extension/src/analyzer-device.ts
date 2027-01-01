@@ -44,7 +44,7 @@ export async function restoreAnalyzerValue(parts: ISCH_PrimitiveComponent[], ens
 	const check = await api.get(expected.id);
 	if (!updated || check?.getState_OtherProperty()?.Value !== port
 		|| JSON.stringify(await readAnalyzer(check)) !== JSON.stringify(expected)) {
-		throw new Error(`${expected.ref} 型号未写入，请检查仿真图的“值”属性`);
+		throw new Error(`${expected.ref} 型号未写入，请检查原理图的“值”属性`);
 	}
 }
 
@@ -55,7 +55,7 @@ export async function readAnalyzer(p: ISCH_PrimitiveComponent): Promise<Analyzer
 	const pins = await eda.sch_PrimitiveComponent.getAllPinsByPrimitiveId(id);
 	const header = props?.['Cosim Port'] === 'C138801';
 	if (!isAnalyzer(p) || (!header && !isInstrumentPort(logic, props?.['Cosim Port'])) || !/^LA[1-9]\d*$/.test(ref) || pins?.length !== channels.length
-		|| props?.['Sim Model'] !== body('probe').uuid || props?.['Sim Model Title'] !== 'PRV') {
+		|| (props?.['Sim Model'] && (props?.['Sim Model'] !== body('probe').uuid || props?.['Sim Model Title'] !== 'PRV'))) {
 		throw new Error('分析仪身份、模型或输入脚数量已改变');
 	}
 	const points = channels.map((channel, index) => {

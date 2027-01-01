@@ -1,0 +1,25 @@
+{
+  "version": 2,
+  "name": "Boost 开关导通、二极管续流、反馈调节与 EN 关断",
+  "steps": [
+    { "us": 10, "inputs": [], "checks": [
+      {"kind": "branch", "uid": "U1", "path": "SW → GND", "field": "ma", "min": 67, "max": 73},
+      {"kind": "branch", "uid": "D1", "field": "ma", "min": 0, "max": 0.01}
+    ] },
+    { "us": 9, "inputs": [], "checks": [
+      {"kind": "branch", "uid": "U1", "path": "SW → GND", "field": "ma", "min": 0, "max": 0.01},
+      {"kind": "branch", "uid": "D1", "field": "ma", "min": 122, "max": 134}
+    ] },
+    { "us": 2981, "inputs": [], "checks": [
+      {"kind": "branch", "uid": "R1", "field": "drop", "min": 4.91, "max": 5.09},
+      {"kind": "branch", "uid": "LED1", "field": "ma", "min": 5, "max": 7}
+    ] },
+    { "us": 3000, "inputs": [{"uid": "RF", "name": "ohms", "value": 33000}], "checks": [
+      {"kind": "branch", "uid": "R1", "field": "drop", "min": 4.21, "max": 4.39}
+    ] },
+    { "us": 6000, "inputs": [{"uid": "SW1", "name": "closed", "value": true}], "checks": [
+      {"kind": "branch", "uid": "R1", "field": "drop", "min": 2.4, "max": 2.7},
+      {"kind": "branch", "uid": "U1", "path": "SW → GND", "field": "ma", "min": 0, "max": 0.01}
+    ] }
+  ]
+}

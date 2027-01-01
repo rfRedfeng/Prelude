@@ -91,7 +91,7 @@ export function installPinModules(models: ModelEnvironment, modules: readonly Pi
 		models.registerDevice(definition);
 		drivers?.set(definition.id, {
 			validate({ board, part }) {
-				const { root, high, low } = resolveTopology(board, new Set(), models.targets);
+				const { supplyRoot: root, high, low } = resolveTopology(board, new Set(), models.targets);
 				board.warnings.push(...checkPinModule(module, board, part, root, high, low, models.definition));
 			},
 			install({ part, bus, mhz }) {

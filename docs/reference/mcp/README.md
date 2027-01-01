@@ -2,6 +2,8 @@
 
 按[操作手册](../../manual/headless.md)配置一个[本机服务](../../../src/tools/cosim-mcp/server.mjs)，使用 stdio 传输逐行 JSON-RPC。固件复测与[命令行](../cli/README.md)共用预检、执行器和[验收判据](../verification/README.md)。启用 `--eda` 后，还可在同一连接中调用[图页工具](../../../src/tools/eda-cosim-mcp/README.md)。
 
+图页连接中的 `cosim_analysis` 接受 `session`、`frame`、`runId` 和 `analysis`，沿用当前活动联算。详见[分析工具参数和报告导出](../../manual/analysis-tools.md)。离线调参回归使用下方的 `cosim_verify` 和 `cosim_report`。
+
 ## 接入与复现
 
 需要调试固件时，先看[多芯片调试教程](../../../src/tools/debug/README.md)。以 `--resources lab/debug-engines` 启动，查询 `cosim_capabilities` 中的 `experimental` 获取扩展型号。用 `cosim_debug_start` 加载相应电路与清单，再用 `cosim_debug_inspect`、`cosim_debug_step`、`cosim_debug_run_to`、`cosim_debug_input` 和 `cosim_debug_advance` 检查程序，用 `cosim_debug_stop` 释放会话。调试资源、旧版验收资源需分别匹配各自清单的摘要。

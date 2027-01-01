@@ -95,3 +95,23 @@ test('插件触片事件沿用同一检查，拒绝时还原触片模型和窗�
     },
   );
 });
+
+test('F103 HAL 供电入口掉电冻结，恢复后重新执行按键固件', async t => {
+  const circuit=JSON.parse(await read('core/circuit/examples/button.json'));
+  circuit.parts.push({uid:'J1',ref:'J1',profile:'prelude.rail',version:1,terminals:{NET:'3V3'},power:{volts:3.3}});
+  const models=createEnvironment();
+  installPassives(models);
+  installF103(models);
+  const s=await createAssembler({models}).createSession({circuit,firmware:[{uid:'U1',target:'stm32f103c8',engine,asset:'button.bin'}],asset});
+  t.after(()=>s.stop());
+  const tick=us=>{s.advanceTo(us);return s.observe().currentsMA.D1;};
+  const toggle=value=>s.setInput({uid:'J1',name:'closed',value});
+  s.setInput({uid:'SW1',name:'closed',value:true});
+  assert.equal(tick(100),0);
+  toggle(true);
+  assert.ok(tick(400)>3.5);
+  toggle(false);
+  assert.equal(tick(800),0);
+  toggle(true);
+  assert.ok(tick(1000)>3.5);
+});

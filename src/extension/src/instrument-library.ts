@@ -1,6 +1,5 @@
 import type { CatalogPart } from './lab-parts.ts';
-import { labParts, legacyDisplayParts, monitorProperties } from './lab-parts.ts';
-import { simulationFlags } from './simulation-symbol.ts';
+import { labParts, legacyDisplayParts } from './lab-parts.ts';
 
 // The icon and pin names describe a physical instrument. Only an output
 // can add a source to the solver, and it must have a finite impedance.
@@ -20,7 +19,6 @@ export interface LabInstrument {
 	symbolId: string;
 	pins: InstrumentPin[];
 	source: string;
-	simulation?: (systemLibraryUuid: string) => Record<string, string>;
 }
 
 const category = '仪器仪表';
@@ -78,11 +76,9 @@ function catalogueInfo(spec: CatalogPart) {
 	};
 }
 
-export function instrumentProperties(spec: LabInstrument, system?: string) {
+export function instrumentProperties(spec: LabInstrument, _system?: string) {
 	return {
-		...(system && spec.simulation ? spec.simulation(system) : {}),
 		// Pro 4.1.128 otherwise creates a blank Value on extension devices.
-		// Its simulation ERC runs before a SESSION_START can reach us.
 		'Value': spec.name,
 		'Cosim Instrument': spec.model,
 		'Cosim Port': spec.name,
@@ -154,7 +150,7 @@ export class InstrumentLibrary {
 			symbol: symbol(spec),
 			description: info(spec).description,
 			// Pro 4.1 copies this legacy field over attributes.Value.
-			value: spec.name,
+			value: spec.attributes(system).Value ?? spec.name,
 			attributes: attributes(spec),
 		});
 		function list<T>(props: ILIB_ExtendLibrarySearchProperty<{ symbolType?: ELIB_SymbolType; attributes?: Record<string, string> }>, format: (spec: CatalogPart) => T) {
@@ -214,10 +210,7 @@ export class InstrumentLibrary {
 		const list = eda.lib_LibrariesList;
 		if (!list?.registerExtendLibrary)
 			return;
-		const system = await list.getSystemLibraryUuid();
-		if (!system)
-			throw new Error('无法读取仿真模型所在的系统库');
-		return list.registerExtendLibrary(title, this.providers(system));
+		return list.registerExtendLibrary(title, this.providers());
 	}
 
 	install(startup = false) {
@@ -240,12 +233,12 @@ export class InstrumentLibrary {
 			throw new Error('当前编辑器未能注册 Prelude 仪器库');
 		const api = eda.sch_PrimitiveComponent;
 		await ensure();
-		let placed = await api.create({ libraryUuid, uuid: spec.deviceId }, x, y, undefined, 0, false, ...simulationFlags);
+		let placed = await api.create({ libraryUuid, uuid: spec.deviceId }, x, y, undefined, 0, false, false, false);
 		if (!placed) {
 			// Some editors only accept the symbol provider. Keep the same
 			// extension-owned artwork and verify the very same pins.
 			await ensure();
-			placed = await api.create({ libraryUuid, uuid: spec.symbolId, libraryType: '2' as ELIB_LibraryType.SYMBOL }, x, y, undefined, 0, false, ...simulationFlags);
+			placed = await api.create({ libraryUuid, uuid: spec.symbolId, libraryType: '2' as ELIB_LibraryType.SYMBOL }, x, y, undefined, 0, false, false, false);
 		}
 		if (!placed)
 			throw new Error(`未能放置${spec.title}`);
@@ -345,7 +338,6 @@ export const logic = lab.register({
 	symbolId: '505027cee1ff4ec9a6fa0b1456add266',
 	pins,
 	source: instrumentSymbol(name, pins, 'LOGIC'),
-	simulation: monitorProperties,
 });
 
 const scopeName = 'Prelude SC4 四通道示波器';
@@ -359,5 +351,4 @@ export const scope = lab.register({
 	symbolId: 'be0f9f012893473186e63280465df8e2',
 	pins: scopePins,
 	source: instrumentSymbol(scopeName, scopePins, 'SCOPE'),
-	simulation: monitorProperties,
 });
