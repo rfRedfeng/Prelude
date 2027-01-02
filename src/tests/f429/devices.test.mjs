@@ -269,3 +269,22 @@ test('F429 · 未支持的外设配置不可默默通过，实例互相隔离', 
   secondRun.write(APB2, 16);
   assert.equal(secondRun.read(USART + 8), 0);
 });
+
+test('F429 ADC1 · 16 路实际端口、VDD 参考和启动瞬间的采样保持', () => {
+  for (let ch=0;ch<16;ch++) {
+    const { d, read, write, advance } = create();
+    const io = [0,1,2,3,4,5,6,7,16,17,32,33,34,35,36,37][ch];
+    write(AHB1, 7);
+    write(PA + (io >> 4) * 0x400, 3 << (2 * (io & 15)));
+    write(APB2, 256);
+    write(ADC+8,1);
+    write(ADC+0x34,ch);
+    advance(4*us);
+    write(ADC+8,(1<<30)|1);
+    const input = (ch+1)/16;
+    d.capturePins(new Map([[io, input]]), 3.2);
+    d.capturePins(new Map([[io, 3.2]]), 3.2);
+    advance(d.next);
+    assert.equal(read(ADC+0x4c),Math.round(4095*input/3.2));
+  }
+});

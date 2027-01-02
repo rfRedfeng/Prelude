@@ -10,7 +10,7 @@ export async function exampleLayouts() {
 	for (const [id, directory] of Object.entries(directories)) {
 		const { parts, wires } = await examplePage(directory);
 		const elements = parts.map(({ Designator: ref, OtherProperty: props, X, Y, Rotation, pins }) => {
-			const model = props['Cosim Device'] || props['Cosim Instrument'] || system.get(props['Sim Model Title']);
+			const model = props['Prelude Device'] || props['Prelude Instrument'] || system.get(props['Sim Model Title']);
 			if (!model || !pins.length)
 				throw new Error(directory + ' 不支持的器件 ' + ref);
 			const value = model === 'V' ? props['Voltage[V]'] : model === 'R' ? props.Value : undefined;

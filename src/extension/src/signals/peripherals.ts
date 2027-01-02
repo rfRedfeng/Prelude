@@ -3,7 +3,7 @@ import type { MqttTransport } from '../mqtt/transport.ts';
 import type { Wiring } from '../sensor.ts';
 import type { Capture } from './capture.ts';
 import type { MqttBinding } from './mqtt-device.ts';
-import { w25q32 } from '../../../core/devices/w25q32.ts';
+import { storageModule } from '../../../core/devices/catalogue.ts';
 import { mountPinModule } from '../../../core/devices/pin-module.ts';
 import { generatorProfile, mountGenerator } from '../../../core/devices/signal-generator.ts';
 import { mountDisplay } from '../../../core/devices/displays.ts';
@@ -42,8 +42,9 @@ export class Peripherals extends PeripheralBus {
 		for (const part of board.parts) {
 			if (part.model === 'display')
 				this.displays.set(part.uid, mountDisplay(this, part, legacyEnvironment).display);
-			if (part.profile === w25q32.definition.id)
-				this.storage.set(part.uid, mountPinModule(this, part, w25q32, mhz, definition));
+			const storage = storageModule(part.profile);
+			if (storage)
+				this.storage.set(part.uid, mountPinModule(this, part, storage, mhz, definition));
 			if (part.profile === generatorProfile)
 				this.generators.set(part.uid, mountGenerator(this, part, mhz));
 		}

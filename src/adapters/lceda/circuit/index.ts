@@ -23,7 +23,7 @@ export function fromBoard(board: { parts: PagePart[]; omitted?: Identity[] }, mo
 		version: 1,
 		supply: { power: '3V3', ground: 'GND', volts },
 		parts: board.parts.map(part => {
-			const { uid, ref, profile, ohms, farads, beta } = part;
+			const { uid, ref, profile, ohms, farads, henries, beta } = part;
 			const model = models.definition(profile);
 			const pins = modelTerminals(model);
 			const physical = Object.fromEntries(pins.map(({ key, index }) => [
@@ -36,8 +36,10 @@ export function fromBoard(board: { parts: PagePart[]; omitted?: Identity[] }, mo
 			}));
 			return {
 				uid, ref, profile, version: model.version, terminals,
+				...(part.power && { power: { ...part.power } }),
 				...(ohms !== undefined && { ohms }),
 				...(farads !== undefined && { farads }),
+				...(henries !== undefined && { henries }),
 				...(beta !== undefined && { beta }),
 			};
 		}),

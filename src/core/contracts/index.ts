@@ -38,6 +38,8 @@ export interface Target {
 	sramBytes?: number;
 	hint: string;
 	supplyHint?: string;
+	/** Equivalent core load at 3.3 V. Excludes output drivers. */
+	nominalMa?: number;
 	imageLabel?: string;
 	importer?: FirmwareImporter;
 	/** Convert an explicitly selected Intel HEX file to a flat boot image. */

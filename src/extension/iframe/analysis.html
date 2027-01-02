@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prelude · 测量与报告</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#e2eaf2;background:#20252c;font:13px/1.55 "Microsoft YaHei UI",system-ui,sans-serif;color-scheme:dark;--line:#3d4652;--mint:#56debd;--dim:#a7b6c6}
+button,input,select{color:inherit;font:inherit;border-radius:5px;padding:5px 8px;border:1px solid #526172;background:#343f4c;max-width:100%;min-width:0}
+button,select{cursor:pointer}button:hover:not(:disabled){border-color:#70b3ec;background:#3c526a}button:disabled{opacity:.46;cursor:default}button.primary{background:#1674c3;border-color:#419ce6;color:white;font-weight:600}button.link{padding:1px 4px;color:#82c5ff;background:none;border:none}
+input,select{background:#1b2129;display:block;width:100%}input[type=checkbox]{accent-color:#37b69c;width:auto;margin:0}
+header,.row,.actions,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header{padding:10px 16px;background:#292f38;border-bottom:1px solid var(--line)}header strong{letter-spacing:1px;font-size:14px}header span{color:var(--mint)}#time,#status,.number,.metric b{font-variant-numeric:tabular-nums}
+#status[data-waiting=true]{color:#ffc581}#signal,#readout,#warnings{overflow-wrap:anywhere}
+[hidden]{display:none!important}
+#work.report{grid-template-columns:minmax(0,1fr)}
+#work.report main{padding:18px 24px}
+#toolName{font-weight:600;color:#a3d3ff;padding-right:6px}
+#pidFields input[type=range]{padding:0;accent-color:#51c5b0}
+#switchNotice{color:#ffc581}
+#work{display:grid;grid-template-columns:288px minmax(0,1fr);height:calc(100vh - 54px)}
+aside,main{overflow:auto;padding:14px 16px}aside{border-right:1px solid var(--line);background:#262c34}
+h2,h3{font-size:14px;line-height:1.5;margin:0 0 9px}h3{margin-top:14px}p{margin:5px 0 10px;color:var(--dim)}small{color:var(--dim);font-size:12px}
+.grid,.checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-bottom:10px}
+label{display:block;color:#bac9d6;font-size:12px}label input,label select{margin-top:3px;color:#e8f2fb;font-size:13px}
+.checks label,.check{display:flex;align-items:center;gap:6px;font-size:13px}
+details{border-top:1px solid var(--line);padding:8px 0}summary{cursor:pointer;color:#bdddf7;font-weight:600;padding-bottom:6px}
+.actions{position:sticky;bottom:-14px;background:#262c34;padding:10px 0 14px}.fill{flex:1}.wide{grid-column:1/-1}.grow{flex-grow:1}
+#message{font-size:12px;overflow-wrap:anywhere;color:var(--mint);margin-top:5px}#message.bad,#warnings{color:#ffc581}
+#scope{background:#191f27;border:1px solid var(--line);border-radius:6px;margin:10px 0;padding:8px}
+canvas{display:block;width:100%;height:205px;cursor:crosshair}#readout{font-size:12px;color:#bdcede;min-height:19px}
+#metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:7px;margin:10px 0}
+.metric{background:#2b333d;border:1px solid var(--line);border-radius:6px;padding:7px 10px}.metric b{display:block;font-size:14px;color:var(--mint);overflow-wrap:anywhere}
+.scroll{overflow:auto;max-height:230px}table{border-collapse:collapse;width:100%;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+th,td{padding:5px 7px;text-align:left;border-bottom:1px solid var(--line)}th{position:sticky;top:0;background:#303946;color:#a8c3db}tr:hover{background:#2d3a45}
+fieldset{border:0;margin:0;padding:0}#export{margin-top:14px}#chart{width:136px}
+@media(max-width:820px){#work{height:auto;grid-template-columns:256px minmax(0,1fr)}aside,main{padding:11px}.actions{position:static}}
+@media(max-width:620px){#work{display:block}main{border-top:1px solid var(--line)}}
+</style>
+<header><strong>PRELUDE</strong><span id="toolName"></span><span id="status" role="status">连接原理图…</span><small id="time" class="fill"></small><button id="play" disabled>开始</button><button id="step" disabled>推进</button><input id="advance" aria-label="推进微秒" style="width:85px" type="number" min="1" max="250000" value="10000"><small>µs</small></header>
+<div id="work">
+<aside><h2>采集设置</h2><p id="hint"></p>
+<div class="checks" id="checks"></div>
+<div class="grid" id="wiring">
+<label>测量网络 / 数据<select id="net"></select></label><label>参考网络<select id="negative"></select></label>
+<label>驱动线 / 时钟<select id="drive"></select></label><label>电流支路<select id="ref"></select></label>
+<label>采样间隔 µs<input id="intervalUs" type="number" value="10" min="0.01" max="1000000"></label>
+<label>数字阈值 V<input id="threshold" type="number" value="1.65" step="0.05"></label>
+<label>目标电压 V<input id="target" type="number" placeholder="可选" step="0.1"></label>
+<label>容差 ± V<input id="band" type="number" value="0.05" step="0.01"></label>
+<label class="wide">支路电流告警 mA<input id="limitMa" type="number" min="0" placeholder="可选，按绝对值判断"></label>
+</div>
+<details hidden id="pidBox"><summary>固件参数</summary>
+<label>主控<select id="mcu"></select></label><p id="pidStatus"></p>
+<div id="pidFields" class="grid"></div>
+<div class="row"><button id="pidRead">读回</button><button id="pidWrite" class="primary">下发参数</button></div>
+<div class="row" style="margin-top:8px"><select class="fill" id="preset"><option>A</option><option>B</option><option>C</option></select><button id="savePid">保存组</button><button id="usePid">载入组</button></div>
+<small>按工程和图页保存。载入后需手动下发。</small></details>
+<details hidden id="sweepBox"><summary>定时扫描</summary>
+<div class="grid"><label class="wide">扫描对象<select id="sweepRef"></select></label><label>参数<select id="name"></select></label><label>每档 µs<input type="number" id="dwellUs" value="5000"></label><label class="wide">顺序值，逗号分隔<input id="values" placeholder="0, 50, 100, 50, 0"></label></div>
+<button id="sweep">按顺序扫描</button><p>先暂停，扫描后保留末档和电路状态。每档计时从参数生效开始。</p></details>
+<details hidden id="busBox"><summary>通信质量</summary><div class="grid">
+<label>协议<select id="protocol"><option value="i2c">I²C</option><option value="spi">SPI</option><option value="uart">UART 8N1</option></select></label>
+<label>空闲告警 µs<input id="timeoutUs" type="number" placeholder="可选"></label>
+<label>波特率<input type="number" id="baud" value="115200"></label><label>SPI 模式<select id="mode"><option>0</option><option>1</option><option>2</option><option>3</option></select></label>
+<label class="wide">SPI 片选，低有效<select id="cs"></select></label></div></details>
+<details hidden id="plantBox"><summary>被控对象</summary>
+<div class="grid"><label>模型<select id="kind"></select></label>
+<label>控制<select id="control"><option value="firmware">跟随驱动</option><option value="hysteresis">回差开关</option><option value="pi">PI</option><option value="pid">PID</option></select></label>
+<label class="wide" id="thermal">回授温度至<select id="sensor"></select></label></div>
+<div id="plantFields" class="grid"></div>
+<button id="plantUpdate">运行中更新模型</button><p>模型从图上读取驱动电压。虚拟控制仅调节模型，不向图纸注入负载。</p></details>
+<p id="switchNotice" hidden></p><div class="actions"><button class="primary grow" id="configure">应用并重新采集</button><button id="disable" title="清除采集数据和基线，保留联算和已提交的设置">关闭并清空</button></div>
+</aside>
+<main>
+<div class="row"><h2 style="margin:0" class="fill" id="signal">等待采集</h2><button id="baseline">保留基线</button><button id="clear">重新采集</button></div>
+<div id="message" role="status"></div>
+<div id="scope">
+<div class="row"><select id="chart" aria-label="显示量"><option value="v">网络电压 V</option><option value="ma">支路电流 mA</option><option value="drive">驱动电压 V</option><option value="duty">控制输出 %</option><option value="value">被控对象</option></select><span style="color:#54e4be">━ 本次</span><span style="color:#7bbcff">━ 基线</span><span style="color:#ffc178">┄ 目标</span><span style="color:#d4a4ff">━ 反馈</span></div>
+<canvas id="trace"></canvas><output id="readout"></output></div>
+<div id="metrics"></div><div id="warnings"></div><section id="results"></section>
+<footer id="export"><b class="fill">导出仿真报告</b><button data-format="html">HTML</button><button data-format="csv">CSV</button><button data-format="json">JSON</button></footer>
+<p>按仿真时间采样，最多保留 2048 点。空白表示未测得。瞬时快照不能代表稳态，稀疏采样可能遗漏尖峰和开关纹波。</p>
+</main></div>
+<script>
+'use strict';
+const tool='setup';
+const channel='prelude-analysis-v1'+(tool==='setup'?'':'-'+tool);
+const $=id=>document.getElementById(id), bus=eda.sys_MessageBus, canvas=$('trace');
+const num=n=>Number.isFinite(n)?String(Number(n.toPrecision(5))):'—';
+const field=k=>$(k).value.trim()===''?undefined:Number($(k).value);
+const issues=(text='',bad=false)=>{$('message').textContent=text;$('message').className=bad?'bad':''};
+function make(name,text,cls){const e=document.createElement(name);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e}
+function choices(id,values,blank,preferred){
+ const e=$(id), old=preferred??e.value;
+ e.replaceChildren(...(blank?[new Option(blank,'')]:[]),...values.map(v=>new Option(v,v)));
+ if([...e.options].some(o=>o.value===old))e.value=old;
+}
+const modules={static:'静态快照',transient:'瞬态波形',pwm:'PWM 与占空比',pid:'固件 PID',bus:'通信分析',plant:'被控对象'};
+const tools={
+ setup:['模块与测点','按需组合模块，共用原理图当前运行。仅打开窗口不会采集。',[]],
+ static:['静态工作点','直接读取节点和支路，静态单选不挂接连续采样。',['static']],
+ transient:['瞬态','设置目标和容差，观察过冲、跌落与回稳。',['transient']],
+ sweep:['参数扫描','选择实际负载、供电入口或 R/C，重复同一组工况。',['transient','static']],
+ pwm:['PWM 与占空比','选择信号线和可选的电流支路。',['pwm']],
+ pid:['固件 PID 调参','仿真固件 · 参数由固件登记并确认。连接实物请用「PID 串口调参」。',['transient','pid']],
+ plant:['被控对象建模','选择驱动网络和模型。跟随图上信号，或在模型内试调控制器。',['plant']],
+ bus:['通信质量','选择数据网络和时钟。UART 只需数据线，SPI 片选可选。',['bus']],
+ report:['分析报告与导出','',[]]
+};
+let state, pendingOp='', pidSource='', busy=0, sequence=0, hover, initialized='', selectedPlant='', pending=0, waiting=true;
+const controls=document.querySelectorAll('#play,#step,#work button:not(.link),#kind,#mcu,#sweepRef');
+function waitForPage(message){
+ waiting=true;
+ for(const control of controls)control.disabled=true;
+ if(!message)return;
+ $('time').textContent='';
+ $('status').dataset.waiting='true';
+ $('status').textContent='等待图页响应';
+ issues(message,true);
+}
+const post=q=>bus.publish('prelude-control-v1',q);
+function send(op,args={}){
+ if(waiting&&op!=='poll')return;
+ if(busy && Date.now()-pending<15000 && op!=='disable' && (op==='poll'||pendingOp!=='poll'))return;
+ pendingOp=op;
+ const s=state||{};
+ pending=Date.now();busy=++sequence;
+ if(op!=='poll')issues('正在处理…');
+ post({...args,tool,captureRevision:s.captureRevision,stamp:waiting?undefined:s.stamp,type:'analysis',op,frame:s.frame,project:s.project,runId:s.runId,id:busy});
+}
+for(const [key,title] of Object.entries(modules)){
+ const l=make('label'),input=make('input');input.id='use-'+key;input.type='checkbox';
+ l.append(input,title);$('checks').append(l);
+ input.onchange=()=>{if($(key+'Box'))$(key+'Box').open=input.checked;visibility()};
+}
+const [title,hint,defaults]=tools[tool];
+const combined=tool==='setup', reportOnly=tool==='report';
+const selected=()=>combined?Object.keys(modules).filter(k=>$('use-'+k).checked):defaults;
+$('toolName').textContent=title;document.title='Prelude · '+title;$('hint').textContent=hint;
+$('checks').hidden=!combined;
+$('export').hidden=!reportOnly&&!combined;
+if(reportOnly){
+ document.querySelector('aside').hidden=true;$('work').classList.add('report');
+ for(const el of document.querySelectorAll('#play,#step,#advance,header small:last-child,#baseline,#clear'))el.hidden=true;
+ $('signal').parentNode.after($('export'));
+}
+if(tool==='pid')$('wiring').before($('pidBox'));
+if(tool==='plant')$('chart').value='value';
+const showField=(key,show)=>$(key).closest('label').hidden=!show;
+function visibility(){
+ const use=selected(), has=k=>use.includes(k);
+ for(const m of ['pid','plant','bus','sweep']){
+  const box=$(m+'Box');box.hidden=m==='sweep'?tool!=='sweep':!has(m);
+  if(!combined&&!box.hidden)box.open=true;
+ }
+ const protocol=$('protocol').value;
+ showField('drive',has('pwm')||has('pid')||has('plant')||has('bus')&&protocol!=='uart');
+ showField('threshold',has('pwm')||has('bus'));
+ showField('intervalUs',use.some(k=>k!=='static'));
+ showField('target',has('transient')&&!has('pid'));showField('band',has('transient'));
+ for(const k of ['ref','limitMa'])showField(k,tool!=='bus'&&(!combined||use.some(m=>m!=='bus')));
+ showField('baud',protocol==='uart');
+ for(const k of ['mode','cs'])showField(k,protocol==='spi');
+ if(has('plant')&&state&&!$('kind').options.length)initPlants(state);
+ if(has('pid')&&state)preparePid(state);
+}
+$('protocol').onchange=visibility;
+function addNumber(parent,id,title,value,min,max,step){
+ const l=make('label',title),i=make('input');i.id=id;i.type='number';i.value=value;i.step='any';
+ if(min!=null)i.min=min;if(max!=null)i.max=max;l.append(i);$(parent).append(l);
+ if(parent==='pidFields'){
+  const slider=make('input');slider.type='range';slider.id=id+'-slider';slider.min=min;slider.max=max;
+  slider.step=step;slider.value=value;slider.setAttribute('aria-label','调整 '+title);
+  i.oninput=()=>slider.value=i.value;slider.oninput=()=>i.value=slider.value;l.append(slider);
+ }
+}
+const gains=['kp','ki','kd','target'];
+function preparePid(s){
+ if(!$('pidFields').children.length)for(const f of s.pidFields)
+  addNumber('pidFields','pid-'+f.key,f.title,'',f.min,f.max,1/f.scale);
+ const p=chip(),source=JSON.stringify([s.runId,$('mcu').value,!!p]);
+ if(pidSource!==source){
+  pidSource=source;setPid(p||{});
+  for(const e of $('pidFields').querySelectorAll('input'))e.disabled=!p;
+ }
+}
+function initPlants(s){
+ const cfg=s.config?.plant;
+ $('kind').replaceChildren(...s.plantProfiles.map(p=>new Option(p.title,p.kind)));
+ if(cfg)$('kind').value=cfg.kind;
+ plantFields(cfg);
+}
+const plantLabels={gain:'满量程增量',offset:'零点偏置',tauS:'时间常数 s',target:'目标',band:'回差 ±',kp:'Kp',ki:'Ki',kd:'Kd',supplyV:'额定 V',heaterW:'加热 W',ambientC:'环境 °C',capacityJPerC:'热容 J/°C',lossWPerC:'散热 W/°C',loadNm:'负载 N·m',resistanceOhm:'电阻 Ω',forwardV:'正向压降 V'};
+function plantFields(config){
+ const kind=$('kind').value,d=config||state.plants[kind];selectedPlant=kind;
+ $('plantFields').replaceChildren();$('thermal').hidden=kind!=='thermal';$('control').value=d.mode;
+ const profile=state.plantProfiles.find(p=>p.kind===kind);
+ for(const k of ['supplyV',...profile.fields,'target','band','kp','ki','kd'])
+  addNumber('plantFields','plant-'+k,plantLabels[k]||k,d[k]);
+ if(kind==='firstOrder'){
+  const l=make('label','输出单位'),i=make('input');i.id='plant-unit';i.value=d.unit;i.maxLength=16;
+  l.append(i);$('plantFields').prepend(l);
+ }
+ plantControl();
+ if(kind==='motor'){const l=make('label',undefined,'check'),i=make('input');i.type='checkbox';i.id='stall';i.checked=!!d.stall;l.append(i,'堵转');$('plantFields').append(l)}
+}
+function plantControl(){
+ const mode=$('control').value;
+ for(const k of ['target','band'])showField('plant-'+k,mode!=='firmware');
+ for(const k of ['kp','ki'])showField('plant-'+k,mode==='pi'||mode==='pid');
+ showField('plant-kd',mode==='pid');
+}
+$('control').onchange=plantControl;
+function plantConfig(){
+ const data={kind:$('kind').value,mode:$('control').value};
+ for(const e of $('plantFields').querySelectorAll('input[type=number]'))
+  if(!e.closest('[hidden]'))data[e.id.slice(6)]=field(e.id)??null;
+ if($('plant-unit'))data.unit=$('plant-unit').value.trim();
+ if($('stall'))data.stall=$('stall').checked;return data;
+}
+$('kind').onchange=()=>plantFields();
+function sweepOptions(){
+ const p=state.parts.find(p=>p.ref===$('sweepRef').value);
+ const entries={R:['ohms','电阻 Ω'],C:['farads','电容 F'],SW:['closed','开关 0/1'],RAIL:['volts','输入 V'],INLET:['volts','输入 V'],ELOAD:['value',({CC:'电流 mA',CR:'电阻 Ω',CP:'功率 W'})[p?.mode]||'负载']};
+ const pair=entries[p?.model];$('name').replaceChildren();if(!pair)return;
+ $('name').append(new Option(pair[1],pair[0]));
+ if(['INLET','RAIL','ELOAD'].includes(p.model))$('name').append(new Option('开关 0/1','closed'));
+}
+$('sweepRef').onchange=sweepOptions;
+function setup(s){
+ const cfg=s.config||{};
+ choices('net',s.nets.filter(n=>n!=='GND'),null,cfg.net);
+ choices('negative',s.nets,null,cfg.negative||'GND');
+ choices('ref',s.parts.map(p=>p.ref),'不测电流',cfg.ref);
+ choices('drive',s.nets,'同测点',cfg.drive);choices('cs',s.nets,'未接',cfg.cs);
+ choices('sensor',s.sensors,'不回授',cfg.sensor);
+ choices('mcu',s.controllers.map(c=>c.ref),null,cfg.mcu);
+ choices('sweepRef',s.parts.filter(p=>['INLET','RAIL','ELOAD','SW','R','C'].includes(p.model)).map(p=>p.ref));sweepOptions();
+ $('kind').replaceChildren();$('pidFields').replaceChildren();pidSource='';
+ for(const k of ['intervalUs','threshold','band','limitMa','target','mode','baud','protocol','timeoutUs'])if(cfg[k]!=null)$(k).value=cfg[k];
+ for(const m in modules)$('use-'+m).checked=!!cfg.modules?.includes(m);
+ visibility();
+}
+$('configure').onclick=()=>{
+ const params={modules:selected(),net:$('net').value,negative:$('negative').value};
+ for(const k of ['drive','ref'])if(!$(k).closest('[hidden]')&&$(k).value)params[k]=$(k).value;
+ for(const k of ['intervalUs','threshold','target','band','limitMa'])if(!$(k).closest('[hidden]')&&field(k)!==undefined)params[k]=field(k);
+ if(params.modules.includes('pid'))params.mcu=$('mcu').value;
+ if(params.modules.includes('bus')){
+  Object.assign(params,{protocol:$('protocol').value,timeoutUs:field('timeoutUs')});
+  if(params.protocol==='uart')params.baud=field('baud');
+  if(params.protocol==='spi')params.mode=field('mode');
+  if(params.protocol==='spi'&&$('cs').value)params.cs=$('cs').value;
+ }
+ if(params.modules.includes('plant')){
+  params.plant=plantConfig();
+  if(params.plant.kind==='thermal'&&$('sensor').value)params.sensor=$('sensor').value;
+ }
+ send('configure',params);
+};
+$('sweep').onclick=()=>{
+ const vals=$('values').value.trim().split(/[,，\s]+/);
+ if(vals.some(v=>!v||!Number.isFinite(+v)))return issues('请给出有效的扫描值',true);
+ send('sweep',{ref:$('sweepRef').value,name:$('name').value,dwellUs:field('dwellUs'),values:vals.map(Number)});
+};
+$('plantUpdate').onclick=()=>send('plant',{plant:plantConfig()});
+const pidData=()=>Object.fromEntries(gains.map(k=>[k,field('pid-'+k)]));
+const setPid=p=>{if(p)for(const k of gains){$('pid-'+k).value=p[k]??'';$('pid-'+k+'-slider').value=p[k]??''}};
+const chip=()=>state?.controllers.find(c=>c.ref===$('mcu').value)?.pid;
+$('mcu').onchange=()=>update(state);
+$('pidRead').onclick=()=>setPid(chip());
+$('pidWrite').onclick=()=>send('pid',{ref:$('mcu').value,...pidData()});
+for(const k of ['baseline','clear','disable'])$(k).onclick=()=>send(k);
+for(const btn of document.querySelectorAll('[data-format]'))btn.onclick=()=>send('export',{format:btn.dataset.format});
+$('savePid').onclick=()=>send('preset',{slot:$('preset').value,params:pidData()});
+$('usePid').onclick=()=>send('loadPreset',{slot:$('preset').value});
+$('play').onclick=()=>{
+ if(!state)return;
+ if(state.state==='idle')return send('startPaused');
+ post({type:'bar',project:state.project,frame:state.frame,runId:state.runId,action:({idle:'startPrelude',running:'pausePrelude',paused:'resumePrelude'})[state.state]});
+};
+$('step').onclick=()=>send('advance',{us:field('advance')});
+function draw(){
+ const points=state?.points||[], key=$('chart').value, base=state?.baseline;
+ const rect=canvas.getBoundingClientRect(),w=rect.width,h=rect.height,dpr=window.devicePixelRatio||1;
+ if(w<100)return;
+ canvas.width=w*dpr;canvas.height=h*dpr;const ctx=canvas.getContext('2d');ctx.scale(dpr,dpr);
+ ctx.font='11px system-ui';ctx.fillStyle='#9dabbc';ctx.textAlign='center';
+ const series=[];
+ if(base&&(key!=='value'||base.summary.plant?.unit===state.report?.plant?.unit))series.push([base.points,key,'#7bbcff']);
+ series.push([points,key,'#54e4be']);
+ if(key==='v')series.push([points,'target','#ffc178',true],[points,'feedback','#d4a4ff']);
+ const valid=series.flatMap(([pts,k])=>pts.map(p=>p[k]).filter(Number.isFinite));
+ if(!valid.length){ctx.fillText('暂无有效读数，请核对测点和启用模块',w/2,h/2);$('readout').textContent='';return}
+ const a=Math.min(...series.map(([pts])=>pts[0]?.us??Infinity)),b=Math.max(...series.map(([pts])=>pts.at(-1)?.us??0));
+ let lo=Math.min(...valid),hi=Math.max(...valid);const pad=(hi-lo)*.08||.1;lo-=pad;hi+=pad;
+ const x=t=>58+(w-92)*(t-a)/(b-a||1),y=v=>12+(h-45)*(hi-v)/(hi-lo);
+ ctx.strokeStyle='#303c49';ctx.lineWidth=1;
+ for(let i=0;i<=4;i++){
+  const f=i/4,v=lo+f*(hi-lo),t=a+f*(b-a);ctx.textAlign='right';ctx.fillText(Number(v.toPrecision(4)),52,y(v)+4);
+  ctx.beginPath();ctx.moveTo(58,y(v));ctx.lineTo(w-34,y(v));ctx.stroke();
+  if(b>a||!i){ctx.textAlign='center';ctx.fillText(Number((t/1000).toPrecision(5))+' ms',x(t),h-8);ctx.beginPath();ctx.moveTo(x(t),12);ctx.lineTo(x(t),h-33);ctx.stroke()}
+ }
+ for(const [pts,k,color,dashed] of series){
+  ctx.setLineDash(dashed?[5,4]:[]);ctx.strokeStyle=color;ctx.lineWidth=1.6;ctx.beginPath();let line=false;
+  for(const p of pts){if(!Number.isFinite(p[k])){line=false;continue}if(line)ctx.lineTo(x(p.us),y(p[k]));else{ctx.moveTo(x(p.us),y(p[k]));ctx.lineTo(x(p.us)+1,y(p[k]))}line=true}
+  ctx.stroke();
+ }
+ ctx.setLineDash([]);
+ const t=hover??b,p=points.reduce((p,q)=>!p||Math.abs(q.us-t)<Math.abs(p.us-t)?q:p,null);
+ if(p){
+  ctx.strokeStyle='#8b98a6';ctx.beginPath();ctx.moveTo(x(p.us),12);ctx.lineTo(x(p.us),h-33);ctx.stroke();
+  $('readout').textContent=[num(p.us)+' µs',num(p.v)+' V',p.ma!=null?num(p.ma)+' mA':'',p.duty!=null?num(p.duty)+' %':'',p.value!=null?num(p.value)+' '+state.report.plant.unit:''].filter(Boolean).join('　');
+ }
+ canvas.onpointermove=e=>{hover=a+(b-a)*Math.min(1,Math.max(0,(e.offsetX-58)/(w-92)));draw()};
+ canvas.onpointerleave=()=>{hover=undefined;draw()};
+}
+$('chart').onchange=draw;window.addEventListener('resize',draw);
+function metrics(r){
+ $('metrics').replaceChildren();
+ function metric(name,value,unit=''){const e=make('div',undefined,'metric');e.append(make('small',name),make('b',(typeof value==='string'?value:num(value))+' '+unit));$('metrics').append(e)}
+ if(!r)return;
+ metric('测点电压',r.latest?.v,'V');
+ if(r.options.ref)metric(r.options.ref+' 电流',r.latest?.ma,'mA');
+ if(r.pid){metric('固件反馈',r.pid.feedback,'V');metric('控制输出',r.pid.duty,'%')}
+ const m=r.response;
+ if(m){
+  metric('恢复时间',m.state==='unsettled'?'未回稳':num(m.recoveryUs),m.recoveryUs==null?'':'µs');
+  metric('过冲',m.overshoot,'V');metric('跌落',m.sag,'V');metric('稳态误差',m.steadyError,'V');
+ }
+ if(r.pwm){metric('频率',r.pwm.hz,'Hz');metric('实测占空比',r.pwm.duty,'%');metric('周期平均',r.pwm.meanMa,'mA');metric('峰值',r.pwm.peakMa,'mA')}
+ if(r.theory){metric('555 理论频率',r.theory.hz,'Hz');metric('理论占空比',r.theory.duty,'%')}
+ if(r.plant){metric('被控对象',r.plant.value,r.plant.unit);if(r.plant.ma!=null)metric('模型电流',r.plant.ma,'mA');metric('模型输出',100*r.plant.duty,'%')}
+ if(r.plantResponse){
+  const m=r.plantResponse,u=r.plant.unit;
+  metric('对象恢复时间',m.state==='unsettled'?'未回稳':num(m.recoveryUs),m.recoveryUs==null?'':'µs');
+  metric('对象过冲',m.overshoot,u);metric('对象稳态误差',m.steadyError,u);
+ }
+ if(r.bus){metric('保留帧',r.bus.count);metric('异常帧',r.bus.errors);metric('空闲时间',r.bus.idleUs,'µs')}
+}
+function tables(r){
+ const box=$('results'),positions=[...box.querySelectorAll('.scroll')].map(e=>[e.scrollLeft,e.scrollTop]);box.replaceChildren();if(!r)return;
+ function jump(us,ref){
+  const btn=make('button',ref||num(us),'link');btn.title=ref?'定位图上器件':'查看该时刻';
+  btn.onclick=()=>{if(ref)send('locate',{ref});if(us!=null){hover=us;draw();$('scope').scrollIntoView({block:'nearest'})}};
+  return btn;
+ }
+ function table(title,cols,rows){
+  if(!rows.length)return;
+  const scroll=make('div',undefined,'scroll'),t=make('table'),head=make('tr');
+  for(const col of cols)head.append(make('th',col));t.append(head);
+  for(const row of rows){const tr=make('tr');for(const v of row){const td=make('td');if(v instanceof Node)td.append(v);else td.textContent=typeof v==='string'?v:num(v);tr.append(td)}t.append(tr)}
+  scroll.append(t);box.append(make('h3',title),scroll);const pos=positions.shift();if(pos){scroll.scrollLeft=pos[0];scroll.scrollTop=pos[1]}
+ }
+ if(state.baseline){
+  const groups=[state.baseline.summary,r];
+  const changed=gains.filter(k=>groups[0].pid&&r.pid&&groups[0].pid[k]!==r.pid[k]);
+  table('同测点对照 · 核对初态、时间和扰动顺序',['组别','固件',...changed.map(k=>state.pidFields.find(f=>f.key===k).title),'最高 V','最低 V','恢复 µs'],groups.map((s,i)=>[i?'本次':'基线',s.firmware.map(f=>f.name).join(', '),...changed.map(k=>s.pid?.[k]),s.response?.max,s.response?.min,s.response?.recoveryUs]));
+ }
+ table('扫描 · 末值与窗口极值',['时刻 µs','位号','参数','设定','末值 V','最低 V','最高 V','mA','Hz','状态'],r.sweep.map(p=>[jump(p.endUs),jump(p.endUs,p.ref),p.name,p.value,p.v,p.min,p.max,p.ma,p.hz,p.status]));
+ table('事件 · 点击时间查看波形',['时刻 µs','位号','事件'],r.events.slice().reverse().map(p=>[jump(p.us),p.ref?jump(p.us,p.ref):'—',p.message]));
+ if(r.bus)table('最近通信帧',['时刻 µs','帧','数据','校验'],r.bus.frames.map(p=>[jump(p.us),p.label,p.data,p.check]));
+ if(r.branches)table('支路快照 · 点击位号定位',['位号','路径','压降 V','电流 mA','功率 mW','状态'],r.branches.map(p=>[jump(null,p.ref),p.path,p.drop,p.ma,p.mw,p.status]));
+ if(r.nodes)table('节点对地快照',['网络','电压 V'],r.nodes.map(p=>[p.net,p.v]));
+}
+function update(s){
+ if(waiting){
+  waiting=false;
+  for(const control of controls)control.disabled=false;
+  $('status').dataset.waiting='false';
+  issues();
+ }
+ const ident=JSON.stringify([s.project,s.frame,s.runId]);
+ const changed=state&&state.captureRevision!==s.captureRevision;
+ state=s;
+ if(ident!==initialized){initialized=ident;setup(s);hover=undefined;issues()}
+ else if(changed&&pendingOp==='poll'){
+  setup(s);issues('本页采集设置已更新，请核对测点后再操作。');
+ }
+ if(selected().includes('pid'))preparePid(s);
+ const r=s.report,p=chip();
+ const active=['running','paused'].includes(s.state);
+ const used=r?.options.modules||[];
+ const compatible=combined||reportOnly||defaults.every(k=>used.includes(k));
+ $('switchNotice').hidden=!s.enabled;
+ $('switchNotice').textContent=(compatible?'':'当前显示其他工具的采集。')+'应用将替换本页采集，其他窗口同步更新。';
+ for(const opt of $('chart').options)opt.hidden=({ma:!r?.options.ref,drive:!r?.options.drive,duty:!r?.pid&&!r?.plant,value:!r?.plant})[opt.value]||false;
+ if($('chart').selectedOptions[0]?.hidden)$('chart').value='v';
+ if(changed&&tool==='plant'&&r?.plant)$('chart').value='value';
+ $('time').textContent=r?num(r.us/1000)+' ms · '+r.count+' 点':'';
+ $('status').textContent=({paused:'已暂停',running:'运行中',idle:'已停止',starting:'启动中',stopping:'停止中'})[s.state]+(s.enabled?' · 正在采集':' · 采集关闭');
+ $('signal').textContent=r?r.options.net+' / '+r.options.negative+' · '+r.options.modules.map(k=>modules[k]).join(' / ')+(s.enabled?'':' · 上次运行'):'等待采集';
+ $('play').textContent=({running:'暂停',paused:'继续',idle:'启动并暂停'})[s.state]||'等待';
+ $('play').disabled=!active&&s.state!=='idle';
+ $('step').disabled=s.state!=='paused';$('configure').disabled=!active;
+ $('sweep').disabled=s.state!=='paused'||!s.enabled||!compatible;$('disable').disabled=!s.enabled&&!s.hasBaseline&&!r;
+ $('clear').disabled=!s.enabled;$('baseline').disabled=!s.enabled||r?.count<2;
+ $('savePid').disabled=$('usePid').disabled=$('pidRead').disabled=!p;$('pidWrite').disabled=!p||p.seq!==p.ack||!s.enabled||r?.mcu!==$('mcu').value;
+ $('pidStatus').textContent=p?'已生效 '+[p.kp,p.ki,p.kd,p.target].map(num).join(' / ')+' · 确认 '+p.ack+'/'+p.seq:'等待固件登记调参接口。未接入时可比较两次固件运行。';
+ $('plantUpdate').disabled=!s.enabled||!r?.plantConfig||r.plantConfig.kind!==selectedPlant;
+ for(const btn of document.querySelectorAll('[data-format]'))btn.disabled=!r;
+ $('warnings').textContent=[...(r?.warnings||[]),r?.response?.reason].filter(Boolean).join(' · ');
+ metrics(r);draw();tables(r);
+}
+const sub=bus.subscribe(channel,s=>{
+ if(s.refresh){poll();return}
+ if(s.id!==busy)return;
+ busy=0;
+ if(s.error){
+  if(pendingOp==='poll')return waitForPage(s.error);
+  return issues(s.error,true);
+ }
+ if(s.unchanged)return;
+ update(s);
+ if(s.preset)setPid(s.preset);
+ if(s.notice)issues(s.notice);
+});
+function poll(){
+ if(document.hidden)return;
+ if(busy&&pendingOp==='poll'&&Date.now()-pending>4000)
+  waitForPage('未收到原理图响应，读数可能已过期。请回到原图，仍未恢复时从 Prelude 菜单重新打开当前工具。');
+ if(busy&&pendingOp!=='poll'&&Date.now()-pending>15000)
+  waitForPage('操作尚未返回，请等待读数恢复并核对已生效的参数，避免重复提交。');
+ if(!busy||Date.now()-pending>15000)send('poll');
+}
+const timer=setInterval(poll,550);
+window.addEventListener('pagehide',()=>{sub.cancel();clearInterval(timer)},{once:true});
+visibility();
+waitForPage();
+poll();
+</script>
+</html>

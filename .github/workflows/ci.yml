@@ -5,6 +5,11 @@ on:
   pull_request:
   workflow_call:
   workflow_dispatch:
+    inputs:
+      deliver:
+        description: 校验通过后打包分析工具、教程与离线报告，仅保留 Actions 附件
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -23,16 +28,22 @@ jobs:
         with:
           python-version: '3.12'
       - run: bash tools/check.sh
+      - name: Verify analysis CLI and MCP share the v2 protocol
+        run: node --test --test-isolation=none src/tests/parity/analysis.test.mjs
       - run: node src/tools/prelude/stm32.mjs && git diff --exit-code -- docs/manual/stm32.md
       - run: npm --prefix src/extension ci --ignore-scripts
       - run: npm --prefix src/extension run typecheck
+      - name: Check connected node limits and controlled sources
+        run: node --test src/tests/f429/plugin-nodes.test.mjs
+      - name: Check analysis entry points in a simulated host
+        run: node --expose-gc --test --test-isolation=none src/extension/build/tests/{analysis,stability,quick-probe,probe-point,probe-markers,circuit-laws,thevenin,law-markers,wire-labels,circuit-analysis,port-limits,pid-serial}.test.mjs
       - name: Verify store identity, portable projects, library and flash isolation
         run: |
           python3 tools/release.py --source
           python3 -B src/tools/prelude/prepare_test.py
           python3 examples/prepare.py
           cd src/extension
-          node --test --test-isolation=none build/tests/{native,acceptance,display-markers,adjustments,example-placement,lab-catalogue,library-search,experiment-boundaries,pin-guide,display-window}.test.mjs ../tests/esp/{paired-resume,flash-store}.test.mjs ../tests/sensor-buses/{w25q32,sensor-power}.test.mjs
+          node --test --test-isolation=none build/tests/{lab,instrument,scope-device,mqtt-native,acceptance,binding-panel,bindings,display-layout,display-markers,adjustments,example-placement,lab-catalogue,library-search,experiment-boundaries,pin-guide,display-window}.test.mjs ../tests/esp/flash-store.test.mjs ../tests/sensor-buses/{w25q32,sensor-power}.test.mjs
   acceptance:
     name: Firmware and sensors
     runs-on: ubuntu-24.04
@@ -51,11 +62,69 @@ jobs:
           rustup target add wasm32-unknown-unknown
       - name: Rebuild engines and firmware and check fault controls
         run: bash tools/accept.sh
+      - name: Run F429 ADC and PWM closed-loop load and input steps
+        run: bash tools/check-power.sh
+        env:
+          POWER_REPORT: out/acceptance/power.json
+      - name: Export and checksum the offline analysis evidence
+        run: |
+          node src/tests/circuit/analysis-evidence.mjs out/acceptance/analysis
+          cd out/acceptance
+          for file in report.json power.json analysis/report.{json,html,csv}; do
+            test -s "$file"
+          done
+          sha256sum report.json power.json analysis/report.{json,html,csv} > SHA256SUMS
+          sha256sum -c SHA256SUMS
       - name: Save verification summary
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: prelude-acceptance
-          path: out/acceptance/report.json
+          path: |
+            out/acceptance/report.json
+            out/acceptance/power.json
+            out/acceptance/analysis/report.json
+            out/acceptance/analysis/report.html
+            out/acceptance/analysis/report.csv
+            out/acceptance/SHA256SUMS
           if-no-files-found: warn
+          retention-days: 7
+  deliver:
+    name: Verified analysis kit
+    needs: [source, acceptance]
+    if: github.event_name == 'workflow_dispatch' && inputs.deliver == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: docs/manual/package-lock.json
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: prelude-acceptance
+          path: out/acceptance
+      - name: Build manual, verify evidence and test the archived CLI and MCP
+        env:
+          DOCS_BASE: /
+          DOCS_SOURCE_REF: ${{ github.sha }}
+        run: |
+          npm --prefix docs/manual ci --ignore-scripts
+          npm --prefix docs/manual run build
+          node docs/manual/.vitepress/check.mjs
+          python3 -B src/tools/prelude/analysis-kit.py
+          (cd out/analysis-kit && sha256sum -c SHA256SUMS)
+          (cd out/analysis-kit/evidence && sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prelude-analysis-${{ github.sha }}
+          path: out/analysis-kit/
+          if-no-files-found: error
           retention-days: 7

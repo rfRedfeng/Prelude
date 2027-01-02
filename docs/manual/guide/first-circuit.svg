@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 264" role="img" aria-labelledby="title desc">
+  <title id="title">用一个交互开关控制绿光 LED</title>
+  <desc id="desc">3V3 接 SW1 的 1 脚。开关 3 脚接 330 欧电阻，再接 LED1 的 2 脚。LED1 的 1 脚接地。SW1 的 2、4 脚悬空。</desc>
+  <defs>
+    <pattern id="grid" width="16" height="16" patternUnits="userSpaceOnUse">
+      <circle fill="#325061" cx="8" cy="8" r="0.9"/>
+    </pattern>
+    <circle id="pin" r="3.4" fill="#ffd060"/>
+    <style>
+      text{font-family:Inter,"Segoe UI","Noto Sans CJK SC","Microsoft Yahei",sans-serif;font-size:17px;fill:#e3edf5}
+      .wire,.sym{stroke:#62debb;stroke-width:2.6;stroke-linejoin:round;stroke-linecap:round;fill:none}
+      .sym{stroke:#77bdff;stroke-width:2.3}
+      .name text{font-weight:600;fill:#a2d1ff;font-size:19px}
+      .num text{font-family:Consolas,monospace;fill:#ffd060;font-size:16px}
+    </style>
+  </defs>
+  <rect width="840" height="264" rx="14" fill="#111e29"/>
+  <rect width="840" height="200" rx="14" fill="url(#grid)"/>
+  <g text-anchor="middle">
+    <g class="name">
+      <text x="226" y="45">SW1</text>
+      <text x="445" y="45">R1</text>
+      <text x="637" y="45">LED1</text>
+    </g>
+    <text x="62" y="63">3V3</text>
+    <text x="226" y="175">交互开关</text>
+    <text x="445" y="153">330 Ω</text>
+    <text x="637" y="153">绿光 LED</text>
+    <text x="778" y="175">GND</text>
+    <path class="wire" d="M46 74h32m-16 0v30h86m156 0h75m132 0h61m130 0h76v24m-16 0h32m-26 7h20m-14 7h8"/>
+    <path class="sym" d="M148 104h52v32h-52m156-32h-52v32h52m-104-32 44-20M379 104h32v-12h68v24h-68v-12m68 0h32M572 104h48v-18l34 18-34 18v-18m34-18v36m0-18h48m-72-22 15-15h-8m8 0v8m1 7 15-15h-8m8 0v8"/>
+    <g class="num">
+      <text x="165" y="95">1</text><text x="288" y="95">3</text>
+      <text x="165" y="128">2</text><text x="288" y="128">4</text>
+      <text x="395" y="95">1</text><text x="495" y="95">2</text>
+      <text x="593" y="95">2 A</text><text x="681" y="95">1 K</text>
+    </g>
+    <use href="#pin" x="148" y="104"/><use href="#pin" x="304" y="104"/>
+    <use href="#pin" x="148" y="136"/><use href="#pin" x="304" y="136"/>
+    <use href="#pin" x="379" y="104"/><use href="#pin" x="511" y="104"/>
+    <use href="#pin" x="572" y="104"/><use href="#pin" x="702" y="104"/>
+    <path d="M25 201H815" stroke="#334b5b"/>
+    <text x="420" y="237">开关 1、2 脚相通，3、4 脚相通。接 1 和 3 即可，启动后单击开关。</text>
+  </g>
+</svg>

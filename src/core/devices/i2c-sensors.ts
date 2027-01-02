@@ -71,7 +71,7 @@ export function installI2cSensors(models: ModelEnvironment, sensors: readonly I2
 	function inspect({ board, part }: DeviceContext) {
 		let layout = layouts.get(board);
 		if (!layout) {
-			const { root, high, low } = resolveTopology(board, new Set(), models.targets);
+			const { supplyRoot: root, high, low } = resolveTopology(board, new Set(), models.targets);
 			const { devices, warnings } = i2cWiring(board, board.sensors.filter(p => packages.has(p.profile)),
 				root, high, low, models.definition, (p, port) => packages.get(p.profile)!.address(port, high, low));
 			board.warnings.push(...warnings);

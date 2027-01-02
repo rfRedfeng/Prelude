@@ -44,6 +44,9 @@ with tarfile.open(src) as tar:
 c5(stage)
 from wire_patch import prepare, wire
 prepare(stage)
+from uart_dma import patch as install_uart_dma
+for chip in sorted({v[0] for v in configs.values()}):
+    install_uart_dma(stage, chip)
 for key in (sys.argv[1:] or configs):
     crate,soc,region,base,rev,boot=configs[key]
     config=(here/'cpu/Cargo.toml').read_text().split('[features]')[0].replace('cosim-c3','esp-debug')
@@ -54,7 +57,7 @@ for key in (sys.argv[1:] or configs):
     template += wire(here,key)
     if key in ("c5","c6","p4","p4rev3"): template += (here/"spi.rs").read_text()
     if key == "s31": template += (here/"spi.rs").read_text().replace("periph.spi2","inner.spi2")
-    if key == "classic": template += (here/"spi.rs").read_text().replace("periph.spi2","periph.spi[0]").replace("0x10), spi.read(0x1c), spi.read(0xc), spi.read(0x20)", "0x1c), spi.read(0x28), spi.read(0x18), spi.read(0x34)")
+    if key == "classic": template += (here/"spi.rs").read_text().replace("periph.spi2","periph.spi[0]").replace("0x10), spi.read(0x1c), spi.read(0xc), spi.read(0x20), spi.read(0x14), spi.read(0x18), spi.read(0x1c), 0", "0x1c), spi.read(0x28), spi.read(0x18), spi.read(0x34), spi.read(0x20), spi.read(0x24), spi.read(0x2c), 1")
     if key=='p4rev3':
         # Upstream selects the ISA, interrupt layout and efuse revision at compile time.
         template=template.replace('use selected::{Machine, soc::@SOC@ as Chip};',

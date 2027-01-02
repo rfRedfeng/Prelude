@@ -6,8 +6,8 @@
 
 ## 一键搭建
 
-1. [安装并自检](quickstart.md#安装-prelude)后，新建空白 SimulIDE 类型仿真页。在「高级 → Prelude → 示例」选择「三总线与 OLED」。插件放置器件、接线并为 F429IG 绑定内置程序。
-2. 也可以导入 [Prelude-04.epro2](https://github.com/rfRedfeng/Prelude/blob/main/examples/04-Bus-Display/Prelude-04.epro2) 并打开已有仿真页。不要再放置另一套器件。停机后双击主控核对镜像，缺失时按[恢复步骤](firmware.md#在已有图页恢复示例)导入 `f429-bus-display.bin` 或用 MCP 绑定 `buses`。
+1. [安装并自检](quickstart.md#安装-prelude)后，新建空白单页普通原理图。在「Prelude → 示例」选择「三总线与 OLED」。插件放置器件、接线并为 F429IG 绑定内置程序。
+2. 也可以导入 [Prelude-04.epro2](https://github.com/rfRedfeng/Prelude/blob/main/examples/04-Bus-Display/Prelude-04.epro2) 并打开已有原理图。不要再放置另一套器件。停机后双击主控核对镜像，缺失时按[恢复步骤](firmware.md#在已有图页恢复示例)导入 `f429-bus-display.bin` 或用 MCP 绑定 `buses`。
 3. 双击 OLED1，核对 SSD1306、七位地址 `0x3C` 和 128 × 64 分辨率。打开两颗 BH1750，记下 LX1、LX2 的初值。
 4. 选「Prelude → 运行 → 开始」。等仿真时间至少推进 1.5 秒，再核对第一组 DHT11 数据。仿真时间可以在主控窗口查看。
 
@@ -80,7 +80,7 @@
 bash examples/04-Bus-Display/firmware/build.sh
 ```
 
-停机后双击主控，导入 `src/lab/prelude-examples/f429-bus-display.bin`。先只修改显示文本，核对数据仍来自真实的总线读写。恢复对照时可以导入原始镜像。使用 [Prelude MCP](headless.md) 时，可向 `cosim_firmware` 传入当前会话、图框、主控位号和 `"example":"buses"`。
+停机后双击主控，导入 `src/lab/prelude-examples/f429-bus-display.bin`。先只修改显示文本，核对数据仍来自真实的总线读写。恢复对照时可以导入原始镜像。使用 [Prelude MCP](headless.md) 时，可向 `cosim_firmware` 传入当前会话、原理图页、主控位号和 `"example":"buses"`。
 
 仓库另有 [F429 总线回归](sensor-buses.md#复现-f429-三总线实验)。它用专门的固件与固定时刻检查寄存器、像素和断线偏差。04 使用持续刷新的多行数据显示固件。审核结果时请核对镜像名称、摘要与本次检查的电路。
 

@@ -114,6 +114,7 @@ export function createI2cSink({ ref, sda, scl, address, target }: I2cSinkOptions
 		ref,
 		channel,
 		labels: ['SDA', 'SCL'],
+		powerLost() { data = clock = undefined; reset(false); },
 		get writes() { return writes; },
 		get transactions() { return transactions; },
 	} satisfies PeripheralComponent & { readonly writes: number; readonly transactions: number };

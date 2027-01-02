@@ -19,6 +19,7 @@ export const w25q32: PinModule = {
 		// Erased sectors consume no backing memory. Each instance owns its array.
 		const sectors = new Map<number, Uint8Array>();
 		let command = -1, bytes = 0, address = 0, reads = 0, programs = 0, erases = 0;
+		let selected = false, busyUa = 0;
 		let wel = false, blocked = false, due = Infinity, operation: (() => void) | undefined;
 		let lastProgramAddress: number | undefined, lastEraseAddress: number | undefined;
 		let erasedProgram: Uint8Array | undefined;
@@ -42,10 +43,12 @@ export const w25q32: PinModule = {
 		function schedule(now: number, us: number, apply: () => void) {
 			due = now + Math.round(us * mhz);
 			operation = apply;
+			busyUa = command === 0x20 ? 25000 : 15000;
 		}
 
 		const channel = spiTarget(port, {
 			select(now) {
+				selected = true;
 				complete(now);
 				command = -1;
 				blocked = false;
@@ -73,6 +76,7 @@ export const w25q32: PinModule = {
 				if (command === 0x02 && bytes > 4) page.set((address + bytes - 5) & (pageSize - 1), byte);
 			},
 			deselect(now, aligned) {
+				selected = false;
 				complete(now);
 				if (!aligned || blocked || due !== Infinity) return;
 				if (command === 0x06 && bytes === 1) wel = true;
@@ -108,6 +112,7 @@ export const w25q32: PinModule = {
 			channel,
 			get reads() { return reads; },
 			get next() { return due; },
+			get supplyUa() { return due !== Infinity ? busyUa : selected ? 4000 : 10; },
 			inspectPage(start, lastProgram = false) {
 				if (!Number.isSafeInteger(start) || start < 0 || start > capacity - pageSize || start % pageSize !== 0)
 					return;

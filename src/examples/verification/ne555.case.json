@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "name": "NE555 定时电容充电、放电与再次点亮",
+  "steps": [
+    { "us": 1000, "inputs": [], "checks": [{ "kind": "current", "uid": "D1", "min": 4.5, "max": 4.7 }] },
+    { "us": 1300, "inputs": [], "checks": [{ "kind": "current", "uid": "D1", "equals": 0 }] },
+    { "us": 800, "inputs": [], "checks": [{ "kind": "current", "uid": "D1", "min": 4.5, "max": 4.7 }] }
+  ]
+}

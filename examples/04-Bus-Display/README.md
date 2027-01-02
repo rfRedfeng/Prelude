@@ -6,8 +6,8 @@
 
 ## 运行
 
-1. 安装 Prelude，导入 [Prelude-04.epro2](Prelude-04.epro2)，直接打开保存的仿真页。也可在全新的空白仿真页选择「高级 → Prelude → 示例 → 三总线与 OLED」，自动放置并绑定固件。
-2. 停机时双击 U1 核对固件。首次导入工程后若未绑定，请[导入同版配套压缩包中的 `firmware/f429-bus-display.bin` 或用 MCP 绑定 `buses`](../../docs/manual/firmware.md#在已有图页恢复示例)。打开 OLED1，选择「高级 → Prelude → 运行 → 开始」。没有开发环境也可运行。
+1. 安装 Prelude，导入 [Prelude-04.epro2](Prelude-04.epro2)，直接打开保存的原理图。也可在全新的空白原理图选择「Prelude → 示例 → 三总线与 OLED」，自动放置并绑定固件。
+2. 停机时双击 U1 核对固件。首次导入工程后若未绑定，请[导入同版配套压缩包中的 `firmware/f429-bus-display.bin` 或用 MCP 绑定 `buses`](../../docs/manual/firmware.md#在已有图页恢复示例)。打开 OLED1，选择「Prelude → 联算控制条 → 开始」。没有开发环境也可运行。
 3. 默认两颗 BH1750 初始都是 300 lx。为便于区分，双击 LX2 调到 925 lx。再把 BP1 设为 980.5 hPa 和 29.5 °C，把 GY1 三轴设为 87.5、−43.75 和 17.5 °/s。等待约 1.5 秒**仿真时间**并观察屏幕。
 4. 将 LX1 改为 450 lx、TH1 温度改为 35 °C。观察第二行和第四行，LX2 应仍为 925 lx。DHT11 首次读取前显示 `WAIT`，每次有效请求间隔约 2.1 秒。读取失败会显示 `ERR`，修复后等下一轮再看。
 5. 停止仿真，保存并重开工程，核对 U1 的本机 Flash。换机或重建主控后若未恢复，按第 2 步重新绑定。运行会从复位开始，虚拟外置 Flash 也会重新初始化。
@@ -74,7 +74,7 @@ bash examples/04-Bus-Display/firmware/build.sh
 
 ## 维护配套工程
 
-直接体验可使用随附的 `Prelude-04.epro2`。维护者调整布局后，可将包含 MQ1 的完整独立仿真工程导出为副本，用 [normalize.py](normalize.py) 统一工程名和库来源，清除文档头、图框中的用户和审阅者信息，检查器件引用。脚本保留原有接线。先在新目录检查结果，发布前另行检查自定义文字和附图。
+直接体验可使用随附的 `Prelude-04.epro2`。维护者调整布局后，可将包含 MQ1 的完整独立仿真工程导出为副本，用 [normalize.py](normalize.py) 统一工程名和库来源，清除文档头、原理图页中的用户和审阅者信息，检查器件引用。脚本保留原有接线。先在新目录检查结果，发布前另行检查自定义文字和附图。
 
 ```sh
 python examples/04-Bus-Display/normalize.py examples/04-Bus-Display/Prelude-04.epro2 --output src/lab/bus-preview

@@ -109,7 +109,7 @@ export async function instrumentWires(ids: string[], expected: Wire[], tips: str
 	check(byId.size === ids.length, '目标图导线集合已变，请检查悬空、短接和额外导线');
 	const missing = ids.filter(id => !byId.has(id));
 	if (missing.length) {
-		check(tips.length && ids.length === expected.length, '目标图缺少导线，请重新转换');
+		check(tips.length && ids.length === expected.length, '原理图缺少导线，请核对接线');
 		const candidates = [...byId.values()].filter(w => !ids.includes(w.getState_PrimitiveId()));
 		const used = new Set<string>();
 		for (const id of missing) {

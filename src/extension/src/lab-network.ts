@@ -89,7 +89,7 @@ export function summarizeConnections(board: Board): ConnectionSummary {
 
 // First join explicit endpoints. Only a name read from a native wire
 // marker can then join separate local stretches of the same sheet.
-export function labNetwork(input: (Pick<Wire, 'line'> & { label?: string })[], flags: { x: number; y: number; name: string }[] = []) {
+export function labNetwork(input: (Pick<Wire, 'line'> & { label?: string })[], flags: { x: number; y: number; name: string }[] = [], schematic = false) {
 	const labels: { index: number; name: string }[] = [];
 	const lines: number[][] = [];
 	for (const wire of input) {
@@ -113,7 +113,7 @@ export function labNetwork(input: (Pick<Wire, 'line'> & { label?: string })[], f
 	const horizontal = new Map<number, number[]>();
 	for (const [i, [a, b, c, d]] of lines.entries()) {
 		if (a !== c && b !== d)
-			throw new Error('仿真图暂不支持斜向导线');
+			throw new Error('原理图暂不支持斜向导线');
 		const map = a === c ? vertical : horizontal;
 		const axis = a === c ? a : b;
 		const group = map.get(axis) ?? [];
@@ -161,24 +161,27 @@ export function labNetwork(input: (Pick<Wire, 'line'> & { label?: string })[], f
 			throw new Error(`导线上存在两个网络标记 ${prior}、${name}`);
 		names.set(r, name);
 	}
-	// GND and 3V3 are solver rails only when a real source or ground is on the net.
+	// Ordinary schematic supply labels are rails. Offline fixtures can require explicit power().
 	const named = new Set(byLabel.keys());
 	let sequence = 0;
 	function newNet(r: number) {
 		const name = names.get(r);
-		if (name && name !== 'GND' && name !== '3V3')
+		if (name && (schematic || !['GND', '3V3', '3.3V', '+3V3', '+3.3V', '5V', '+5V'].includes(name)))
 			return name;
 		let candidate: string;
 		do candidate = `wire-${sequence++}`; while (named.has(candidate));
 		return candidate;
 	}
+	const labeled = new Set<string>();
 	const byRoot = new Map<number, number>();
 	const wires: { net: string; line: number[][] }[] = [];
 	for (const [i, line] of lines.entries()) {
 		const r = root(i);
 		if (!byRoot.has(r)) {
 			byRoot.set(r, wires.length);
-			wires.push({ net: newNet(r), line: [] });
+			const net = newNet(r);
+			if (names.has(r)) labeled.add(net);
+			wires.push({ net, line: [] });
 		}
 		wires[byRoot.get(r)!].line.push(line);
 	}
@@ -194,7 +197,8 @@ export function labNetwork(input: (Pick<Wire, 'line'> & { label?: string })[], f
 	const powerNets = new Map<number, string>();
 	return {
 		wires,
-		power(x: number, y: number, net: 'GND' | '3V3', ref: string) {
+		labeled,
+		power(x: number, y: number, net: 'GND' | '3V3' | '5V', ref: string) {
 			const i = index(x, y);
 			if (i === undefined)
 				throw new Error(`${ref} 电源端未接线`);
@@ -239,6 +243,6 @@ export async function readLabWires(nonWires = new Set<string>()) {
 		}
 	}
 	if (missing.some(id => !byId.has(id)))
-		throw new Error('导线无法完整回读，请确认仿真图已保存');
+		throw new Error('导线无法完整回读，请确认原理图已保存');
 	return byId;
 }

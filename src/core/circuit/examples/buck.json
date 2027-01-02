@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "supply": { "power": "3V3", "ground": "GND", "volts": 3.3 },
+  "parts": [
+    {"uid": "U1", "ref": "U1", "profile": "generic.buck", "version": 1, "terminals": {"VIN": "5V", "GND": "GND", "EN": "EN", "FB": "FB", "SW": "SW"}},
+    {"uid": "L1", "ref": "L1", "profile": "generic.inductor", "version": 1, "terminals": {"P": "SW", "N": "VOUT"}, "henries": 0.00047},
+    {"uid": "D1", "ref": "D1", "profile": "generic.diode", "version": 1, "terminals": {"K": "SW", "A": "GND"}},
+    {"uid": "C1", "ref": "C1", "profile": "generic.capacitor", "version": 1, "terminals": {"P": "VOUT", "N": "GND"}, "farads": 2.2e-05},
+    {"uid": "RE", "ref": "RE", "profile": "generic.resistor", "version": 1, "terminals": {"P": "5V", "N": "EN"}, "ohms": 10000},
+    {"uid": "SW1", "ref": "SW1", "profile": "bzcn.tsa016", "version": 1, "terminals": {"A": "EN", "A2": null, "B": "GND", "B2": null}},
+    {"uid": "RF", "ref": "RF", "profile": "generic.resistor", "version": 1, "terminals": {"P": "VOUT", "N": "FB"}, "ohms": 23000},
+    {"uid": "RG", "ref": "RG", "profile": "generic.resistor", "version": 1, "terminals": {"P": "FB", "N": "GND"}, "ohms": 10000},
+    {"uid": "R1", "ref": "R1", "profile": "generic.resistor", "version": 1, "terminals": {"P": "VOUT", "N": "GND"}, "ohms": 150},
+    {"uid": "RL", "ref": "RL", "profile": "generic.resistor", "version": 1, "terminals": {"P": "VOUT", "N": "ANODE"}, "ohms": 470},
+    {"uid": "LED1", "ref": "LED1", "profile": "xinglight.green", "version": 1, "terminals": {"K": "GND", "A": "ANODE"}}
+  ]
+}

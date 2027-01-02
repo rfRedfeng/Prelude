@@ -1,21 +1,86 @@
 import type { RuntimeCircuit, ControllerBinding } from '../circuit/types.ts';
 import type { TimedChip } from '../contracts/index.ts';
 import { FirmwareLog, FirmwareStopped } from './firmware-log.ts';
+import type { Branch, CircuitSolver, TerminalCurrent } from '../solver/solver.ts';
 import { PinChannel } from '../solver/pin-channel.ts';
 import { event } from '../contracts/index.ts';
 
 export type { PadReading } from '../solver/pin-channel.ts';
+
+// Physical time only. No CPU, GPIO, firmware or UART is created for this clock.
+export function circuitClock(): TimedChip {
+	let ticks = 0;
+	return {
+		run(end) { ticks = end; return 0; },
+		cycles: () => ticks,
+		cycles_per_us: () => 100,
+		uart: () => '',
+		pad() { throw Error('纯电路没有处理器端口'); },
+		receive() {},
+		free() {},
+	};
+}
 
 export class Processor extends PinChannel {
 	binding: ControllerBinding;
 	cpu: TimedChip;
 	console = new FirmwareLog();
 	flags = 0;
+	private load?: Branch;
 
 	constructor(binding: ControllerBinding, cpu: TimedChip) {
 		super(binding.gpio, cpu);
 		this.binding = binding;
 		this.cpu = cpu;
+		const { supply, part } = binding;
+		if (supply) {
+			const a = part.nets[supply.positive], b = part.nets[supply.negative];
+			this.connectSupply(a, b);
+			this.load = { a, b, drop: 0, r: 3300 / supply.nominalMa };
+		}
+	}
+
+	override stamp(branches: Branch[]) {
+		super.stamp(branches);
+		if (this.load) branches.push(this.load);
+	}
+
+	checkPower(net: CircuitSolver) {
+		if (!this.load || !this.cpu.setPowered) return false;
+		const volts = net.voltage(this.load.a, this.load.b) ?? 0;
+		const on = volts >= (this.powered ? 2.95 : 3.0);
+		if (this.powered === on) return false;
+		this.cpu.setPowered(on);
+		this.powered = on;
+		return true;
+	}
+
+	override sample(net: CircuitSolver, now?: number) {
+		if (this.load && this.powered) {
+			const volts = net.voltage(this.load.a, this.load.b);
+			if (volts === null || !Number.isFinite(volts) || (volts < 2.999 && !this.cpu.setPowered) || volts > 3.601) {
+				const cause = volts === null ? '供电悬空' : (volts < 3 ? '供电欠压' : '供电过压') + ' ' + volts.toFixed(3) + ' V';
+				throw Error(this.binding.part.ref + ' · ' + cause + '，请检查稳压器、负载和接地');
+			}
+		}
+		return super.sample(net, now);
+	}
+
+	supplyReading(net: CircuitSolver) {
+		if (!this.load || !net.v.size) return;
+		const { uid, ref } = this.binding.part;
+		const { a, b, r } = this.load;
+		const drop = net.voltage(a, b);
+		return { uid, ref, path: 'VDD → GND（内核估算）', drop, ma: drop === null ? null : drop * 1000 / r };
+	}
+
+	supplyCurrents(net: CircuitSolver, emit: TerminalCurrent) {
+		const { part, supply } = this.binding;
+		if (!supply || !this.load) return;
+		const { a, b, r } = this.load;
+		const ma = (net.voltage(a, b) ?? 0) * 1000 / r;
+		emit(part.uid, supply.positive, -ma - this.sourceMa);
+		emit(part.uid, supply.negative, ma + this.sinkMa);
 	}
 
 	update(now: number) {
@@ -33,8 +98,15 @@ export class ProcessorClock {
 	readonly mhz: number;
 	private ticks?: (() => number)[];
 	private stopped = false;
+	private idle?: TimedChip;
 
-	constructor(board: RuntimeCircuit, cpus: ReadonlyMap<string, TimedChip>) {
+	constructor(board: RuntimeCircuit, cpus: ReadonlyMap<string, TimedChip>, idle?: TimedChip) {
+		if (idle && !cpus.size && !board.controllers.length) {
+			this.processors = [];
+			this.idle = idle;
+			this.mhz = idle.cycles_per_us();
+			return;
+		}
 		if (!board.controllers.length || cpus.size !== board.controllers.length || new Set(cpus.values()).size !== cpus.size)
 			throw new Error('主控和独立处理器实例未一一对应');
 		this.processors = board.controllers.map((binding) => {
@@ -74,6 +146,10 @@ export class ProcessorClock {
 			target = Math.min(target, processor.cpu.next ?? Infinity);
 		if (!Number.isSafeInteger(target) || target <= before)
 			throw new Error('主控时钟边界无效');
+		if (this.idle) {
+			this.idle.run(target);
+			return { now: target, flags: 0 };
+		}
 		let now = before;
 		let flags = 0;
 		// Never skip a cycle. Only prepare the cores and read their absolute

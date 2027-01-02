@@ -104,14 +104,16 @@ test('同一总线按七位地址写入，重复 START 切换实例，ACK 保留
 });
 
 test('同线读 SHT31 状态不污染屏幕，随后的显示写入仍能收到应答', t => {
-  const { bus, device, drive, start, stop, bit, send } = circuit(t);
+  const { bus, device, drive, start, stop, bit, send, measure } = circuit(t);
   const { sink, frames } = device('A', 0x3c);
   const nets = [''];
-  for (const { number, role } of sht31.pins)
-    nets[number] = role === 'SDA' ? 'D' : role === 'SCL' ? 'C' : role;
+  const wiring = { SDA: 'D', SCL: 'C', VDD: '3V3', ADDR: 'GND', NRESET: '3V3' };
+  for (const { number, role } of sht31.pins) nets[number] = wiring[role] ?? role;
   const sensor = new Sht31(sht31, { addr: 0x44, pins: { SDA: 0, SCL: 1 } });
   bindSht31(bus, { uid: 'B', ref: 'B', profile: sht31.id, nets }, sensor, () => sht31);
   start();
+  const supply = measure().find(row => row.uid === 'B' && row.path.startsWith('VDD'));
+  assert.equal(supply?.drop, 3.3);
   for (const value of [0x88, 0xf3, 0x2d]) assert.ok(send(value));
   start();
   assert.ok(send(0x89));

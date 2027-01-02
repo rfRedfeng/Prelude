@@ -198,7 +198,7 @@ function controls(){
  $('portState').dataset.live=String(!!bridge);
  text('status',stale()?'失去响应':!state?'读取中':!state.running?'已停止':state.paused?'已暂停':bridge?.ready?'端口已连接':state.bridge==='connected'?'串口桥已连接':'离线终端');
  $('status').dataset.state=stale()||state?.paused?'warn':live?'active':'';
- $('log').dataset.empty=live?'等待主控发来的字节':state?.paused?'暂停期间不能发送':'在图页顶部开始仿真后收发数据';
+ $('log').dataset.empty=live?'等待主控发来的字节':state?.paused?'暂停期间不能发送':'在 Prelude 联算控制条点开始后收发数据';
  text('limit',state?.paused?'暂停期间不能发送':!live?'开始仿真后可发送':'最多 1024 字节，含换行');
 }
 function redraw(){

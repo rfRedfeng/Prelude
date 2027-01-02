@@ -57,7 +57,7 @@ export function definitionFor(registry) {
 export function schemaFor(registry) {
   return {
     $schema: 'http://json-schema.org/draft-07/schema#',
-    title: 'EDA-Cosim device v1',
+    title: 'Prelude device v1',
     ...definitionFor(registry),
     oneOf: [{ required: ['driver'] }, { required: ['rules'] }],
   };

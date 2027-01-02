@@ -52,9 +52,8 @@ export const dht11: PinModule = {
 		return {
 			channel,
 			get reads() { return reads; },
-			// Standby baseline only. Sending the previous sample on DATA
-			// does not identify the sensor's internal conversion interval.
-			supplyUa: 60,
+			// Model the active reply window, not the internal conversion.
+			get supplyUa() { return next === Infinity ? 60 : 500; },
 			get next() { return next; },
 			observe(now) {
 				const before = pullLow;

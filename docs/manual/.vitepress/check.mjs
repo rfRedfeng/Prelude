@@ -10,10 +10,10 @@ const files = new Set(readdirSync(root, { recursive: true }))
 const pages = new Map()
 const read = file => readFileSync(join(root, file), 'utf8')
 for (const file of files) {
-  assert.doesNotMatch(file, /\.(?:eext|epro2?|wasm|bin|rom|elf|tgz|zip|map|env|log)$/i)
+  assert.doesNotMatch(file, /\.(?:eext|woff2?|ttf|otf|epro2?|wasm|bin|rom|elf|tgz|zip|map|env|log)$/i)
   if (file.endsWith('.html')) pages.set(file, read(file))
 }
-for (const page of ['index', 'quickstart', 'pwm', 'displays', 'buses', 'compatibility', 'components', 'troubleshooting', 'external-interactions', 'sensor-power', 'sensor-buses'])
+for (const page of ['index', 'quickstart', 'pwm', 'analog', 'power', 'analysis', 'plants', 'pid-firmware', 'pid-device', 'analysis-tools', 'displays', 'buses', 'compatibility', 'components', 'troubleshooting', 'external-interactions', 'sensor-power', 'sensor-buses'])
   assert.ok(pages.has(page + '.html'), '缺少手册页 ' + page)
 const { name, uuid, version, engines } = JSON.parse(readFileSync(new URL('../../../src/extension/extension.json', import.meta.url)))
 for (const value of [name, uuid, engines.eda]) {

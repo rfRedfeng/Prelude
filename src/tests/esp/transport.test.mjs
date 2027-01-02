@@ -17,8 +17,8 @@ const connector = (uid, profile, RX, TX) => ({
 });
 const circuit = {
   ...c3,
-  parts: [...c3.parts.filter(p => p.uid !== 'U2'), connector('A', 'cosim.com-uart.v1', 'BA', 'AB'),
-    connector('B', 'cosim.mqtt-uart.v1', 'AB', 'BA')],
+  parts: [...c3.parts.filter(p => p.uid !== 'U2'), connector('A', 'prelude.com-uart.v1', 'BA', 'AB'),
+    connector('B', 'prelude.mqtt-uart.v1', 'AB', 'BA')],
 };
 
 function makeBus(configs = [], factories = [], input = circuit) {
@@ -102,7 +102,7 @@ test('默认离线，手动字节仅作用于本会话，其他实例没有输�
 
 test('串口预检 · 非法端点、错配授权、回放和宿主混用均在打开端点前拒绝', () => {
   let calls = 0;
-  const host = { profile: 'cosim.com-uart.v1', open: () => { calls++; } };
+  const host = { profile: 'prelude.com-uart.v1', open: () => { calls++; } };
   for (const binding of [
     { baud: 0 }, { url: 'wss://invalid.invalid' }, { replay: [{ atUs: -1, bytes: [1] }] },
     { replay: [{ atUs: 2, bytes: [1] }, { atUs: 1, bytes: [2] }] },
@@ -125,7 +125,7 @@ test('预检与安装之间撤销、替换或新增的端点均不能打开，�
   installUart(models, drivers, new Map([['B', { replay }]]), access);
   const bus = new Peripherals();
   let opens = 0;
-  function factory(profile = 'cosim.com-uart.v1') {
+  function factory(profile = 'prelude.com-uart.v1') {
     return { profile, open() { opens++; return { stop() {}, receive() {} }; } };
   }
   function prepare(uid = 'A') {
@@ -151,7 +151,7 @@ test('预检与安装之间撤销、替换或新增的端点均不能打开，�
   access.get('A').open = factory().open;
   assert.throws(concurrent, /授权已变更/);
   const replayOnly = prepare('B');
-  access.set('B', factory('cosim.mqtt-uart.v1'));
+  access.set('B', factory('prelude.mqtt-uart.v1'));
   assert.throws(replayOnly, /回放冲突/);
   assert.equal(opens, 0);
   const approved = prepare();
@@ -164,7 +164,7 @@ test('宿主能力只注入指定实例，停止后所有旧回调失效，无�
   let closes = 0, submit;
   const seen = [];
   const host = {
-    profile: 'cosim.com-uart.v1',
+    profile: 'prelude.com-uart.v1',
     open(send) {
       submit = send;
       return { receive: (byte, tick) => seen.push({ byte, tick }), stop: () => closes++ };
@@ -204,7 +204,7 @@ async function c3Replay(at, disconnected = false) {
   const circuit = structuredClone(c3);
   const controller = circuit.parts.find(p => p.uid === 'U1');
   Object.assign(controller.terminals, { IO4: 'MCU_TX', IO3: 'MCU_RX' });
-  circuit.parts.push(connector('J1', at ? 'cosim.mqtt-uart.v1' : 'cosim.com-uart.v1',
+  circuit.parts.push(connector('J1', at ? 'prelude.mqtt-uart.v1' : 'prelude.com-uart.v1',
     'MCU_TX', disconnected ? 'OPEN' : 'MCU_RX'));
   const frame = (atUs, line) => ({ atUs, bytes: [...new TextEncoder().encode(line + '\r\n')] });
   const prefix = at ? '+MQTTSUBRECV:0,"lab/01/led",1,' : '';

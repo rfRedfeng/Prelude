@@ -62,8 +62,14 @@ export class F103 implements TimedChip {
 	static async create(wasm: Uint8Array, image: Uint8Array, density?: Density) {
 		const flash = Uint8Array.from(image);
 		(density?.target ?? target).inspect(flash);
-		const chip = new F103(flash);
 		const module = await WebAssembly.compile(wasm as Uint8Array<ArrayBuffer>);
+		return F103.start(module, flash, density);
+	}
+
+	coldBoot?: () => F103;
+	private static start(module: WebAssembly.Module, flash: Uint8Array, density?: Density) {
+		const chip = new F103(flash);
+		chip.coldBoot = () => F103.start(module, flash, density);
 		// MMIO stops the interpreter after the current instruction. Let its
 		// Rust borrow unwind normally before reporting a peripheral fault.
 		function access(a: number, n: number, v?: number) {
@@ -78,7 +84,7 @@ export class F103 implements TimedChip {
 				return 0;
 			}
 		}
-		const instance = await WebAssembly.instantiate(module, { bus: {
+		const instance = new WebAssembly.Instance(module, { bus: {
 			read: access,
 			write: (a: number, n: number, v: number) => access(a, n, v >>> 0),
 		} });

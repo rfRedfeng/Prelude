@@ -35,10 +35,14 @@ python3 tools/release.py --profile "$PRELUDE_PROFILE" --check "$COSIM_EEXT"
 node examples/verify.mjs "$COSIM_EEXT"
 (
     cd src/extension
-    node --expose-gc --test --test-isolation=none build/tests/{native,acceptance,display-markers,adjustments,example-placement,lab-catalogue,library-search,display-window,pin-guide,package,firmware-persistence}.test.mjs \
-        ../tests/sensor-buses/{w25q32,sensor-power}.test.mjs ../tests/lceda/package.test.mjs ../tests/f429/plugin.mjs
+    node --expose-gc --test --test-isolation=none build/tests/{analysis,stability,quick-probe,probe-point,probe-markers,circuit-laws,thevenin,law-markers,wire-labels,circuit-analysis,port-limits,pid-serial,lab,instrument,scope-device,mqtt-native,acceptance,display-layout,display-markers,adjustments,example-placement,lab-catalogue,library-search,display-window,pin-guide,package,firmware-persistence}.test.mjs \
+        ../tests/circuit/{analysis*,precision,plants,analog,power,inlet,supply}.test.mjs ../tests/sensor-buses/{w25q32,sensor-power}.test.mjs ../tests/lceda/package.test.mjs ../tests/f429/plugin.mjs
 )
 dest="out/$PRELUDE_PROFILE"
 mkdir -p "$dest"
 cp "$COSIM_EEXT" "$dest/Prelude-$version.eext"
 (cd "$dest"; sha256sum "Prelude-$version.eext" | tee SHA256SUMS)
+if [[ "$PRELUDE_PROFILE" == marketplace ]]; then
+    # Refresh the schematic/firmware archive whenever its referenced package changes.
+    python3 tools/examples-archive.py
+fi

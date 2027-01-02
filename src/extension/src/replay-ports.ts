@@ -48,7 +48,7 @@ export function bindPorts(xml: string, board: Board, resistorOrder: string[]): P
 		const part = board.resistors.find(p => p.uid === uid);
 		const name = attr(tag, 'CircId');
 		if (!part || !/^Resistor-\d+$/.test(name) || part.ohms !== resistance(attr(tag, 'Resistance')) || [...ids.values()].includes(name))
-			throw new Error('求解电阻与仿真页不一致');
+			throw new Error('求解电阻与原理图不一致');
 		ids.set(uid, name);
 	}
 	const publicKeys = new Set(tags.map(t => attr(t, t.includes(' CircId=') ? 'CircId' : 'uid')));

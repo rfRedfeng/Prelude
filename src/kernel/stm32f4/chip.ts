@@ -4,6 +4,7 @@ import { event } from '../port.ts';
 import { target } from './target.ts';
 import { F429IO } from './io.ts';
 import { ticksPerUs } from './clocks.ts';
+import { PID_BASE, PID_OPEN, PidMailbox } from './devices/pid.ts';
 import { F429Devices } from './devices.ts';
 
 interface Core {
@@ -44,6 +45,26 @@ export class F429 implements TimedChip {
 	private acr = 0;
 	private inSvc = false;
 	private resets = 0;
+	private powered = true;
+	private pid?: PidMailbox;
+	private restarts = 0;
+
+	setPowered(on: boolean) {
+		if (on === this.powered) return;
+		this.powered = on;
+		this.pid = undefined;
+		this.transfers.length = 0;
+		if (on) {
+			this.io = this.newIO();
+			this.io.advance(this.now);
+			this.devices = new F429Devices(this.io, undefined, this.now);
+			this.credit = this.acr = 0;
+			this.sampled = this.faultOnRead = undefined;
+			this.vtor = 0x08000000;
+			this.boot();
+			this.restarts++;
+		}
+	}
 	private entries = new Map([-5, -1, 6, 7, 8, 9, 10, 23, 29, 37, 40, 18].map(i => [i, 0]));
 	private output = '';
 
@@ -62,6 +83,7 @@ export class F429 implements TimedChip {
 	}
 
 	private boot() {
+		this.pid = undefined;
 		this.inSvc = false;
 		this.transfers.length = 0;
 		// Never unwind through a Wasm callback or reenter the borrowed CPU.
@@ -103,6 +125,8 @@ export class F429 implements TimedChip {
 
 	private read(addr: number, width: number) {
 		if (addr === VTOR && width === 4) return this.vtor;
+		if (this.pid && addr >= PID_BASE && addr < PID_BASE + 36 && width === 4 && !(addr & 3))
+			return this.pid.read(addr - PID_BASE);
 		if (addr === FLASH_ACR && width === 4) return this.acr;
 		// SVC enters inside the CPU, bypassing the host's hardware IRQ stack.
 		// The CPU yields at both exception boundaries. Never reenter it here.
@@ -115,6 +139,10 @@ export class F429 implements TimedChip {
 
 	private write(addr: number, width: number, value: number) {
 		if (addr === VTOR && width === 4) this.vtor = value;
+		else if (addr === PID_BASE && width === 4 && value === PID_OPEN && !this.pid)
+			this.pid = new PidMailbox();
+		else if (this.pid && addr >= PID_BASE && addr < PID_BASE + 36 && width === 4 && !(addr & 3))
+			this.pid.write(addr - PID_BASE, value);
 		else if (addr === FLASH_ACR && width === 4) this.acr = value & 0x70f;
 		else (this.devices.handles(addr) ? this.devices : this.io).write(addr, width, value);
 	}
@@ -133,15 +161,17 @@ export class F429 implements TimedChip {
 	readonly debug = {
 		pcAlignment: 2,
 		ram: { start: 0x20000000, length: 0x30000 },
-		state: () => this.active().sleeping() ? 'waiting' as const : 'ready' as const,
+		state: () => !this.powered ? 'held' as const : this.active().sleeping() ? 'waiting' as const : 'ready' as const,
 		pc: () => this.active().reg(15) >>> 0,
 		accesses: () => this.transfers.map(op => ({ ...op })),
 		registers: () => {
 			const cpu = this.active();
 			const regs: Record<string, number> = {};
 			for (let i = 0; i <= 20; i++) regs[i < 16 ? 'R' + i : names[i - 16]] = cpu.reg(i) >>> 0;
+			const pid = this.pidStatus();
+			if (pid) for (const [key, value] of Object.entries(pid)) regs['PID.' + key] = Number(value);
 			return { ...regs, SP: regs.R13, LR: regs.R14, PC: regs.R15, IPSR: cpu.exception() & 511,
-				'SCB.VTOR': this.vtor, 'FLASH.ACR': this.acr, 'IWDG.resets': this.resets,
+				'SCB.VTOR': this.vtor, 'FLASH.ACR': this.acr, 'IWDG.resets': this.resets, 'POWER.restarts': this.restarts, 'POWER.on': Number(this.powered),
 				...this.io.snapshot(), ...this.devices.snapshot(), 'SCB.ICSR': this.read(ICSR, 4) };
 		},
 		peek: (addr: number) => {
@@ -152,13 +182,20 @@ export class F429 implements TimedChip {
 		nextInstruction: () => this.now + ceil((ticksPerUs - this.credit) / this.io.clocks.hclk),
 	};
 
+	pidStatus() { return this.pid?.status(); }
+
 	setInput(name: string, value: unknown) {
+		if (name === 'pid') {
+			if (!this.pid) throw Error('当前固件未登记 PID 调参接口，请启动支持调参的固件');
+			this.pid.request(value);
+			return true;
+		}
 		if (name !== 'temperatureC' || typeof value !== 'number') return false;
 		this.devices.setAnalog(value);
 		return true;
 	}
 
-	get next() { return Math.min(this.io.next, this.devices.next); }
+	get next() { return !this.powered ? Infinity : Math.min(this.io.next, this.devices.next); }
 	interruptCounts() { return Object.fromEntries(this.entries); }
 	cycles() { return this.now; }
 	cycles_per_us() { return ticksPerUs; }
@@ -168,11 +205,12 @@ export class F429 implements TimedChip {
 		this.output = '';
 		return bytes;
 	}
-	free() { this.core = undefined; }
+	free() { this.core = undefined; this.pid = undefined; }
 	pad(pin: number) { return this.io.pad(pin); }
 	pinConfiguration(pin: number) { return this.io.pinConfiguration(pin); }
 	receive(levels: ReadonlyMap<number, boolean>, volts: ReadonlyMap<number, number | null>, vdd: number) {
 		this.io.receive(levels, volts, vdd);
+		this.devices.capturePins(volts, vdd);
 		this.devices.sample(this.now);
 	}
 
@@ -183,6 +221,7 @@ export class F429 implements TimedChip {
 		this.transfers.length = 0;
 		if (!Number.isSafeInteger(until) || until < this.now) throw Error('F429 无效截止时间');
 		if (until === this.now) return 0;
+		if (!this.powered) { this.now = until; return 0; }
 		const limit = Math.min(until, this.next);
 		if (limit <= this.now) throw Error('F429 外设时钟未推进');
 		try {

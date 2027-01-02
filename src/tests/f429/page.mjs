@@ -20,8 +20,11 @@ export async function makeSession(circuit, assets, file) {
     const pins = model.pins.map(({ number, label }, index) => ({
       number, x: i * 100, y: index * 10, name: label, net: part.terminals[wires[index].key] || '',
     }));
+    const value = part.ohms != null ? String(part.ohms)
+      : part.farads ? String(part.farads) + 'F' : part.henries ? String(part.henries) + 'H' : '';
     components[part.uid] = {
-      props: { Designator: part.ref, Value: part.ohms ? String(part.ohms) : '', Device: 'fixture', Symbol: 'fixture' },
+      power: part.power,
+      props: { Designator: part.ref, Value: value, Device: 'fixture', Symbol: 'fixture' },
       pinInfoMap: Object.fromEntries(pins.map(pin => [pin.number, pin])),
     };
     return { id: part.uid, uid: part.uid, ref: part.ref, pins };

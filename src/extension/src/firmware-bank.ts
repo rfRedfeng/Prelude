@@ -50,11 +50,13 @@ function hardware(part: Part) {
 
 export class FirmwareBank {
 	private files = new Map<string, Image>();
+	private inactive = new Map<string, Image>();
 	private layout = new Map<string, string>();
 	private keys = new Map<string, string>();
 	private seen = new Set<string>();
 	readonly faults = new Set<string>();
 	private store?: Storage;
+	private readonly tabImages?: Map<string, Image>;
 	private warn: (message: string) => void;
 	private unavailable = false;
 
@@ -66,28 +68,59 @@ export class FirmwareBank {
 		this.unavailable = true;
 	}
 
-	constructor(store?: Storage, warn: (message: string) => void = () => {}) {
+	constructor(store?: Storage, warn: (message: string) => void = () => {},
+		tabImages?: Map<string, Image>) {
+		this.tabImages = tabImages;
 		this.store = store;
 		this.warn = warn;
 	}
 
 	get images(): ReadonlyMap<string, Image> { return this.files; }
 
+	// Only images with the same project, page, UID and hardware can match
+	// the freshly parsed drawing. Include loaded images even if disk access changed.
+	imagesForCheck() {
+		const records = new Map(this.tabImages);
+		for (const [uid, image] of [...this.files, ...this.inactive]) {
+			const key = this.keys.get(uid);
+			if (key) records.set(key, image);
+		}
+		return records;
+	}
+
 	prepare(board: Board, scope?: FlashScope) {
 		const next = new Map<string, string>();
 		const keys = new Map<string, string>();
-		for (const { part } of board.controllers) {
+		for (const part of [...board.controllers.map(c => c.part), ...(board.suspended ?? [])]) {
 			const signature = hardware(part);
 			next.set(part.uid, signature);
 			if (scope?.project && scope.frame && part.uid)
 				keys.set(part.uid, JSON.stringify(['chip-v1', scope.project, scope.frame, scope.source, part.uid, targets.get(part.profile).id, signature]));
 		}
+		// The editor can re-create a controller when returning to an open tab.
+		// A reused UID or designator alone must never revive an old image.
+		if (this.tabImages?.size) {
+			const active = new Set(keys.values());
+			for (const key of this.tabImages.keys())
+				if (!active.has(key)) this.tabImages.delete(key);
+		}
 		for (const [uid, old] of this.layout) {
 			if (next.get(uid) !== old || keys.get(uid) !== this.keys.get(uid)) {
 				this.files.delete(uid);
+				this.inactive.delete(uid);
 				this.seen.delete(uid);
 				this.faults.delete(uid);
 			}
+		}
+		for (const part of board.suspended ?? []) {
+			const image = this.files.get(part.uid);
+			if (image) this.inactive.set(part.uid, image);
+			this.files.delete(part.uid);
+		}
+		for (const { part } of board.controllers) {
+			const image = this.inactive.get(part.uid);
+			if (image) this.files.set(part.uid, image);
+			this.inactive.delete(part.uid);
 		}
 		this.keys = keys;
 		this.layout = next;
@@ -104,6 +137,11 @@ export class FirmwareBank {
 			if (!key || this.seen.has(uid) || this.files.has(uid))
 				continue;
 			this.seen.add(uid);
+			const temporary = this.tabImages?.get(key);
+			if (temporary && targets.matches(temporary, part)) {
+				this.bind(part, temporary);
+				continue;
+			}
 			try {
 				// Do not warn when merely opening a drawing in the default
 				// sandbox. A custom image is optional, not a prerequisite.
@@ -153,6 +191,11 @@ export class FirmwareBank {
 		if (image)
 			this.files.set(part.uid, image);
 		else this.files.delete(part.uid);
+		const key = this.keys.get(part.uid);
+		if (key && this.tabImages) {
+			if (image?.flash === 'session') this.tabImages.set(key, image);
+			else this.tabImages.delete(key);
+		}
 	}
 
 	async program(part: Part, image?: Image) {
@@ -238,11 +281,13 @@ export class FirmwareBank {
 		}
 	}
 
-	reset() {
+	reset(keepTab = false) {
+		if (!keepTab) this.tabImages?.clear();
 		this.layout.clear();
 		this.keys.clear();
 		this.seen.clear();
 		this.faults.clear();
 		this.files.clear();
+		this.inactive.clear();
 	}
 }

@@ -1,6 +1,8 @@
 # 固件和传感器的 CI 验收
 
-维护者先打开 PR 的 **Checks → Firmware and sensors**。在本次 Actions 运行摘要中找贡献者登记的用例名，下载 `prelude-acceptance`，打开其中的 `report.json`。报告保留 7 天。即使全部检查为绿色，也要确认新固件和新器件实际出现在报告中。
+维护者先打开 PR 的 **Checks → Firmware and sensors**。在本次 Actions 运行摘要中找贡献者登记的用例名，下载 `prelude-acceptance`，打开其中的 `report.json`。数字电源另有 `power.json`，核对七步的 `steps[].checks`、`status` 和 `stopped`。报告保留 7 天。即使全部检查为绿色，也要确认新固件和新器件实际出现在报告中。
+
+数字电源检查还会生成 [PID 同工况对照](../manual/pid-firmware.md) 的 HTML、CSV 和 JSON。对照两次运行时核对输入和负载的切换时刻、固件确认的增益与响应数据。分析报告用于查看过程，是否通过按自动化断言和检查结果判断。见[手动生成工具、教程及报告包](../manual/analysis-tools.md#回归与交付)。
 
 ## 审核一份报告
 
@@ -23,7 +25,10 @@
 rustup target add wasm32-unknown-unknown
 bash tools/check.sh
 bash tools/accept.sh
+bash tools/check-power.sh
 ```
+
+`tools/check-power.sh` 编译[数字电源固件](../../src/examples/f429/digital-power/buck.c)并检查 F429 ADC1、PWM、供电与负载。可用 `POWER_REPORT=out/acceptance/power.json bash tools/check-power.sh` 同时保存本地数值报告。执行每周期的瞬态检查和[七步 CLI 判据](../../src/examples/f429/digital-power/buck.case.json)。在扩展完整回归前运行，确保模拟宿主有可导入的 `buck.hex`。
 
 `tools/check.sh` 检查注册表、传感器 SDK、MCP 接口等。`tools/accept.sh` 重建 F103 和 F429 引擎，在单独的临时目录编译每份固件并运行仿真。它会执行仓库中的构建脚本，审核外部贡献时先阅读脚本或在隔离的 CI 环境中运行。结果在 `out/acceptance/report.json`，临时固件会清理。依赖安装或引擎构建失败时，先查任务日志，可能尚未生成报告。
 

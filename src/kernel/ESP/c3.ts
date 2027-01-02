@@ -68,6 +68,7 @@ export class EspProcessor implements TimedChip {
 			this.debug = espDebug(chip, () => this.io as EspDebugExports, () => this.cycles());
 	}
 
+	coldBoot?: (flash?: Uint8Array) => EspProcessor;
 	static async boot(chip: EspChip, wasm: Uint8Array, rom: Uint8Array, image: Uint8Array) {
 		checkImage(image, chip);
 		const card = Math.max(2, 2 ** (image[3] >> 4), 2 ** Math.ceil(Math.log2(image.length / 1048576)));
@@ -76,8 +77,14 @@ export class EspProcessor implements TimedChip {
 		// Returning slot zero selects the upstream interpreter. Never compile
 		// runtime-generated code in the editor or rely on a host JIT service.
 		const imports = { env: { host_jit_compile: () => 0, host_jit_release: () => undefined } };
-		const { instance } = await WebAssembly.instantiate(Uint8Array.from(wasm), imports);
+		const module = await WebAssembly.compile(Uint8Array.from(wasm));
+		return EspProcessor.start(module, imports, chip, rom, image, card);
+	}
+
+	private static start(module: WebAssembly.Module, imports: WebAssembly.Imports, chip: EspChip, rom: Uint8Array, image: Uint8Array, card: number) {
+		const instance = new WebAssembly.Instance(module, imports);
 		const cpu = new EspProcessor(instance.exports as unknown as Exports, chip);
+		cpu.coldBoot = flash => EspProcessor.start(module, imports, chip, rom, flash ?? image, card);
 		try {
 			for (const [data, size] of [[rom, card], [image, 0]] as const) {
 				const ptr = cpu.io.buffer(data.length);

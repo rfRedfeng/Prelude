@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prelude · 快速测量</title>
+<style>
+:root{color-scheme:dark;--v:#80caff;--i:#60e3bd;--dim:#b5c2d1;--warn:#ffcb82}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:#23282f;color:#edf4fb;font:12px/1.4 "Microsoft YaHei UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{height:100vh;min-height:164px;display:flex;flex-direction:column;gap:6px;padding:7px 9px}
+header,.row,.values,button{display:flex;align-items:center;gap:6px}
+#status{display:flex;align-items:center;gap:5px;color:var(--dim)}
+#status::before{content:"";background:currentColor;width:7px;height:7px;border-radius:50%}
+#status[data-kind=running]{color:var(--i)}
+#status[data-kind=paused],#status[data-kind=alert],#tip[data-alert=true]{color:var(--warn)}
+#time{text-align:right;color:var(--dim)}
+#mode{color:var(--v);font-size:11px}
+header label{display:flex;align-items:center;gap:4px;flex:1;color:var(--dim);white-space:nowrap}
+select{flex:1;text-overflow:ellipsis;border:1px solid #526172;background:#191f26;color:#edf4fb;font:inherit;border-radius:5px;padding:3px;min-height:26px;cursor:pointer}
+select:disabled{opacity:.65;cursor:default}
+button{border:1px solid #526172;border-radius:5px;padding:3px 8px;min-height:26px;background:#353e48;white-space:nowrap;color:inherit;font:inherit;cursor:pointer}
+button:enabled:hover{border-color:var(--v)}
+button:disabled{opacity:.48;cursor:default}
+button[aria-pressed=true]{background:#203f3e;border-color:#39c9b2;color:#74edce}
+button:focus-visible,section:focus-visible,select:focus-visible{outline:2px solid var(--v);outline-offset:1px}
+section{flex:1;display:flex;flex-direction:column;gap:5px;padding:9px 10px;background:#191f26;border:1px solid #3e4b59;border-radius:7px;user-select:none;cursor:zoom-in}
+section[aria-expanded=true]{padding:5px 9px;gap:3px;cursor:zoom-out}
+#title,#time,#toggle,.label,#tip{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#title{font-size:14px;flex:1}
+#toggle{font-size:11px;color:var(--dim)}
+.values{flex:1;gap:0}
+.values>div{width:50%;padding-right:6px;color:var(--v)}
+.values>div+div{border-left:1px solid #3e4b59;padding-left:10px;padding-right:0;color:var(--i)}
+.label{display:block;font-size:11px;word-spacing:-1px}
+.measure{display:flex;align-items:baseline;gap:4px}
+output{font-size:clamp(17px,7vw,24px);line-height:1.3;font-weight:600}
+output[data-long=true]{font-size:clamp(14px,5.4vw,18px)}
+#trend{display:block;flex:1 1 43px;width:100%;min-height:30px;max-height:90px;background:#141a21;border-radius:3px}
+[aria-expanded=true] .values{flex:0}
+[aria-expanded=true] output{font-size:clamp(14px,5.4vw,18px)}
+#tip{color:var(--dim);font-size:11px;min-height:15px}
+@media(max-height:185px),(max-width:290px){
+ main{gap:4px;padding:4px 6px}
+ section[aria-expanded=true]{gap:1px;padding:3px 7px}
+}
+@media(max-width:290px){header{gap:3px}button{padding:3px 4px}#time{font-size:11px}#mode{display:none}}
+</style>
+<main>
+<header>
+ <span id="status" role="status">等待原理图</span>
+ <label>参考网<select id="reference" disabled aria-label="选择电压参考网络"><option>GND</option></select></label>
+ <span id="time" title="仿真时间">— ms</span>
+ <button id="pin" disabled aria-pressed="false">固定</button>
+</header>
+<section id="card" role="button" tabindex="0" aria-expanded="false" aria-controls="trend" aria-label="双击或按回车切换趋势图">
+ <div class="row"><strong id="title">等待导线</strong><span id="mode">跟随</span><span id="toggle">双击展开趋势</span></div>
+ <div class="values">
+  <div><span class="label" id="voltageLabel">电压</span><div class="measure"><output id="v" aria-labelledby="voltageLabel">—</output> V</div></div>
+  <div><span class="label" id="currentLabel">电流</span><div class="measure"><output id="ma" aria-labelledby="currentLabel">—</output> mA</div></div>
+ </div>
+ <canvas hidden id="trend" role="img" aria-label="按仿真时间绘制最近 100 点，电压蓝色实线，电流绿色虚线，各自独立缩放"></canvas>
+</section>
+<div id="tip">请在当前原理图启动联算</div>
+</main>
+<script>
+'use strict';
+const bus=eda.sys_MessageBus;
+const send=msg=>bus.publish('prelude-probe-request-v1',msg);
+const el=id=>document.getElementById(id);
+const card=el('card'),pin=el('pin'),trend=el('trend'),reference=el('reference');
+const retired=new Set(),samples=[];
+let current,epoch,seq=-1,seen=Date.now(),sampleKey,disconnected=false,pending=false;
+let netList='',requested;
+function text(id,value,hint=value){
+ const node=el(id);
+ if(node.textContent!==value)node.textContent=value;
+ if(node.title!==hint)node.title=hint;
+}
+function reading(id,n,unit){
+ const valid=Number.isFinite(n);
+ const value=valid?String(Number(n.toPrecision(5))):'—';
+ const short=value.length>8?n.toExponential(2):value;
+ text(id,short,valid?n+' '+unit:'当前无法测量');
+ el(id).dataset.long=String(short.length>7);
+}
+function draw(){
+ if(trend.hidden)return;
+ const w=trend.clientWidth,h=trend.clientHeight,scale=window.devicePixelRatio||1;
+ if(!w||!h)return;
+ const ctx=trend.getContext('2d');
+ trend.width=Math.round(w*scale);trend.height=Math.round(h*scale);ctx.scale(scale,scale);
+ ctx.strokeStyle='#34404d';ctx.beginPath();ctx.moveTo(0,h/2);ctx.lineTo(w,h/2);ctx.stroke();
+ if(!samples.length)return;
+ const start=samples[0].us,span=samples.at(-1).us-start;
+ for(const [key,color] of [['v','#80caff'],['ma','#60e3bd']]){
+  const values=samples.map(p=>p[key]).filter(Number.isFinite);
+  if(!values.length)continue;
+  const lo=Math.min(...values),hi=Math.max(...values);
+  ctx.lineWidth=1.6;ctx.strokeStyle=ctx.fillStyle=color;
+  ctx.setLineDash(key==='ma'?[4,3]:[]);ctx.beginPath();
+  let active=false;
+  for(const p of samples){
+   const n=p[key];
+   if(!Number.isFinite(n)){active=false;continue}
+   const x=span?4+(w-8)*(p.us-start)/span:w-4;
+   const y=hi===lo?h/2:4+(h-8)*(hi-n)/(hi-lo);
+   if(active)ctx.lineTo(x,y);
+   else{ctx.moveTo(x,y);ctx.fillRect(x-1.5,y-1.5,3,3)}
+   active=true;
+  }
+  ctx.stroke();
+ }
+}
+function update(){
+ const s=current,live=s&&(s.state==='running'||s.state==='paused');
+ const ref=live?(requested||s.reference||'GND'):'GND';
+ const nets=live?[...new Set(['GND',...(s.nets||[]),ref])]:['GND'];
+ const list=JSON.stringify(nets);
+ if(list!==netList){
+  reference.replaceChildren(...nets.map(net=>new Option(net,net)));
+  netList=list;
+ }
+ if(reference.value!==ref)reference.value=ref;
+ reference.title='电压 = 导线电位 − '+ref+' 电位';
+ reference.disabled=!live||!s.runId||nets.length<2||pending;
+ const p=live&&!requested?s.point:undefined;
+ const valid=!!p?.key,missing=valid&&!Number.isFinite(p.v)&&!Number.isFinite(p.ma);
+ const status=disconnected?'已断开':!s?'等待原理图':s.state==='inactive'?'图页失效':!live?'待开始':s.state==='paused'?'已暂停':'运行中';
+ text('status',status);
+ el('status').dataset.kind=disconnected||s?.state==='inactive'?'alert':s?.state||'';
+ text('mode',s?.pinned?'已固定':'跟随');
+ text('time',live&&Number.isFinite(s.us)?(s.us/1000).toFixed(3)+' ms':'— ms','仿真时间');
+ pin.disabled=!valid||pending;
+ pin.setAttribute('aria-pressed',String(!!s?.pinned));
+ text('pin',s?.pinned?'跟随':'固定',s?.pinned?'恢复跟随图纸悬停目标':'固定当前测点');
+ text('title',p?.title||'等待导线');
+ text('voltageLabel',p?.voltageLabel||'电压');
+ text('currentLabel',p?.currentLabel||'电流');
+ reading('v',p?.v,'V');reading('ma',p?.ma,'mA');
+ text('toggle',trend.hidden?'双击展开趋势':'双击收起 · '+samples.length+' 点');
+ const tip=disconnected?'未收到响应，请回到原理图或重新打开快速测量':s?.tip||
+   (s?.state==='inactive'?'请回到当前原理图':!live?'请在当前原理图启动联算':
+   requested?'正在切换参考网络…':!valid?'将指针悬停在导线中段':missing?'测点无有效读数，请检查接线与供电':
+   !trend.hidden?'按仿真时间绘制 · 电压与电流独立缩放':
+   s.pinned?'已固定当前测点，点「跟随」恢复悬停测量':'悬停测量 · 点「固定」保持当前测点');
+ text('tip',tip);
+ el('tip').dataset.alert=String(disconnected||!!s?.tip||missing||s?.state==='inactive');
+ draw();
+}
+function render(s){
+ if(!s?.epoch||!Number.isFinite(s.seq)||retired.has(s.epoch))return;
+ if(epoch!==s.epoch){
+  if(epoch)retired.add(epoch);
+  if(retired.size>16)retired.delete(retired.values().next().value);
+  epoch=s.epoch;seq=-1;
+ }
+ if(s.seq<=seq)return;
+ seq=s.seq;seen=Date.now();disconnected=false;pending=false;requested=undefined;current=s;
+ const point=(s.state==='running'||s.state==='paused')&&s.point;
+ const key=point?.key?JSON.stringify([epoch,s.runId,s.reference||'GND',point.key,point.voltageLabel,point.currentLabel]):undefined;
+ if(key!==sampleKey||s.us<samples.at(-1)?.us)samples.length=0;
+ sampleKey=key;
+ if(key&&Number.isFinite(s.us)){
+  const reading={us:s.us,v:point.v,ma:point.ma};
+  if(samples.at(-1)?.us===s.us)samples[samples.length-1]=reading;
+  else{
+   samples.push(reading);
+   if(samples.length>100)samples.shift();
+  }
+ }
+ update();
+}
+function toggle(){
+ trend.hidden=!trend.hidden;
+ card.setAttribute('aria-expanded',String(!trend.hidden));
+ update();
+}
+card.ondblclick=toggle;
+card.onkeydown=e=>{
+ if(!e.repeat&&(e.key==='Enter'||e.key===' ')){e.preventDefault();toggle()}
+};
+pin.onclick=()=>{
+ if(pin.disabled||!current?.point)return;
+ const {epoch,runId,point,pinned}=current;
+ pending=true;update();
+ send({op:'pin',epoch,runId,key:point.key,pinned:!pinned});
+};
+reference.onchange=()=>{
+ if(reference.disabled||!current?.runId||!reference.value)return;
+ const {epoch,runId}=current;
+ requested=reference.value;pending=true;sampleKey=undefined;samples.length=0;update();
+ send({op:'reference',epoch,runId,reference:requested});
+};
+const sub=bus.subscribe('prelude-probe-state-v1',render);
+function heartbeat(){
+ if(document.hidden)return;
+ if(!disconnected&&Date.now()-seen>3200){
+  current=sampleKey=requested=undefined;disconnected=true;pending=false;samples.length=0;update();
+ }
+ send({op:'ready'});
+}
+const timer=setInterval(heartbeat,1000);
+window.addEventListener('resize',draw);
+window.addEventListener('pagehide',()=>{clearInterval(timer);sub.cancel()},{once:true});
+heartbeat();
+</script>
+</html>

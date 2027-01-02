@@ -1,0 +1,424 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prelude · 电路定律与等效</title>
+<style>
+:root{color-scheme:dark;--line:#404c59;--well:#192028;--dim:#b6c4d3;--blue:#87cbff;--green:#61e0bf;--amber:#ffcc83;--in:#1789ec;--out:#ed7314;--gray:#8a97a6;--orange:#ffad70}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:#22282f;color:#e8f1fb;font:13px/1.5 "Segoe UI","Microsoft YaHei UI",sans-serif;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+header,nav,.row,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header{padding:9px 16px;background:#2a323c;border-bottom:1px solid var(--line)}
+header strong{font-size:14px;margin-right:auto}
+#state{color:var(--green)}
+#state[data-alert=true],#tip{color:var(--amber)}
+#clock,small,label,p,footer,th{font-size:12px;color:var(--dim)}
+nav{gap:0;border-bottom:1px solid var(--line);padding:0 12px}
+button,select{font:inherit;cursor:pointer;color:inherit;background:var(--well);border:1px solid #526172;border-radius:5px;padding:5px 9px;min-height:30px}
+select{flex:1;text-overflow:ellipsis}
+button:enabled:hover,select:enabled:hover{filter:brightness(1.2)}
+button:disabled,select:disabled{cursor:default;opacity:.55}
+button:focus-visible,select:focus-visible{outline:2px solid var(--blue)}
+nav button{flex:auto;color:var(--dim);background:none;border:none;border-bottom:2px solid transparent;border-radius:0;padding:8px 4px;white-space:nowrap}
+nav button[aria-pressed=true]{color:var(--blue);border-bottom-color:var(--blue);font-weight:600}
+main{padding:12px 16px;max-width:1000px;margin:auto}
+#calculate{background:#156fb4;border-color:#4291d1}
+.row{margin-bottom:8px}
+#pair .row{flex:1 1 158px;margin:0}
+p{margin:6px 0}
+#panel{background:var(--well);padding:10px 13px;border:1px solid var(--line);border-radius:7px;margin:10px 0}
+#totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#totals>div+div{border-left:1px solid var(--line);padding-left:12px}
+#totals strong{display:block;font-size:18px;font-weight:600;line-height:1.5;color:var(--blue)}
+#totals>div:nth-child(2) strong{color:var(--green)}
+#totals>div:last-child strong{color:#edf4fb}
+#identity{color:#b8dbfa;line-height:1.55;font-weight:600;margin:6px 0;white-space:pre-line}
+#substitute{font:12px/1.5 Consolas,monospace;color:#b8dbfa;margin:5px 0}
+#formula{font:13px/1.55 Consolas,monospace;color:#b8dbfa;margin-top:8px;max-height:66px;overflow:auto}
+#explain{color:#d0deed}
+#tableWrap{overflow:auto;max-height:max(138px,calc(100vh - 327px));border:1px solid var(--line);border-radius:6px}
+table{width:100%;border-collapse:collapse}
+td,th{padding:6px 10px;text-align:left;white-space:nowrap}
+td:first-child{white-space:normal}
+th{position:sticky;top:0;background:#303b47;font-weight:400}
+td{border-top:1px solid #37414c}
+tr:nth-child(even){background:#252e38}
+tr:hover td{background:#2d3946}
+td:last-child,th:last-child{text-align:right}
+tbody tr[data-tone] td:first-child{box-shadow:inset 3px 0 var(--gray)}
+tbody tr[data-tone=out] td:first-child{box-shadow:inset 3px 0 var(--out)}
+tbody tr[data-tone=in] td:first-child{box-shadow:inset 3px 0 var(--in)}
+tr[data-tone=out] td:last-child,#totals>div[data-tone=out] strong{color:var(--orange)}
+tr[data-tone=in] td:last-child,#totals>div[data-tone=in] strong{color:var(--blue)}
+td .direction{margin-right:5px;font-size:11px;color:var(--dim)}
+td .value{font-weight:600}
+#legend{display:flex;align-items:center;flex-wrap:wrap;gap:5px 14px;font-size:12px}
+#legend span{display:flex;align-items:center;gap:6px;white-space:nowrap}
+#legend span:before{content:"";width:15px;height:3px;border-radius:2px;background:var(--gray)}
+#legend span:first-child:before{background:var(--in)}
+#legend span:nth-child(2):before{background:var(--out)}
+#layer{display:flex;align-items:center;gap:6px;font-size:12px}
+#layer:before{content:"";display:block;border:2px solid #65717f;background:#22282f;box-shadow:inset 9px 0 #a2aebb;border-radius:10px;width:20px;height:10px}
+#layer[aria-pressed=true]{border-color:#3085be;color:#c5e7ff;background:#17334c}
+#layer[aria-pressed=true]:before{background:#1689df;box-shadow:inset -9px 0 white;border-color:#1689df}
+#mapNote{color:var(--amber)}
+#diagram{background:var(--well);border-radius:6px;display:block;width:100%;height:auto;max-height:134px}
+#diagram text{fill:#e8f1fb;font-size:13px}
+#diagram .source{stroke:var(--in)}
+#diagram .load{stroke:var(--out)}
+#diagram .sourceText{fill:var(--blue)}
+#diagram .loadText{fill:var(--orange)}
+#terminals{display:flex;gap:12px;justify-content:center;margin-top:3px}
+#formula:empty,#tip:empty,#mapNote:empty,#explain:empty{display:none}
+footer{margin-top:8px}
+#empty{text-align:center;padding:24px 12px;background:var(--well);border-radius:7px;margin-top:10px}
+input{color:inherit;background:var(--well);border:1px solid #526172;font:inherit;border-radius:5px;padding:6px;width:100%;display:block;margin-top:3px}
+#math .row label{flex:1}
+#math strong{font-size:14px}
+#math output{display:block;white-space:pre-wrap;line-height:1.8;background:var(--well);padding:8px 12px;border-radius:6px;margin:6px 0 18px;color:var(--green)}
+@media(max-width:490px){
+ header,main{padding:9px 10px}nav{padding:0 4px}nav button{font-size:12px}
+ #totals strong{font-size:15px}
+ #totals>div+div{padding-left:6px}
+ #panel{padding:8px}
+ td,th{padding:5px 7px;font-size:12px}
+}
+@media(max-width:380px){
+ header strong{font-size:13px}
+ nav button{padding:7px 2px}
+ nav button span{display:none}
+ #legend{gap:4px 8px}
+ #totals strong{font-size:13px}
+ td,th{padding:5px}
+}
+</style>
+<header><strong>电路定律与等效</strong><span id="state" role="status">等待原理图</span><span id="clock">— ms</span></header>
+<nav aria-label="查看方式">
+ <button data-view="kcl" aria-pressed="true"><span>节点 </span>KCL</button>
+ <button data-view="kvl" aria-pressed="false"><span>回路 </span>KVL</button>
+ <button data-view="thevenin" aria-pressed="false">戴维南</button>
+ <button data-view="eq" aria-pressed="false">等效电阻</button>
+ <button data-view="math" aria-pressed="false">手算对照</button>
+</nav>
+<main>
+ <div id="picker" class="row">
+  <label id="which" for="target">节点</label><select id="target" disabled></select>
+  <button id="layer" aria-pressed="true" title="在原理图上显示或隐藏分析配色">原图标注</button>
+ </div>
+ <div id="pair" class="row" hidden>
+  <div class="row"><label for="from">端点 A</label><select id="from" disabled></select></div>
+  <div class="row"><label for="to">端点 B</label><select id="to" disabled></select></div>
+  <button id="calculate" disabled>计算等效电阻</button>
+ </div>
+ <div id="legend" aria-label="原理图配色"><span id="blueKey"></span><span id="orangeKey"></span><span id="grayKey">近零或未知</span></div>
+ <p id="mapNote" role="status"></p>
+ <div id="identity"></div><p id="guide"></p>
+ <p id="tip" role="status"></p>
+ <section id="math" hidden>
+  <strong>欧姆定律与电阻功率</strong>
+  <p>U = I × R　按电流流入电压正端取正。计算时自动换算 mA 和 A。</p>
+  <div class="row">
+   <label>电压 V<input type="number" step="any" id="volts"></label>
+   <label>电流 mA<input type="number" step="any" id="amps"></label>
+   <label>电阻 Ω<input type="number" step="any" min="0" id="ohms"></label>
+  </div>
+  <output id="ohmResult"></output>
+  <strong>电阻串联与并联</strong>
+  <p>将同一组阻值分别按全部串联和全部并联计算。混联时先分组化简。</p>
+  <label>各电阻值 Ω<input id="resistors" maxlength="256" autocomplete="off"></label>
+  <output id="networkResult"></output>
+ </section>
+ <p id="empty">等待原理图响应</p>
+ <div id="model" hidden>
+  <svg id="diagram" viewBox="0 0 440 121" role="img" aria-label="戴维南等效电路。等效电压源串联内阻，通过 A、B 两端接负载">
+   <g stroke-width="2.3" fill="none" stroke-linejoin="round">
+    <path class="source" d="M70 45V28H132M207 28H263M70 79V100H263M132 19H207V37H132Z"/>
+    <circle class="source" cx="70" cy="62" r="17"/>
+    <path class="source" d="M64 54H76M70 48V60M64 70H76"/>
+    <path class="load" d="M263 28H319V44M263 100H319V84M310 44H328V84H310Z"/>
+    <path stroke="#788696" stroke-width="1.2" stroke-dasharray="4 4" d="M263 8V116"/>
+    <g stroke="#e8f1fb" fill="#192028"><circle cx="263" cy="28" r="4"/><circle cx="263" cy="100" r="4"/></g>
+   </g>
+   <text x="170" y="14" text-anchor="middle" class="sourceText">内阻 Rth</text>
+   <text x="170" y="55" id="sourceR" text-anchor="middle"></text>
+   <text x="96" y="78" class="sourceText">开路电压</text>
+   <text x="96" y="94" id="sourceV"></text>
+   <text x="254" y="20" text-anchor="end">A (+)</text>
+   <text x="254" y="94" text-anchor="end">B (−)</text>
+   <text x="339" y="59" class="loadText">负载 RL</text>
+   <text x="339" y="77" id="loadR"></text>
+  </svg>
+  <div id="substitute"></div>
+  <p id="terminals"><span id="portA"></span><span id="portB"></span></p>
+ </div>
+ <section id="panel" hidden>
+  <div id="totals"></div>
+  <div id="formula"></div>
+  <p id="explain"></p>
+ </section>
+ <div id="tableWrap" hidden>
+  <table aria-label="计算明细"><thead></thead><tbody></tbody></table>
+ </div>
+ <footer id="note"></footer>
+</main>
+<script>
+'use strict';
+const bus=eda.sys_MessageBus,$=id=>document.getElementById(id);
+const send=q=>bus.publish('prelude-laws-request-v1',q);
+const finite=Number.isFinite;
+const number=n=>finite(n)?String(Number(n.toPrecision(6))):'—';
+const signed=n=>finite(n)?(n>0?'+':'')+number(n):'—';
+const quantity=(n,unit)=>finite(n)?number(n)+' '+unit:'—';
+const item=(tag,value)=>{const node=document.createElement(tag);node.textContent=value;return node};
+const buttons=[...document.querySelectorAll('nav button')];
+let view='kcl',current,seen=Date.now(),pending,lastLayer='';
+const selection={};
+const palette={
+ kcl:['流入（−）','流出（+）'],
+ kvl:['升压（−）','压降（+）'],
+ thevenin:['等效源网络','所选负载']
+};
+function requestLayer(data){
+ const mode=palette[view]&&data&&$('target').value?view:'off';
+ const target=mode==='off'?'':$('target').value;
+ const enabled=mode!=='off'&&$('layer').getAttribute('aria-pressed')==='true';
+ const layer=data?.layer;
+ $('layer').disabled=mode==='off';
+ $('legend').hidden=!enabled;
+ $('mapNote').textContent=enabled&&layer?.enabled&&layer.mode===mode&&layer.target===target?layer.note||'':'';
+ if(enabled){
+  $('blueKey').textContent=palette[view][0];
+  $('orangeKey').textContent=palette[view][1];
+  $('grayKey').hidden=view==='thevenin';
+ }
+ if(!current?.runId){lastLayer='';return}
+ if(layer===null&&mode!=='off')lastLayer='';
+ const q={op:'layer',runId:current.runId,mode,target,enabled};
+ const sig=JSON.stringify(q);
+ if(sig===lastLayer)return;
+ lastLayer=sig;
+ send(q);
+}
+function choices(id,items,preferred){
+ const el=$(id);
+ const opts=JSON.stringify(items.map(([key])=>key));
+ if(el.dataset.options!==opts){
+  el.dataset.options=opts;
+  el.replaceChildren(...items.map(([key,label])=>new Option(label,key)));
+ }
+ else if(document.activeElement!==el)items.forEach(([,label],i)=>{
+  if(el.options[i].text!==label)el.options[i].text=label;
+ });
+ if(preferred!==el.value&&items.some(([key])=>key===preferred))el.value=preferred;
+ el.disabled=!items.length;
+}
+function summary(values,formula,explain){
+ $('panel').hidden=false;
+ $('totals').replaceChildren(...values.map(([label,value,tone])=>{
+  const box=document.createElement('div');
+  if(tone)box.dataset.tone=tone;
+  box.append(item('small',label),item('strong',value));return box;
+ }));
+ $('formula').textContent=formula;
+ $('formula').hidden=!formula;
+ $('explain').textContent=explain;
+}
+function table(columns,rows,terms){
+ const wrap=$('tableWrap'),x=wrap.scrollLeft,y=wrap.scrollTop;
+ wrap.hidden=!rows.length;
+ const heading=document.createElement('tr');
+ heading.append(...columns.map(v=>item('th',v)));
+ document.querySelector('thead').replaceChildren(heading);
+ document.querySelector('tbody').replaceChildren(...rows.map((cells,i)=>{
+  const row=document.createElement('tr');
+  for(const value of cells){
+   row.append(item('td',value));
+  }
+  if(terms){
+   const n=terms[i],kcl=view==='kcl';
+   const tone=!finite(n)||Math.abs(n)<1e-6?'neutral':n<0?'in':'out';
+   row.dataset.tone=tone;
+   const direction=tone==='neutral'?(finite(n)?'近零':'未知'):tone==='in'?(kcl?'流入':'升压'):(kcl?'流出':'压降');
+   const label=item('span',direction);
+   label.className='direction';
+   row.lastElementChild.prepend(label);
+  }
+  return row;
+ }));
+ wrap.scrollLeft=x;wrap.scrollTop=y;
+}
+function blank(message){
+ $('panel').hidden=$('tableWrap').hidden=true;
+ $('empty').hidden=false;$('empty').textContent=message;
+}
+function law(data){
+ const kcl=view==='kcl', groups=data?.[view]||[];
+ const route=t=>t.sign===1?[t.from,t.to]:[t.to,t.from];
+ const paths=groups.map((g,i)=>{
+  if(kcl)return [g.net,g.net+'  ·  '+quantity(g.v,'V')+' 对地'];
+  const path=g.terms.map(t=>route(t)[0]);
+  return [String(i),'回路 '+(i+1)+'  ·  '+[...path,path[0]].join(' → ')];
+ });
+ const branchIndex=kcl?groups.findIndex(g=>finite(g.residualMa)&&g.terms.length>=3):-1;
+ const validIndex=branchIndex>=0?branchIndex:groups.findIndex(g=>finite(kcl?g.residualMa:g.residualV));
+ choices('target',paths,selection[view]??paths[validIndex]?.[0]);
+ if(!groups.length)return blank(!data?'请在当前原理图启动联算。':kcl?'当前电路没有可列出的节点。':'未找到可列出的闭合回路。请检查支路连接。');
+ selection[view]=$('target').value;
+ const g=groups[paths.findIndex(([key])=>key===$('target').value)];
+ const unit=kcl?'mA':'V',val=t=>t[kcl?'ma':'v'];
+ const terms=g.terms.map(t=>finite(val(t))?t.sign*val(t):null);
+ const residual=kcl?g.residualMa:g.residualV;
+ const sum=dir=>finite(residual)&&terms.every(finite)?terms.reduce((a,v)=>a+Math.max(0,dir*v),0):null;
+ const missing=g.missing||[];
+ const equation=terms.map((v,i)=>v==null?(i?'+ ?':'?'):(v<0?'− ':i?'+ ':'')+number(Math.abs(v))).join(' ');
+ const explanation=missing.length?'缺少 '+missing.join('、')+' 的支路数据。只能核对已列出的项。':
+  !finite(residual)?'存在未知量，不能判断是否平衡。请核对接线、供电和模型支持。':
+  '按未舍入值求和。明显偏差时请核对支路与读数。';
+ summary([[kcl?'流入合计':'升压合计',quantity(sum(-1),unit),'in'],[kcl?'流出合计':'压降合计',quantity(sum(1),unit),'out'],
+  [kcl?'电流代数和':'电压代数和',quantity(residual,unit)]],equation?(finite(residual)?equation+' ≈ '+quantity(residual,unit):equation+'　（数据不全）'):'',explanation);
+ table(['支路',kcl?'支路参考方向':'沿回路走向','参考 '+unit,'取号','计入 '+unit],
+  g.terms.map((t,i)=>[t.ref,kcl?t.from+' → '+t.to:route(t).join(' → '),number(val(t)),t.sign===1?'× 1':'× −1',signed(terms[i])]),terms);
+}
+function thevenin(data){
+ const loads=data?.loads||[];
+ const label=p=>p.ref+'  ·  '+p.from+' → '+p.to;
+ const preferred=loads.find(p=>/^R_?L(?:OAD)?\d*$/i.test(p.ref))??loads.findLast(p=>p.to==='GND');
+ choices('target',loads.map(p=>[p.uid,label(p)]),selection.thevenin??preferred?.uid);
+ if(!loads.length)return blank(data?'请使用带电阻负载的直流电路。':'请在当前原理图启动联算。');
+ const uid=selection.thevenin=$('target').value;
+ const r=data.thevenin;
+ if(r?.uid!==uid)return blank('正在计算所选负载的端口等效…');
+ if(!r.ok)return blank(r.note||'此端口暂不支持直流等效。');
+ $('model').hidden=false;
+ $('sourceR').textContent=quantity(r.ohms,'Ω');
+ $('sourceV').textContent=quantity(r.voc,'V');
+ $('loadR').textContent=quantity(r.rLoad,'Ω');
+ $('substitute').textContent='IL = '+number(r.voc)+' V / ('+number(r.ohms)+' + '+number(r.rLoad)+') Ω ≈ '+quantity(r.predictedMa,'mA')+'，UL ≈ '+quantity(r.predictedV,'V');
+ $('portA').textContent='A (+)  '+r.from;
+ $('portB').textContent='B (−)  '+r.to;
+ $('note').textContent=r.note;
+ table(['负载读数','等效预测','原图联算','差值（原图 − 预测）'],
+  [['电压','V',r.predictedV,r.actualV],['电流','mA',r.predictedMa,r.actualMa]].map(([title,unit,x,y])=>
+   [title+' '+unit,number(x),number(y),finite(x)&&finite(y)?signed(y-x):'—']));
+}
+function equivalent(data){
+ const a=$('from'),b=$('to'),nets=data?.nets||[];
+ const opts=nets.map(net=>[net,net]);
+ const chosenA=selection.from,chosenB=selection.to;
+ choices('from',opts,chosenA);
+ choices('to',opts,chosenB??(nets.includes('GND')&&a.value!=='GND'?'GND':nets.find(n=>n!==a.value)));
+ const valid=a.value&&b.value&&a.value!==b.value&&current?.runId;
+ $('calculate').disabled=!valid||!!pending;
+ if(!valid)return blank(!data?'请先在原理图启动联算。':nets.length<2?'需要有两个可选的电阻网络端点。':'请选择两个不同的端点。');
+ const result=data.equivalent;
+ if(pending||!result||result.from!==a.value||result.to!==b.value)return blank(pending?'等待等效计算结果…':'确认端点后，点击「计算等效电阻」。');
+ summary([['端点 A',result.from],['端点 B',result.to],['等效电阻',quantity(result.ohms,'Ω')]],
+  result.note||'',finite(result.ohms)?'可以在「手算对照」里输入各支路阻值，再比较串联或并联结果。':'无有效阻值时请检查两个端点间是否有电阻通路。');
+}
+function render(){
+ const s=current,live=s?.state==='running'||s?.state==='paused';
+ const data=live?s.data:undefined;
+ const math=view==='math',eq=view==='eq';
+ const status=({idle:'待开始',running:'运行中',paused:'已暂停',inactive:'图页失效',lost:'已断开'})[s?.state]||'等待原理图';
+ $('state').textContent=status;
+ $('state').dataset.alert=String(!live||s.state==='paused');
+ $('clock').textContent=live&&finite(s.us)?(s.us/1000).toFixed(3)+' ms':'— ms';
+ for(const button of buttons)button.setAttribute('aria-pressed',String(button.dataset.view===view));
+ $('picker').hidden=eq||math;$('pair').hidden=!eq;$('math').hidden=!math;
+ $('which').textContent=view==='thevenin'?'负载':view==='kcl'?'节点':'回路';
+ $('identity').textContent=({
+   kcl:'Σ I = 0　　流入电流之和 = 流出电流之和',
+   kvl:'Σ ΔU = 0　　ΔU = 起点电位 − 终点电位',
+   thevenin:'Uth = U开路　　Rth = U测试 / I测试（独立源置零）\nIL = Uth / (Rth + RL)　　UL = IL × RL',
+   eq:'RAB = U测试 / I测试　　串联 R = Σ Rᵢ　　并联 1/R = Σ (1/Rᵢ)',
+   math:'U = IR　　P = UI = I²R = U²/R'
+ })[view];
+ $('guide').textContent=({
+   kcl:'流入记负，流出记正。箭头随瞬时电流方向变化。',
+   kvl:'箭头表示绕行方向。颜色和电压值对应刚经过的器件，升压为负、压降为正，导线本身等电位。',
+   thevenin:'仅限固定直流源与电阻网络。虚拟开路，不改动原图。',
+   eq:'只计算所选两点之间的无源电阻网络，忽略其他器件。结果不表示通电电路的输入阻抗。',
+   math:'本地手算 · 只使用下面填写的数值，不读取或改写图纸。下方结果不代表仿真实测。'
+ })[view];
+ $('tip').textContent=math?'':s?.tip||'';
+ $('empty').hidden=$('panel').hidden=$('tableWrap').hidden=$('model').hidden=true;
+ $('note').textContent=view==='kcl'||view==='kvl'?(data?.notes||[]).join('　'):'';
+ if(eq)equivalent(data);
+ else if(view==='thevenin')thevenin(data);
+ else if(!math)law(data);
+ requestLayer(data);
+}
+$('layer').onclick=()=>{
+ const el=$('layer');
+ el.setAttribute('aria-pressed',String(el.getAttribute('aria-pressed')!=='true'));
+ render();
+};
+$('target').onchange=()=>{selection[view]=$('target').value;$('tableWrap').scrollTop=0;render()};
+for(const k of ['from','to'])$(k).onchange=()=>{
+ selection.from=$('from').value;selection.to=$('to').value;pending=undefined;render();
+};
+$('calculate').onclick=()=>{
+ if($('calculate').disabled)return;
+ const q={op:'equivalent',runId:current.runId,from:$('from').value,to:$('to').value};
+ pending={...q,time:Date.now()};render();send(q);
+};
+for(const b of buttons)b.onclick=()=>{view=b.dataset.view;$('tableWrap').scrollTop=0;render()};
+const selectors=['volts','amps','ohms'];
+function calcOhm(){
+ const given=selectors.map(k=>$(k).value.trim()!=='');
+ const [u,i,r]=selectors.map(k=>$(k).valueAsNumber);
+ const out=$('ohmResult');
+ if(given.filter(Boolean).length!==2)return out.textContent='请只填两项，留空要计算的一项。';
+ if(given[2]&&(!finite(r)||r<=0))return out.textContent='电阻应为正数。';
+ const resistance=given[2]?r:1000*u/i;
+ if(!finite(resistance)||resistance<=0)return out.textContent='不能推得正电阻。请检查电压、电流是否同向且非零。';
+ const current=given[1]?i:1000*u/r;
+ const voltage=given[0]?u:i*r/1000;
+ const power=current*voltage;
+ if(![voltage,current,power].every(finite))return out.textContent='输入超出可计算范围。';
+ out.textContent='U = '+quantity(voltage,'V')+'　 I = '+quantity(current,'mA')+'　 R = '+quantity(resistance,'Ω')+'\nP = U × I = '+quantity(power,'mW');
+}
+function calcNetwork(){
+ const raw=$('resistors').value.trim(),out=$('networkResult');
+ const values=raw.split(/[,，\s]+/).map(Number);
+ if(values.length<2||values.some(v=>!finite(v)||v<=0))return out.textContent='请至少输入两个正电阻值，以逗号或空格分隔。';
+ const series=values.reduce((s,r)=>s+r,0);
+ const parallel=1/values.reduce((s,r)=>s+1/r,0);
+ if(!finite(series)||!finite(parallel)||parallel<=0)return out.textContent='输入超出可计算范围。';
+ out.textContent='串联　R = ΣRᵢ = '+quantity(series,'Ω')+'\n并联　R = 1 / Σ(1/Rᵢ) = '+quantity(parallel,'Ω');
+}
+for(const k of selectors)$(k).oninput=calcOhm;
+$('resistors').oninput=calcNetwork;
+function receive(s){
+ if(!s?.state)return;
+ if(current?.runId!==s.runId||!['paused','running'].includes(s.state)){
+  for(const k in selection)delete selection[k];
+  pending=undefined;
+ }
+ seen=Date.now();current=s;
+ const e=s.data?.equivalent;
+ if(pending&&e?.from===pending.from&&e.to===pending.to)pending=undefined;
+ render();
+}
+const sub=bus.subscribe('prelude-laws-state-v1',receive);
+function poll(){
+ if(document.hidden)return;
+ if(Date.now()-seen>3400&&current?.state!=='lost')receive({state:'lost',tip:'未收到原理图响应。请检查当前图页或重新打开窗口。'});
+ if(pending&&Date.now()-pending.time>3500){pending=undefined;render();$('tip').textContent='等效计算未返回，请检查端点后重试。'}
+ send({op:'ready'});
+}
+let lastPoll=0;
+const timer=setInterval(()=>{
+ if(current?.state==='running'&&$('layer').getAttribute('aria-pressed')==='true'&&palette[view] || Date.now()-lastPoll>=1000){
+  lastPoll=Date.now();
+  poll();
+ }
+},250);
+window.addEventListener('pagehide',()=>{
+ clearInterval(timer);sub.cancel();
+ if(current?.runId)send({op:'layer',runId:current.runId,mode:'off',target:'',enabled:false});
+},{once:true});
+calcOhm();calcNetwork();render();poll();
+</script>
+</html>

@@ -85,7 +85,7 @@ export const runtime: Plugin = {
 				}
 				writeFileSync(resolve(dir, 'thermal-s3.bin'), verified(resolve(base, '../thermal-s3/temperature-led-s3.bin'), '9daa16ab5d61bfccc3f17c8fda1a7c497d0640a6b960703e57dae2b6a66d4db2'));
 				writeFileSync(resolve(dir, 'C3-LICENSE'), verified(resolve(c3, 'build/LICENSE'), '9de2fd8155bb09da4f50be6e5eb0688bfbcc4808e9a94f7713145a321d52a396'));
-				writeFileSync(resolve(dir, 'C3-NOTICE.txt'), 'Modified esp32sim https://github.com/mikroverk/esp32sim/tree/60e94fc398c7435fa393fff00d0f5fc1f31202f5 (MIT). C3 and S3 MMIO yielding, S3 dual-core scheduling, pin-level I2C0 and UART1 (8N1). ESP32-C3 rev3 and ESP32-S3 rev0 ROM ELFs from https://github.com/espressif/esp-rom-elfs (Espressif Systems, Apache 2.0, see ESP-EMU-LICENSE).');
+				writeFileSync(resolve(dir, 'C3-NOTICE.txt'), 'Modified esp32sim https://github.com/mikroverk/esp32sim/tree/60e94fc398c7435fa393fff00d0f5fc1f31202f5 (MIT). C3 and S3 MMIO yielding, S3 dual-core scheduling, pin-level I2C0, SPI2, UART1 (8N1), GPIO matrix and DMA. Additional targets include ESP32, C5, C6, P4 and S31. ESP32-C3 rev3 and ESP32-S3 rev0 ROM ELFs from https://github.com/espressif/esp-rom-elfs (Espressif Systems, Apache 2.0, see ESP-EMU-LICENSE).');
 				const inputs = resolve(dir, 'inputs');
 				mkdirSync(inputs, { recursive: true });
 				writeFileSync(resolve(inputs, 'esp_emu.js'), verified(resolve(emu, 'esp_emu.js'), '693a81d2bd32d68bef108ff2b5e833950abfc5da4cc9feefecb94ac69130506d'));

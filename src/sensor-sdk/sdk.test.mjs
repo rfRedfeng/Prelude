@@ -251,10 +251,11 @@ test('按键和开关独立注册，选中不触发，重复动作幂等', () =>
   assert.equal(sw.action({ action: 'Checked', value: true }).closed, true);
   assert.equal(sw.action({ action: 'Checked', value: true }).changed, false);
 });
-test('电阻、电容参数交给求解器，LED 接收电流', () => {
+test('电阻、电容、电感参数交给求解器，LED 接收电流', () => {
   for (const [type, name] of [
     ['resistor', 'ohms'],
     ['capacitor', 'farads'],
+    ['inductor', 'henries'],
   ]) {
     const part = pair(type, 'circuit.' + type, ['P', 'N'], 'original', [
       { name, unit: 'SI', min: 0, max: 1, initial: 0 },

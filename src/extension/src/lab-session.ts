@@ -1,19 +1,21 @@
 import type { Request } from './automation.ts';
+import type { Image } from './firmware.ts';
 import type { Command } from './controller.ts';
-import type { NativePage } from './native.ts';
-import { isAnalyzer } from './analyzer-device.ts';
-import { status } from './automation.ts';
+import type { SchematicPage } from './schematic-page.ts';
+import { PROTOCOL_VERSION, status } from './automation.ts';
+import { BindingPanel } from './binding-panel.ts';
+import { readPage } from './sheet.ts';
+import { buildSourceSimulation, readSourceSimulation, sourceActive } from './source-simulation.ts';
 import { Controller, tag } from './controller.ts';
 import { topic } from './engine-profile.ts';
-import { localFlash } from './firmware-bank.ts';
+import { toggleLabels } from './wire-labels.ts';
+import { toggleCurrent } from './current-markers.ts';
 import type { ExampleId } from './example-placement.ts';
 import { bundledActions } from './firmware-examples.ts';
-import { placeExample, placeThermal } from './lab-experiment.ts';
-import { labKey } from './lab-parts.ts';
-import { openLabPage } from './native.ts';
-import { reopenPair } from './paired-resume.ts';
+import { applySheetEdit, placeExample, placeThermal, previewSheetEdit } from './lab-experiment.ts';
+import { openSourceSimulation } from './schematic-page.ts';
+import { checkSchematic } from './schematic-check.ts';
 import { showPinGuide } from './pin-guide.ts';
-import { isScope } from './scope-device.ts';
 
 export const labTopic = 'prelude-lab-command-v1';
 
@@ -21,6 +23,8 @@ export const labTopic = 'prelude-lab-command-v1';
 // context. The editor may deliver a selection and a command simultaneously.
 export class LabSession {
 	private owner?: Controller;
+	// Keep only volatile firmware for open tabs, never an inactive solver or MCU.
+	private readonly tabImages = new Map<string, Map<string, Image>>();
 	private pending?: Promise<Controller>;
 	private busy = false;
 
@@ -28,10 +32,20 @@ export class LabSession {
 		return !!this.owner && !this.owner.disposed;
 	}
 
-	private async attach(view: NativePage) {
+	interrupt(q: Request) {
+		this.owner?.interrupt(q);
+	}
+
+	private async attach(view: SchematicPage) {
 		if (eda.sch_Event.isEventListenerAlreadyExist(tag))
 			throw new Error('请先解除上一图页的仿真会话');
-		const controller = new Controller();
+		const tab = view.map.target;
+		const images = this.tabImages.get(tab) ?? new Map<string, Image>();
+		this.tabImages.set(tab, images);
+		const controller = new Controller(() => {
+			if (this.owner === controller) this.owner = undefined;
+			if (!images.size && this.tabImages.get(tab) === images) this.tabImages.delete(tab);
+		}, images);
 		try {
 			await controller.attachLab(view);
 			this.owner = controller;
@@ -43,41 +57,26 @@ export class LabSession {
 		}
 	}
 
-	// START can be the first event after opening the project. Restore and
-	// register the owner before publishing that first event on the bus.
-	async ensureReady(direct: boolean) {
-		if (!this.ready && eda.sch_Event.isEventListenerAlreadyExist(tag))
-			return true;
-		// A direct page can restore its bundled image from the extension
-		// configuration even if the host does not expose a filesystem.
-		if (!this.ready && !direct && !localFlash()) return true;
-		const owner = await this.current(direct);
-		return !!owner.native && !!owner.native.map.direct === direct;
+	async current() {
+		if (this.busy) throw Error('正在放置示例电路，请稍候');
+		this.pending ??= this.resolveCurrent().finally(() => { this.pending = undefined; });
+		const owner = await this.pending;
+		if (!await owner.stillHere()) throw Error('已切换原理图');
+		return owner;
 	}
 
-	async current(direct = true, fromOpenSource = false) {
-		if (this.busy)
-			throw new Error('正在放置示例电路，请稍候');
-		if (this.pending)
-			return this.pending;
-		if (this.owner && !this.owner.disposed) {
-			if (await this.owner.stillHere())
-				return this.owner;
-			await this.owner.dispose();
+	private async resolveCurrent() {
+		const stale = this.owner;
+		if (stale && !stale.disposed) {
+			if (await stale.stillHere() && !stale.disposed) return stale;
+			await stale.enqueue(() => stale.dispose('leave-tab'));
 		}
-		const storage = localFlash();
-		if (!direct && !storage)
-			throw new Error('请先从原图更新配对仿真页');
-		this.pending = (direct ? openLabPage() : reopenPair(storage!, fromOpenSource)).then(view => this.attach(view));
-		try {
-			return await this.pending;
-		}
-		finally { this.pending = undefined; }
+		return this.attach(await openSourceSimulation(await readPage()));
 	}
 
 	async place(project: string, frame: string, mqtt = false, example?: ExampleId) {
 		if (!project || !frame || this.busy || this.pending || eda.sch_Event.isEventListenerAlreadyExist(tag))
-			throw new Error('请先解除旧会话并打开独立的空白仿真页');
+			throw new Error('请先解除旧会话并打开空白普通原理图');
 		this.busy = true;
 		try {
 			const view = example ? await placeExample(project, frame, example) : await placeThermal(project, frame, mqtt);
@@ -86,18 +85,66 @@ export class LabSession {
 		finally { this.busy = false; }
 	}
 
+	private async sourceMapping() {
+		const page = await readPage();
+		const { raw, scope, confirmed, sheetVersion } = await readSourceSimulation(page);
+		await this.mapping?.close();
+		const active = async () => await sourceActive(page)
+			&& (await readSourceSimulation(page)).sheetVersion === sheetVersion;
+		return this.mapping = new BindingPanel(raw, scope, async () => {
+			if (!await active()) throw Error('原理图已切换');
+			await buildSourceSimulation(page);
+		}, active, confirmed, true);
+	}
+
+	private mapping?: BindingPanel;
+
 	async rpc(q: Request) {
 		if (q.method === 'place_thermal') {
 			const owner = await this.place(q.params.project!, q.params.frame!);
 			return owner.runCommand({ ...q, method: 'status' });
 		}
 		const page = await status();
-		if (page.page !== 'lab' && page.page !== 'paired')
-			return;
-		if (q.method !== 'status' && (!q.params.frame || q.params.frame !== page.frame))
-			throw new Error('请指定当前示例图的图框');
-		const controller = await this.current(page.page === 'lab', true);
-		return controller.runCommand(q);
+		if (page.page === 'schematic') {
+			if (q.method !== 'status' && (q.params.frame !== page.frame || (q.params.project && q.params.project !== page.project)))
+				throw Error('请指定当前普通原理图');
+			if (!this.ready && (q.method === 'sheet_preview' || q.method === 'sheet_apply')) {
+				if (!Array.isArray(q.params.ops)) throw Error('缺少图纸修改清单');
+				if (this.busy || this.pending) throw Error('正在核对原理图');
+				this.busy = true;
+				try {
+					return q.method === 'sheet_preview' ? await previewSheetEdit(page.project!, page.frame!, q.params.ops)
+						: await applySheetEdit(page.project!, page.frame!, q.params.sheetVersion!, q.params.ops);
+				}
+				finally { this.busy = false; }
+			}
+			if (!this.ready && q.method === 'bindings') {
+				const data = await readSourceSimulation(await readPage());
+				return { ...data.state, sheetVersion: data.sheetVersion };
+			}
+			if (!this.ready && q.method === 'apply') {
+				const panel = await this.sourceMapping();
+				await panel.commit(q.params.bindings!, q.params.remember);
+				return (await this.current()).runCommand({ ...q, method: 'status' });
+			}
+			try {
+				const controller = await this.current();
+				return controller.runCommand(q);
+			}
+			catch (error) {
+				if (q.method === 'status') {
+					// Even an incomplete drawing can be inspected and mapped. A valid
+					// drawing reports its controllers and restored image on first query.
+					return { ...page, protocolVersion: PROTOCOL_VERSION, ready: false, running: false, hostActive: false, state: 'idle', runId: null,
+						capabilities: { protocolVersion: PROTOCOL_VERSION, unifiedRuntime: true, schematicRun: true, preflight: true, pageDebug: true, sheetEdit: true } };
+				}
+				if (q.method !== 'preflight') throw error;
+				return { frame: page.frame, ok: false, nativeErc: 'not-run', issues: [{ code: 'schematic', message: String(error) }] };
+			}
+		}
+		if (q.method === 'status')
+			return { ...page, protocolVersion: PROTOCOL_VERSION, ready: false, running: false, hostActive: false, state: 'idle', runId: null };
+		throw Error('请先打开普通原理图');
 	}
 
 	install() {
@@ -111,16 +158,24 @@ export class LabSession {
 			notice = { text, time };
 			eda.sys_Message.showToastMessage(text, undefined, 6);
 		};
-		// Closing the last simulation tab tears the editor down before
+		// Closing the last schematic tab tears the editor down before
 		// primitive queries are usable again. Retire its owner on CLOSE.
 		eda.dmt_Event?.addEditorTabEventListener?.('prelude-lab-tab', 'close' as EDMT_EditorTabEventType, (_, tab) => {
+			if (!tab?.tabId) return;
+			this.tabImages.delete(tab.tabId);
 			const session = this.owner;
-			if (!session || session.disposed || !tab?.tabId || session.native?.map.target !== tab.tabId)
+			if (!session || session.disposed || session.native?.map.target !== tab.tabId)
 				return;
+			session.cancelProgress();
 			return session.enqueue(() => session.dispose());
 		});
-		eda.sys_MessageBus.subscribe(labTopic, async (cmd: Command | { project: string; frame: string; mqtt?: boolean; example?: ExampleId }) => {
+		eda.sys_MessageBus.subscribe(labTopic, async (cmd: Command | 'checkSchematic' | { project: string; frame: string; mqtt?: boolean; example?: ExampleId }) => {
 			try {
+				if (cmd === 'checkSchematic') {
+					if (this.busy || this.pending) throw Error('正在读取或放置电路，请稍后再检查');
+					await checkSchematic(tab => this.owner?.imagesForCheck(tab) ?? this.tabImages.get(tab));
+					return;
+				}
 				if (typeof cmd === 'object') {
 					if (cmd.example !== undefined && !['pwm', 'displays', 'buses'].includes(cmd.example))
 						throw Error('未知示例');
@@ -135,12 +190,24 @@ export class LabSession {
 				if (eda.sch_Event.isEventListenerAlreadyExist(tag))
 					return eda.sys_MessageBus.publish(topic, cmd);
 				const page = await status();
-				if (page.page !== 'lab' && page.page !== 'paired')
-					throw Error('请先打开含 Prelude 主控的仿真图页，或从原图执行转换');
-				const controller = await this.current(page.page === 'lab', true);
+				if (page.page === 'schematic' && cmd === 'map') {
+					const panel = await this.sourceMapping();
+					await panel.open();
+					return;
+				}
+				if (page.page !== 'schematic') throw Error('请先打开普通原理图');
+				if (cmd === 'toggleCurrent') return toggleCurrent();
+				if (cmd === 'toggleVoltageLabels' || cmd === 'toggleCurrentLabels') return toggleLabels(cmd);
+				const controller = await this.current();
 				await controller.enqueue(() => controller.execute(cmd));
 			}
-			catch (e) { tell(e); }
+			catch (e) {
+				if (cmd !== 'checkSchematic') return tell(e);
+				const message = e instanceof Error ? e.message : String(e);
+				const hint = message.includes('器件与引脚映射') || message.includes('已切换') ? ''
+					: '\n\n核对本页器件、供电和接线。模型未识别时，打开「原理图 → 器件与引脚映射」。';
+				await eda.sys_Dialog.showInformationMessage(message + hint, 'Prelude · 原理图待处理');
+			}
 		});
 		// Placing the component also selects it. Wait for a double click
 		// before validating what may still be a half-wired circuit.
@@ -172,29 +239,42 @@ export class LabSession {
 				}
 				if (!item) return;
 				const page = await status();
-				if (page.page === 'unpaired' && page.frame) {
-					await showPinGuide(primitive);
+				if (page.page !== 'schematic') return;
+				if (item.getState_ComponentType?.() === 'netflag') {
+					const uid = (await readSourceSimulation(await readPage())).flagIds.get(primitive);
+					if (uid) return (await this.sourceMapping()).open(uid);
 					return;
 				}
-				const direct = page.page === 'lab';
-				if (page.page !== 'paired' && (!direct || (!item.getState_OtherProperty()?.[labKey] && !isScope(item) && !isAnalyzer(item))))
-					return;
 				let controller: Controller;
 				try {
-					controller = await this.current(direct, true);
+					controller = await this.current();
 				}
 				catch (error) {
+					// Offer a local mapping only. Never infer a power source from a connector.
+					const props = item.getState_OtherProperty?.() ?? {};
+					const identity = [item.getState_Designator?.(), props['Manufacturer Part'], props['Prelude Device'], props.Value].join(' ');
+					const pins = (await eda.sch_PrimitiveComponent.getAllPinsByPrimitiveId(primitive) ?? [])
+						.map(p => p.getState_PinName?.() ?? '');
+					if (/(?:type[ -]?c|usb|prelude\.(?:dc|load))/i.test(identity)
+						|| (pins.some(n => /^VBUS\d*$/i.test(n)) && pins.some(n => /^GND\d*$/i.test(n)))) {
+						const data = await readSourceSimulation(await readPage());
+						const symbol = data.raw.symbols.find(s => s.id === primitive);
+						if (symbol) return (await this.sourceMapping()).open(symbol.uid);
+					}
 					// A half-wired drawing cannot own a simulation. Inspect just
 					// this symbol, leaving the next start/preflight to validate it.
-					if (direct) {
+					{
 						const now = await status();
 						if (page.project !== now.project || page.frame !== now.frame || await showPinGuide(primitive))
 							return;
 					}
+					const raw = (await readSourceSimulation(await readPage())).raw;
+					const symbol = raw.symbols.find(p => p.id === primitive);
+					if (symbol) return (await this.sourceMapping()).open(symbol.uid);
 					throw error;
 				}
 				const view = controller.native;
-				const uid = view?.partFor(primitive)?.uid ?? view?.instruments.find(item => item.body.id === primitive)?.uid;
+				const uid = view?.bindingFor(primitive) ?? view?.instruments.find(item => item.body.id === primitive)?.uid;
 				if (uid && await view?.active())
 					await controller.inspectSelected(uid);
 			}

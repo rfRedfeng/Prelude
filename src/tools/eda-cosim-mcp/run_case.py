@@ -34,8 +34,8 @@ def options(argv):
     parser.add_argument("--session", required=True, help="目标专业版会话")
     parser.add_argument("--project", required=True, help="目标工程标识")
     target = parser.add_mutually_exclusive_group(required=True)
-    target.add_argument("--source", help="转换当前相同的原理图到已打开的空白或配对页")
-    target.add_argument("--frame", help="只使用当前配对页或已搭好的课堂页图框")
+    target.add_argument("--source", help="当前普通原理图标识，与 --frame 等效")
+    target.add_argument("--frame", help="直接使用当前普通原理图的 frame")
     parser.add_argument("--case", type=Path, default=DEFAULT_CASE, help="温控用例 JSON，默认 thermal-led.json")
     parser.add_argument("--firmware", help="用本机 .bin 或 STM32 的 Intel HEX (.hex) 替换内置示例，仍按本用例的 THERMO 串口格式验收")
     args = parser.parse_args(argv)
@@ -66,7 +66,7 @@ def check_page(status, project, page, key, identity):
     require(status.get("protocolVersion", 2) >= 2 and status.get("writeBlocked") is not True,
             "目标插件协议版本过旧，请升级至协议 v2")
     require(status.get("project") == project, "当前工程不匹配")
-    require(status.get(key) == identity, "当前源图或仿真图框不匹配")
+    require(status.get(key) == identity, "当前普通原理图不匹配")
     require(status.get("page") != "draft", "草稿需要先确认模型与引脚绑定")
     require(status.get("page") == page, "当前页类型不符合要求")
     state = status.get("state", "idle")
@@ -111,6 +111,7 @@ def serial(before, after):
 
 def sample(data, case, expected_run_id=None):
     require(data.get("mode") == "unified" and data.get("clock") == "unified", "未使用统一图页运行时")
+    require(not data.get("partial") and not data.get("omitted"), "实际联算存在开路省略项，请重新核对参与范围")
     if expected_run_id is not None:
         require(data.get("runId") == expected_run_id, "观测结果与本次 runId 不匹配")
     require(isinstance(data.get("runId"), str) and data["runId"], "缺少 runId")
@@ -160,18 +161,10 @@ async def execute(client, args, case, report):
         return await client.call("cosim_" + method, {"session": args.session, **params})
 
     status = await call("status")
-    if args.source:
-        check_page(status, args.project, "schematic", "source", args.source)
-        converted = await call("convert", project=args.project, source=args.source)
-        status = await call("status")
-        frame = converted.get("frame")
-        require(isinstance(frame, str) and frame, "未确认转换目标图框")
-        for page in (converted, status):
-            check_page(page, args.project, "paired", "frame", frame)
-            require(page.get("source") == args.source, "转换后的配对源图不一致")
-    else:
-        frame = args.frame
-        check_page(status, args.project, "lab" if status.get("page") == "lab" else "paired", "frame", frame)
+    frame = args.frame or args.source
+    check_page(status, args.project, "schematic", "frame", frame)
+    require(status.get("capabilities", {}).get("schematicRun") is True and status.get("source") == frame,
+            "请确认普通原理图身份与直接联算能力")
     check_bindings(await call("bindings", frame=frame), case)
     if status.get("capabilities", {}).get("preflight") is True:
         check = await call("preflight", frame=frame)
@@ -180,6 +173,9 @@ async def execute(client, args, case, report):
         if check.get("ok") is not True or check.get("issues") != []:
             report["preflight"] = "blocked"
             raise CaseError("图页预检失败，请用 cosim_preflight 核对异常器件与接线")
+        if check.get("partial") or check.get("omitted"):
+            report["preflight"] = "partial"
+            raise CaseError("原理图有器件按开路处理，无法确认完整用例。请用 cosim_preflight 核对后再验收")
         report["preflight"] = "passed"
     image = {"path": args.firmware} if args.firmware is not None else case["firmware"]
     await call("firmware", frame=frame, **image)

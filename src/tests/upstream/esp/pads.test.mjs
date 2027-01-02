@@ -14,7 +14,7 @@ for (const { target, backend } of familyPackages(new Set(espModels.map(m => m.id
     const pins = [...target.terminals.values()];
     assert.deepEqual(pins.slice(0, 3), [2, 4, 5]);
     assert.equal(new Set(pins).size, counts[key]);
-    const image = key === 's31' ? readFileSync(join(root, 'lab/upstream/esp/buses/s31.bin')) : read(key + '-gpio.bin');
+    const image = key === 's31' ? readFileSync(join(root, 'lab/upstream/esp/buses/s31.bin')) : readFileSync(join(root, 'lab/upstream/esp/fixtures/', key + '-gpio.bin'));
     const chip = await backend.engine.boot(target.id, image, async id => read(id));
     t.after(() => chip.free());
     if (key === 's31') {

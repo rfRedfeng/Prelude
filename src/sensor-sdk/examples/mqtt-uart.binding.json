@@ -1,10 +1,10 @@
 {
   "$schema": "../sensor.schema.json",
   "version": 1,
-  "id": "cosim.mqtt-uart.v1",
+  "id": "prelude.mqtt-uart.v1",
   "category": "connector",
   "match": {
-    "manufacturer": "EDA-Cosim",
+    "manufacturer": "Prelude",
     "mpn": "串口 MQTT 连接器",
     "footprint": "virtual"
   },
@@ -15,6 +15,6 @@
     { "number": "4", "label": "TX", "role": "TX" }
   ],
   "bus": { "kind": "uart", "baud": 115200, "format": "8N1" },
-  "driver": "cosim.uart.pins",
+  "driver": "prelude.uart.pins",
   "inputs": []
 }

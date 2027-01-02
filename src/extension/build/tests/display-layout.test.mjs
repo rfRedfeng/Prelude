@@ -1,11 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { displayGeometry, displayLayout } from '../../src/display-layout.ts';
+import { displayGeometry, displayLayout, screenAreas, screenPositions } from '../../src/display-layout.ts';
+import { wireLabels } from '../../src/wire-labels.ts';
 import { InstrumentLibrary } from '../../src/instrument-library.ts';
-import { labParts, legacyDisplayParts } from '../../src/lab-parts.ts';
+import { labParts } from '../../src/lab-parts.ts';
 
 const compact = labParts.filter(p => p.category === '显示屏');
-const [oled, lcd] = legacyDisplayParts.filter(p => p.glass);
+// A user-drawn bezel can still be recognised by geometry alone.
+const [oled, lcd] = compact.map(spec => {
+	const dx = displayGeometry.get(spec.model).halfWidth + 20;
+	return { ...spec, deviceId: 'custom-' + spec.deviceId,
+		pins: spec.pins.map(pin => ({ ...pin, x: Math.sign(pin.x) * dx })) };
+});
 const drawing = (parts, wires = []) => ({ parts, wires, omitted: [] });
 
 function placed(spec, x = 200, y = 300, xx = 1, xy = 0, yx = 0, yy = -1) {
@@ -19,7 +25,7 @@ function placed(spec, x = 200, y = 300, xx = 1, xy = 0, yx = 0, yy = -1) {
 	};
 }
 
-test('扩展库只列紧凑模块，旧图仍可按两代 UUID 取到原脚位', async () => {
+test('显示屏列表、符号和详情只使用当前一套标识', async () => {
 	const { device, symbol } = new InstrumentLibrary().providers('test');
 	const oldIds = [
 		['28b625c588654397b597e173ff10d24a', '19aa939dd0e347e4bd2ddd1ee7a69cc5'],
@@ -32,27 +38,15 @@ test('扩展库只列紧凑模块，旧图仍可按两代 UUID 取到原脚位',
 		const { lists } = await provider.getList({ query: { classification: ['显示屏'] } });
 		assert.deepEqual(lists.map(row => row.uuid), compact.map(spec => spec[key]));
 	}
-	for (const [i, [deviceId, symbolId]] of oldIds.entries()) {
-		const spec = compact[i % 2];
+	for (const [deviceId, symbolId] of oldIds) {
+		assert.equal(await device.getDetail(deviceId), undefined);
+		assert.equal(await symbol.getDetail(symbolId), undefined);
+	}
+	for (const spec of compact) {
 		assert.equal((await device.getDetail(spec.name)).uuid, spec.deviceId);
 		assert.equal((await symbol.getDetail(spec.name)).uuid, spec.symbolId);
-		assert.equal((await device.getDetail(deviceId)).symbol.uuid, symbolId);
-		assert.equal(await (await symbol.getDetail(symbolId)).data.text(), legacyDisplayParts[i].source);
-		assert.deepEqual(legacyDisplayParts[i].attributes(), spec.attributes());
-		const x = [75, 75, 120, 100][i], y = i < 2 ? 5 : 0;
-		assert.deepEqual(legacyDisplayParts[i].pins.map(p => [p.x, p.y]), [[-x, y], [-x, y - 20], [x, y], [x, y - 20]]);
-	}
-	for (const [i, spec] of [oled, lcd].entries()) {
-		const rows = spec.source.trim().split('\n').map(row => JSON.parse(row));
-		const frames = rows.filter(row => row[0] === 'RECT');
-		assert.equal(frames.length, 3);
-		const [, , left, top, right, bottom] = frames[2];
-		assert.deepEqual([right - left, top - bottom], i === 0 ? [132, 68] : [100, 22]);
-		for (const [record, , , key, , , , x] of rows) {
-			if (record === 'ATTR' && key === 'NAME')
-				assert.ok(Math.abs(x) >= right + 20, '引脚标签不应压住内框');
-		}
-		assert.equal(displayGeometry.get(spec.model).width + 4, right - left);
+		assert.equal((await device.getDetail(spec.deviceId)).symbol.uuid, spec.symbolId);
+		assert.equal(await (await symbol.getDetail(spec.symbolId)).data.text(), spec.source);
 	}
 });
 
@@ -89,6 +83,31 @@ test('按四个实际锚点还原大屏框，旋转和镜像均不反转图纸�
 	}
 });
 
+test('原图标注避开 LCD 与 OLED 的实际像素区，包括旋转、镜像和分离小屏', () => {
+	for (const spec of [oled, lcd, ...compact]) {
+		for (const pose of [[1,0,0,-1],[0,1,1,0],[-1,0,0,-1]]) {
+			const part = { ...placed(spec, 200, 300, ...pose), nets:['','GND','VCC','SCL','SDA'] };
+			const board = drawing([part], [{ net:'A', line:[-100,225,500,225] }]);
+			const layout = screenPositions(board);
+			assert.equal(layout, screenPositions(board));
+			const p = layout.get(part.uid);
+			assert.ok(p);
+			const { width, height } = displayGeometry.get(part.profile);
+			const [area] = screenAreas(board);
+			assert.ok(area.left < p.x - (p.xx ? width : height) / 2);
+			assert.ok(area.top > p.y + (p.yy ? height : width) / 2);
+			const sim = { board, engine:{readVoltage:()=>3.3} };
+			const flows = [{net:'A',a:{x:-100,y:225},b:{x:500,y:225},ma:1}];
+			const labels = JSON.parse(wireLabels(sim,flows,new Map(),{voltage:true,current:true}));
+			assert.ok(labels.includes('voltage'));
+			for (let i=0; i<labels.length; i+=6) {
+				const x = labels[i+3], y = labels[i+4];
+				assert.ok(x+46<=area.left || x-46>=area.right || y+10<=area.bottom || y-10>=area.top);
+			}
+		}
+	}
+});
+
 test('两种手绑排座按就近空白放置，避开共享导线、器件和另一块屏，不依赖枚举顺序', () => {
 	const parts = [oled, lcd].map((spec, i) => {
 		const x = 440 + 120 * i;
@@ -113,14 +132,14 @@ test('两种手绑排座按就近空白放置，避开共享导线、器件和�
 	assert.notDeepEqual(displayLayout(board).get(parts[0].uid), a);
 });
 
-test('旧无框模块在旁边绘制，靠近原端子，不覆盖实线和大屏符号', () => {
-	const old = placed(legacyDisplayParts[0], 220, 300, 0, 1, 1, 0);
+test('紧凑模块靠近原端子显示，不覆盖实线和自绘大屏', () => {
+	const small = placed(compact[0], 220, 300, 0, 1, 1, 0);
 	const fresh = placed(lcd, 400, 300);
-	const points = displayLayout(drawing([old, fresh], [{ line: [100, 180, 100, 400] }]));
+	const points = displayLayout(drawing([small, fresh], [{ line: [100, 180, 100, 400] }]));
 	assert.equal(points.size, 2);
-	const a = points.get(old.uid);
+	const a = points.get(small.uid);
 	assert.ok(a.anchor);
-	assert.ok(Math.abs(a.x - 220) > 35 + 64 || Math.abs(a.y - 300) > 75 + 32);
+	assert.ok(Math.abs(a.x - 220) > 30 + 64 || Math.abs(a.y - 300) > 70 + 32);
 	assert.ok(Math.abs(a.x - 100) > 66);
 	assert.ok(Math.abs(a.x - 400) > 100 + 64 || Math.abs(a.y - 300) > 30 + 32);
 	assert.equal(points.get(fresh.uid).anchor, undefined);
@@ -133,5 +152,5 @@ test('缺失或重叠的端子、遮挡内框及附近满布线路时不猜位�
 	assert.equal(displayLayout(drawing([{ ...part, model: 'sensor' }])).size, 0);
 	assert.equal(displayLayout(drawing([part], [{ line: [0, 300, 450, 300] }])).size, 0);
 	const wires = Array.from({ length: 80 }, (_, i) => ({ line: [-1000, i * 10, 1000, i * 10] }));
-	assert.equal(displayLayout(drawing([placed(legacyDisplayParts[0])], wires)).size, 0);
+	assert.equal(displayLayout(drawing([placed(compact[0])], wires)).size, 0);
 });

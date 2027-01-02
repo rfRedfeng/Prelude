@@ -16,7 +16,7 @@ export function describeConnections(source: Board, target: Board) {
 	const pins = source.controllers.flatMap(({ part: mcu, gpio }) => {
 		const controller = target.controllers.find(c => c.part.uid === mcu.uid);
 		if (!controller)
-			throw new Error(`${mcu.ref} 缺少仿真图实例`);
+			throw new Error(`${mcu.ref} 缺少原理图实例`);
 		const { terminals } = targets.get(mcu.profile);
 		return definition(mcu.profile).pins.filter(p => terminals.has(p.role) && (!mcu.physical || mcu.physical[p.number])).map((pad) => {
 			const io = terminals.get(pad.role)!;
@@ -54,7 +54,7 @@ export function describeConnections(source: Board, target: Board) {
 		});
 		return { ref: p.ref, uid: p.uid, model: profile.id, protocol: profile.bus.kind, address: wiring?.addr, lines };
 	});
-	return { mcu: mcu.profile, pins, buses, openCircuit: source.omitted?.map(p => p.ref) };
+	return { mcu: source.analog ? undefined : mcu.profile, pins, buses, openCircuit: source.omitted?.map(p => p.ref) };
 }
 
 export function capture(sim: Simulation, uid = sim.board.mcu.uid) {

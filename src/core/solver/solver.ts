@@ -9,11 +9,22 @@ export interface BranchReading {
 	path: string;
 	drop: number | null;
 	ma: number | null;
+	vin?: number | null;
+	vout?: number | null;
+	temperatureC?: number;
+	watts?: number;
+	status?: string;
 }
 
 // Deadlines are absolute ticks of the shared clock. drive may be called
 // several times at one tick. Only advance commits capacitor history.
+export type TerminalCurrent = (uid: string, pin: number, outMA: number) => void;
+
 export interface CircuitSolver {
+	/** Solved current from a chip's output back into its supply, excluding normal sinking paths. */
+	reverseCurrentMa?: (part: import('../circuit/types.ts').RuntimePart) => number | undefined;
+	terminalCurrents?: (emit: TerminalCurrent) => void;
+	readonly dynamicVdd?: boolean;
 	readonly v: Map<string, number>;
 	readonly floating: Set<string>;
 	readonly next: number;
@@ -23,6 +34,8 @@ export interface CircuitSolver {
 	voltage: (a: string, b: string) => number | null;
 	currents: () => Map<string, number>;
 	measurements: (selected?: ReadonlySet<string>) => BranchReading[];
+	setCapacitance?: (uid:string, farads:number) => void;
+	setPower?: (uid: string, name: string, value: number) => void;
 	dispose?: () => void;
 }
 

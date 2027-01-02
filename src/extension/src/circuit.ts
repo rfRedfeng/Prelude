@@ -2,7 +2,7 @@ import type { Electrical } from '../../core/circuit/types.ts';
 import type { Branch } from '../../core/solver/solver.ts';
 import type { Board } from './board.ts';
 import { resolveTopology } from '../../core/circuit/topology.ts';
-import { w25q32 } from '../../core/devices/w25q32.ts';
+import { storageModule } from '../../core/devices/catalogue.ts';
 import { checkPinModule } from '../../core/devices/pin-module.ts';
 import { displayWiring } from '../../core/devices/displays.ts';
 import { checkSerialPins } from '../../core/devices/serial-device.ts';
@@ -29,22 +29,25 @@ export function solve(board: Board, closed: Set<string>, out: number, enabled: n
 		if (!board.resistors.find(p => p.uid === uid)?.ohms || !Number.isFinite(r) || r < 0.001 || r > 1e8)
 			throw new Error('仅可调整非零电阻，范围 0.001 Ω～100 MΩ');
 	}
-	const { root, high, low } = resolveTopology(board, closed, targets);
-	const { devices: wirings, warnings: issues } = sensorWiring(board, root, high, low);
-	const displays = displayWiring(board, root, high, low, definition);
+	const { root, high, low, supplyRoot, fixed: ideal } = resolveTopology(board, closed, targets);
+	const { devices: wirings, warnings: issues } = sensorWiring(board, supplyRoot, high, low);
+	const displays = displayWiring(board, supplyRoot, high, low, definition);
 	for (const [uid, wiring] of displays.devices)
 		wirings.set(uid, wiring);
 	issues.push(...displays.warnings);
 	// Validate only hard electrical constraints. Neither the GPIO numbers
 	// nor the direction of a UART can be inferred from the diagram.
 	for (const part of board.parts) {
-		if (part.profile === w25q32.definition.id)
-			issues.push(...checkPinModule(w25q32, board, part, root, high, low, definition));
+		const storage = storageModule(part.profile);
+		if (storage)
+			issues.push(...checkPinModule(storage, board, part, supplyRoot, high, low, definition));
 		else if (isSerialProfile(part.profile))
-			issues.push(...checkSerialPins(board, part, serialPins(part), { root, high, low }));
+			issues.push(...checkSerialPins(board, part, serialPins(part), { root: supplyRoot, high, low }));
 	}
 	const wiring = board.sensors.length === 1 ? wirings.get(board.sensors[0].uid) : undefined;
-	const fixed = new Map([[high, VDD], [low, 0]]);
+	const fixed = new Map([[low, 0]]);
+	if (ideal.has(high)) fixed.set(high, VDD);
+	if (ideal.has(root('5V'))) fixed.set(root('5V'), 5);
 	const nodes = new Set([...nodesOf(board)].map(root));
 	const branches: Branch[] = [];
 	for (const { uid, nets: n, ohms } of board.resistors) {

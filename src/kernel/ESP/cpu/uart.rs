@@ -13,6 +13,15 @@ pub struct WireTx {
 }
 
 impl Uart {
+    pub fn wire_room(&self) -> usize { 4096usize.saturating_sub(self.wire.fifo.len()) }
+
+    pub fn wire_dma(&mut self, bytes: Vec<u8>) {
+        self.wire.fifo.extend(bytes);
+        self.int_raw &= !INT_TX_DONE;
+        if !self.wire.busy { self.wire.event |= 1; }
+        self.refresh_tx_empty();
+    }
+
     pub fn new_wire(layout: UartLayout) -> Self {
         let mut u = Self::new(layout);
         u.wire.enabled = true;

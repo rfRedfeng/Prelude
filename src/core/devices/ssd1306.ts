@@ -6,7 +6,21 @@ const parameters = new Map([
 	[0x81, 1], [0x8D, 1], [0xA3, 2], [0xA8, 1], [0xD3, 1], [0xD5, 1], [0xD9, 1], [0xDA, 1], [0xDB, 1],
 ]);
 
+const bits = Uint8Array.from({ length: 256 }, (_, i) => i.toString(2).replace(/0/g, '').length);
+
 export class Ssd1306 {
+	private lit = 0;
+	private partialCount?: number;
+
+	get supplyUa() {
+		if (!this.on) return 10;
+		// Use the visible rows for multiplexed panels, O(1) for full frames.
+		const count = this.rows === 64
+			? (this.entire ? 8192 : this.inverse ? 8192 - this.lit : this.lit)
+			: (this.partialCount ??= this.snapshot().pixels.reduce((n, byte) => n + bits[byte], 0));
+		return 1000 + 24000 * count / 8192;
+	}
+
 	readonly kind = 'oled';
 	private ram = new Uint8Array(128 * 8);
 	private control = true;
@@ -37,6 +51,7 @@ export class Ssd1306 {
 	}
 
 	write(byte: number) {
+		this.partialCount = undefined;
 		if (this.control) {
 			this.continuation = !!(byte & 0x80);
 			this.data = !!(byte & 0x40);
@@ -64,7 +79,9 @@ export class Ssd1306 {
 	}
 
 	private store(byte: number) {
-		this.ram[this.page * 128 + this.column] = byte;
+		const index = this.page * 128 + this.column;
+		this.lit += bits[byte] - bits[this.ram[index]];
+		this.ram[index] = byte;
 		if (this.mode === 2) {
 			this.column = (this.column + 1) & 127;
 		}

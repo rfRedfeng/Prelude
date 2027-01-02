@@ -1,6 +1,6 @@
 # 版本与 GitHub Releases
 
-本轮将独立扩展、CLI、Prelude MCP 与四份示例固件统一为 **v1.0.0**。安装包和扩展清单使用三段数字版本，Git 标签使用小写 `v` 前缀。嘉立创开发 SDK、构建工具和上游组件保留自己的版本。仿真和调试共用一个 EEXT。
+[Prelude v1.0.0 正式版](https://github.com/rfRedfeng/Prelude/releases/tag/v1.0.0) 的独立扩展、CLI、MCP 与示例固件采用同一产品版本。安装包和扩展清单使用三段数字版本，Git 标签使用小写 `v` 前缀。嘉立创开发 SDK、构建工具和上游组件保留自己的版本。仿真和调试共用一个 EEXT。
 
 ## 从干净检出复建
 
@@ -32,4 +32,4 @@ node examples/verify.mjs out/marketplace/Prelude-v1.0.0.eext
 - **保留历史**　替换尚未发布的旧候选前，先在私有位置备份原标签对象与提交、草稿说明、附件和校验清单。复核可恢复后再更新待发布引用。已对外发布的版本保留原标签，修正内容使用新版本号。
 - **检查提交**　在选定的干净检出核对 `git status --short` 和 `git rev-parse HEAD`。创建新标签时，`python3 src/tools/version.py tag` 只创建本地附注标签，已存在时不会移动。用 `git rev-parse 'v1.0.0^{commit}'` 对照源码归档、构建记录和经审核的提交。
 - **私有草稿**　[草稿工作流](../../.github/workflows/release.yml)由版本标签触发。核对该提交对应的 Actions 结果、附件文件名和下载摘要。私有草稿中列明适用环境、独立安装方式、已知限制、测试证据与恢复步骤，不沿用旧包下载信息。
-- **公开前确认**　检查[扩展广场规范](https://prodocs.lceda.cn/cn/api/guide/extensions-marketplace.html)、[教程部署条件](../manual/publishing.md)及审核所需的访问权限。仓库公开、教程上线、Release 发布及扩展广场提交均待维护者确认。
+- **公开前确认**　检查[扩展广场规范](https://prodocs.lceda.cn/cn/api/guide/extensions-marketplace.html)、[教程部署条件](../manual/publishing.md)及审核所需的访问权限。后续版本的 Release、独立教程站部署和扩展广场提交分别由维护者确认。

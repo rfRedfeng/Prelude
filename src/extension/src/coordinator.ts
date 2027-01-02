@@ -36,11 +36,11 @@ function topology(wires: Wire[], observed: Observed[], devices: Device[]) {
 			}
 		}
 		if (!points.length || points.length % 4 || group.size !== segments.length)
-			throw new Error('仿真页存在断开的线段');
+			throw new Error('原理图存在断开的线段');
 		for (let j = 0; j < points.length; j += 2) {
 			const at = key(points[j], points[j + 1]);
 			if (endpoints.has(at) && endpoints.get(at) !== i)
-				throw new Error(`仿真页多个网络共用端点 ${at}`);
+				throw new Error(`原理图多个网络共用端点 ${at}`);
 			endpoints.set(at, i);
 		}
 	}
@@ -62,7 +62,7 @@ function topology(wires: Wire[], observed: Observed[], devices: Device[]) {
 
 export function coordinate(source: Board, devices: Device[], observed: Observed[], wires: Wire[]) {
 	if (new Set(observed.map(p => p.uid)).size !== observed.length || observed.length !== devices.length + originalParts(source).length)
-		throw new Error('仿真页器件集合不完整');
+		throw new Error('原理图器件集合不完整');
 	const netAt = topology(wires, observed, devices);
 	for (const p of source.omitted ?? []) {
 		const actual = observed.find(q => q.uid === p.uid);
@@ -81,9 +81,9 @@ export function coordinate(source: Board, devices: Device[], observed: Observed[
 		const def = definition(p.profile);
 		const original = originalParts(source).includes(p);
 		if (original && (p.props.Device !== actual.device || p.props.Symbol !== actual.symbol || actual.model !== 'PRV'))
-			throw new Error(`${p.ref} 仿真页原器件身份不一致`);
+			throw new Error(`${p.ref} 原理图原器件身份不一致`);
 		const props = { ...p.props };
-		if (def.category === 'capacitor' && actual.value !== p.props.Value)
+		if (['capacitor', 'inductor'].includes(def.category) && actual.value !== p.props.Value)
 			throw new Error(`${p.ref} 容量与源图不一致`);
 		if (def.category === 'resistor') {
 			if (actual.model !== 'Resistor' || !actual.value)

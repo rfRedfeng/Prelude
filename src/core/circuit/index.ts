@@ -1,6 +1,9 @@
+import { ratingPins, rating, reverseRating } from '../devices/ratings.ts';
+import { configurable, powerSettings } from '../devices/power.ts';
+import { circuitKinds, hasCircuit } from '../devices/analog-models.ts';
 import type { CircuitIR, CircuitModel, CircuitModels, CircuitPart, CircuitTarget, ControllerBinding, Identity, RuntimeCircuit, RuntimePart } from './types.ts';
 import { CircuitError } from './types.ts';
-import { canonicalNet, resolveTopology } from './topology.ts';
+import { canonicalNet, processorSupply, resolveTopology } from './topology.ts';
 
 export * from './types.ts';
 export { canonicalNet, resolveTopology } from './topology.ts';
@@ -46,7 +49,7 @@ function supplyOf(value: unknown): CircuitIR['supply'] {
 	const power = name(raw.power, 'supply.power');
 	const ground = name(raw.ground, 'supply.ground');
 	const volts = raw.volts;
-	check(power !== ground && power !== 'GND' && canonicalNet(ground) !== '3V3',
+	check(power !== ground && power !== 'GND' && canonicalNet(ground) !== '3V3' && canonicalNet(ground) !== '5V' && canonicalNet(power) !== '5V',
 		'supply_short', 'supply', '电源与地必须用不同网络，保留 3V3、GND 和电源别名');
 	check(typeof volts === 'number' && volts >= 3 && volts <= 3.6, 'supply_range', 'supply.volts', '当前模型仅支持 3.0～3.6 V');
 	return { power, ground, volts };
@@ -62,9 +65,14 @@ function netOf(net: string, supply: CircuitIR['supply'], path: string) {
 }
 
 function parameters(raw: Record<string, unknown>, category: string, path: string) {
-	const { ohms, farads, beta } = raw;
-	for (const [key, kind] of [['ohms', 'resistor'], ['farads', 'capacitor'], ['beta', 'npn']])
+	const { ohms, farads, henries, beta } = raw;
+	for (const [key, kind] of [['ohms', 'resistor'], ['farads', 'capacitor'], ['henries', 'inductor'], ['beta', 'npn']])
 		check(!(key in raw) || category === kind, 'parameter', `${path}.${key}`, '参数或单位与器件不符');
+	if (configurable(String(raw.profile))) {
+		try { return { power: powerSettings(String(raw.profile), raw.power) }; }
+		catch (error) { throw new CircuitError('parameter', path + '.power', (error as Error).message); }
+	}
+	check(!('power' in raw), 'parameter', path + '.power', '该器件没有可设置的电源参数');
 	if (category === 'resistor') {
 		check(typeof ohms === 'number' && (ohms === 0 || (ohms >= 0.001 && ohms <= 1e8)),
 			'parameter', path + '.ohms', '电阻需为 0 或 0.001～100000000 Ω');
@@ -74,6 +82,10 @@ function parameters(raw: Record<string, unknown>, category: string, path: string
 		check(typeof farads === 'number' && farads >= 1e-12 && farads <= 0.01, 'parameter', path + '.farads', '电容范围 1 pF～10 mF');
 		return { farads };
 	}
+	if (category === 'inductor') {
+		check(typeof henries === 'number' && henries >= 1e-9 && henries <= 100, 'parameter', path + '.henries', '电感范围 1 nH～100 H');
+		return { henries };
+	}
 	if (category === 'npn') {
 		check(typeof beta === 'number' && Number.isFinite(beta) && beta > 0, 'parameter', path + '.beta', '电流增益需为正数');
 		return { beta };
@@ -81,7 +93,7 @@ function parameters(raw: Record<string, unknown>, category: string, path: string
 	return {};
 }
 
-const kinds = new Map(Object.entries({ led: 'LED', resistor: 'R', switch: 'SW', npn: 'NPN', capacitor: 'C', sensor: 'sensor', connector: 'connector', display: 'display', source: 'source', storage: 'storage' }));
+const kinds = new Map(Object.entries({ ...circuitKinds, sensor: 'sensor', connector: 'connector', display: 'display', source: 'source', storage: 'storage' }));
 
 export function assembleCircuit(input: unknown, models: CircuitModels) {
 	const raw = object(input, 'circuit', ['version', 'supply', 'parts', 'omitted']);
@@ -104,7 +116,7 @@ export function assembleCircuit(input: unknown, models: CircuitModels) {
 	const groups = { led: [] as RuntimePart[], resistor: [] as RuntimePart[], switch: [] as RuntimePart[], sensor: [] as RuntimePart[] };
 	for (const [i, value] of raw.parts.entries()) {
 		const path = `parts[${i}]`;
-		const item = object(value, path, ['uid', 'ref', 'profile', 'version', 'terminals', 'ohms', 'farads', 'beta']);
+		const item = object(value, path, ['uid', 'ref', 'profile', 'version', 'terminals', 'power', 'maxVolts', 'maxReverseMa', 'ohms', 'farads', 'henries', 'beta']);
 		const id = identity(item, path);
 		const profile = name(item.profile, path + '.profile');
 		let model: CircuitModel;
@@ -140,10 +152,18 @@ export function assembleCircuit(input: unknown, models: CircuitModels) {
 				gpio.set(io, nets[index]);
 			}
 		}
-		const params = parameters(item, model.category, path);
-		const part = { ...id, profile, model: kind, nets, ...params };
+		const ratingPair = ratingPins(model);
+		let limit;
+		try { limit = rating(item.maxVolts, ratingPair); }
+		catch (e) { throw new CircuitError('parameter', path + '.maxVolts', (e as Error).message); }
+		let reverse;
+		try { reverse = reverseRating(item.maxReverseMa, model.category); }
+		catch (e) { throw new CircuitError('parameter', path + '.maxReverseMa', (e as Error).message); }
+		const params = { ...parameters(item, model.category, path), ...limit, ...reverse };
+		if (kind === 'RAIL') nets.push('GND');
+		const part = { ...id, profile, model: kind, nets, ...params, ...(ratingPair && { ratingPins: ratingPair }) };
 		parts.push(part);
-		if (target) controllers.push({ part, gpio });
+		if (target) controllers.push({ part, gpio, supply: processorSupply(model, target) });
 		else if (Object.hasOwn(groups, model.category)) groups[model.category as keyof typeof groups].push(part);
 		declared.push({ ...id, profile, version: model.version, terminals: { ...supplied } as CircuitPart['terminals'], ...params });
 	}
@@ -151,10 +171,11 @@ export function assembleCircuit(input: unknown, models: CircuitModels) {
 		const path = `omitted[${i}]`;
 		return identity(object(value, path, ['uid', 'ref']), path);
 	});
-	check(controllers.length, 'controller', 'parts', '引脚仿真需要已建模的主控');
+	const analog = !controllers.length && hasCircuit(parts);
+	check(controllers.length || analog, 'controller', 'parts', '需要已建模的主控或模拟电路');
 	const circuit: CircuitIR = { version: 1, supply, parts: declared, omitted: missing };
 	const board: RuntimeCircuit = {
-		parts, omitted: missing, controllers, mcu: controllers[0].part, gpio: controllers[0].gpio,
+		parts, omitted: missing, controllers, ...(analog && { analog }), mcu: controllers[0]?.part ?? parts[0], gpio: controllers[0]?.gpio ?? new Map<number, string>(),
 		leds: groups.led, switches: groups.switch, resistors: groups.resistor, sensors: groups.sensor,
 		warnings: missing.map(p => `${p.ref} (${p.uid}) 未建模，按开路处理`), pinSimulation: true,
 	};

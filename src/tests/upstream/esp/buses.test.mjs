@@ -17,15 +17,15 @@ for (const { device, backend } of targets) {
   const key = backend.assets[0].split('.')[0];
   test(key + ' · ESP-IDF 软件 I²C 地址应答和 SPI JEDEC ID', async t => {
     const dir = temporary(t);
-    const kit = 'lab/debug-engines/';
-    const assets = json(kit + key + '-gpio.assets.json');
+    const kit = 'lab/upstream/esp/fixtures/';
+    const assets = json(kit + key + '.assets.json');
     for (const resource of assets.resources) {
       const firmware = resource.id === assets.firmware[0].asset;
       const source = join(root, firmware ? 'lab/upstream/esp/buses/' + key + '.bin' : kit + resource.id);
       if (firmware) resource.sha256 = createHash('sha256').update(readFileSync(source)).digest('hex');
       copyFileSync(source, join(dir, resource.id));
     }
-    const circuit = json(kit + key + '-gpio.json');
+    const circuit = json(kit + key + '.json');
     const mcu = circuit.parts.find(p => p.uid === 'U1');
     for (const { role } of device.pins)
       if (/^IO\d+$/.test(role)) mcu.terminals[role] = lines[Number(role.slice(2))] ?? null;

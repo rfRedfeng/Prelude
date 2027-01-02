@@ -15,6 +15,7 @@ UUID = "2e5226685b954c85b44a0765bcf6c44b"
 FORBIDDEN = (b"da6f02cde1cd4384abe56140588973b1", b"simulation-with-simulide",
              b"local-simulide-cosim", b"/home/", b"/Users/", b"\\Users\\", b"\\\\wsl.localhost")
 PROFILES = ("marketplace", "development", "compat")
+ANALYSIS = ("static", "transient", "sweep", "pwm", "pid", "plant", "bus", "report")
 
 
 def require(ok, message):
@@ -40,19 +41,97 @@ def source():
     require("Prelude → 示例" in (EXT / "README.md").read_text(), "上架说明缺少示例入口")
     require("#嘉立创EDA AI生态热身赛" in (ROOT / "README.md").read_text(), "仓库缺少参赛话题")
     ids = set()
+    functions = set()
     def visit(item):
+        require(not re.search("嵌入式仿真|转仿真|仿真页|转换|SimulIDE", item["title"], re.I), "菜单仍含旧版转换入口")
         require(item["id"] not in ids and item["id"].startswith("prelude"), "菜单标识重复或缺少命名空间")
         ids.add(item["id"])
         if "menuItems" in item:
             for sub in item["menuItems"]:
                 visit(sub)
         else:
+            require(item["registerFn"] not in functions, "菜单动作重复")
+            functions.add(item["registerFn"])
             require(re.fullmatch("[a-zA-Z][a-zA-Z0-9]*", item["registerFn"]), "无效菜单入口")
-    for section in ("sch", "simulationSchematicSimulIDE"):
-        group, = m["headerMenus"][section]
-        require(group["title"] == "Prelude", "缺少独立菜单")
-        visit(group)
+    require(set(m["headerMenus"]) == {"sch"}, "只允许普通原理图菜单")
+    require(len(m["headerMenus"]["sch"]) == 1, "普通原理图只能注册一个 Prelude 菜单")
+    group = m["headerMenus"]["sch"][0]
+    require(group["title"] == "Prelude" and group["id"] == "preludeSource", "请核对 Prelude 菜单及其标识")
+    visit(group)
+    required = {"showLaws", "showVoltage", "showCurrent", "showPower", "quickProbe", "pidDevice", "clock", "toggleCurrent", "placeSwitch", "startPrelude", "pausePrelude", "resumePrelude", "stopPrelude"}
+    groups = {item["id"]: item for item in group["menuItems"]}
+    def check_group(key, title, entries):
+        item = groups.get(key, {})
+        require(item.get("title") == title and [sub.get("registerFn") for sub in item.get("menuItems", [])] == entries,
+                f"请核对「{title}」菜单及动作")
+    check_group("preludePage", "原理图", ["checkSchematic", "mapDevices", "trace", "placeSwitch"])
+    check_group("preludeRun", "运行", ["startPrelude", "pausePrelude", "resumePrelude", "stopPrelude", "step", "stop"])
+    check_group("preludeCircuitAnalysis", "电路分析", ["showLaws", "showVoltage", "showCurrent", "showPower",
+                                                   "toggleVoltageLabels", "toggleCurrentLabels", "toggleCurrent"])
+    measurements = [name for name in ANALYSIS if name not in ("pid", "plant")]
+    check_group("preludeAnalysis", "测量与报告", ["analysis" + key.capitalize() for key in ("setup", *measurements, "off")])
+    check_group("preludeControl", "控制与调参", ["analysisPlant", "analysisPid", "pidDevice"])
+    require(required <= functions and not {"convertSheet", "stageSheet"} & functions, "请检查原理图控制菜单")
     return version, m
+
+
+def check_panels(z, names, lock):
+    expected = {"iframe/" + name + ".html" for name in
+                ("analysis", "bindings", "clock", "com", "firmware", "meter", "mqtt", "pid-device", "pin-guide", "quick-probe", "circuit-laws")}
+    views = ("voltage", "current", "power")
+    expected.update(f"dist/view-{name}.html" for name in views)
+    expected.update(f"dist/analysis-{key}.html" for key in ANALYSIS)
+    expected.update(f"dist/{kind}-{slot}.html" for kind in ("panel", "log", "scope", "analyzer", "com", "mqtt")
+                    for slot in range(1 if kind == "panel" else 0, 16))
+    html = {n for n in names if n.endswith(".html")}
+    require(html == expected, "面板文件集合不一致 " + ", ".join(sorted(expected ^ html)))
+    panels = lock.get("panels")
+    require(isinstance(panels, dict) and set(panels) == expected, "面板资源清单不完整")
+    for name in sorted(expected):
+        data = z.read(name)
+        require(data.strip() and sha256(data).hexdigest() == panels[name], "面板摘要不符 " + name)
+        require(not re.search(rb"<script\b[^>]*\bsrc\s*=", data, re.I), "面板脚本未内联 " + name)
+
+    def template(name):
+        content = (EXT / "iframe" / f"{name}.html").read_bytes()
+        for script in ("sizing", "display-pixels", "pid-serial"):
+            tag = f'<script src="../iframe/{script}.js"></script>'.encode()
+            if tag in content:
+                js = (EXT / "iframe" / f"{script}.js").read_bytes()
+                require(js.strip(), "面板脚本为空 " + script)
+                content = content.replace(tag, b"<script>" + js + b"</script>", 1)
+        return content
+
+    for file in sorted(n for n in expected if n.startswith("iframe/")):
+        require(z.read(file) == template(PurePosixPath(file).stem), "面板与源码不符 " + file)
+    serial = (EXT / "iframe/pid-serial.js").read_bytes()
+    require(serial.strip() and z.read("iframe/pid-serial.js") == serial and
+            b"<script>" + serial + b"</script>" in z.read("iframe/pid-device.html"), "串口调参面板缺少协议脚本")
+    for key in views:
+        marker = f"const view='{key}';".encode()
+        actual = z.read(f"dist/view-{key}.html")
+        require(marker in actual and actual == template("distribution").replace(b"const view='voltage';", marker, 1),
+                "分布视图标识或内容不符 " + key)
+    for key in ANALYSIS:
+        marker = f"const tool='{key}';".encode()
+        actual = z.read(f"dist/analysis-{key}.html")
+        require(marker in actual and actual == template("analysis").replace(b"const tool='setup';", marker, 1),
+                "分析面板工具标识或内容不符 " + key)
+    for slot in range(16):
+        marker = f"const slot={slot};".encode()
+        for kind in ("panel", "log", "scope", "analyzer", "com", "mqtt"):
+            file = "iframe/firmware.html" if kind == "panel" and slot == 0 else f"dist/{kind}-{slot}.html"
+            data = z.read(file)
+            require(marker in data, "面板窗口编号不符 " + file)
+            if kind == "analyzer":
+                require(b'analyzerDecoders' in data and b'<script id="decoders">' in data, "缺少协议解码器 " + file)
+                continue
+            original = template("firmware" if kind in ("panel", "log") else kind)
+            if kind == "log":
+                original = original.replace(b"const logOnly=false;", b"const logOnly=true;", 1)
+            source_slot = b"const slot=-1;" if kind == "scope" else b"const slot=0;"
+            require(data == original.replace(source_slot, marker, 1), "面板模板与源码不符 " + file)
+    return len(panels)
 
 
 def check(package, profile, version, manifest):
@@ -68,10 +147,6 @@ def check(package, profile, version, manifest):
                                      "README.md", "CHANGELOG.md", "extension.json"}, "未批准的根文件 " + name)
             if path.suffix in {".js", ".json", ".html"}:
                 content = z.read(name)
-                if name == "dist/index.js":
-                    # Allow one read-only listener check, never a provider identity in the manifest.
-                    probe = b'isEventListenerAlreadyExist("da6f02cde1cd4384abe56140588973b1.sim-engine-monitor")'
-                    content = content.replace(probe, b"", 1)
                 require(not any(x in content for x in FORBIDDEN), "发现原扩展身份或私有路径 " + name)
             require(path.suffix.lower() not in {".eext", ".epro2", ".map", ".mp4", ".epru", ".pem"}, "意外资源 " + name)
         for name in ("README.md", "CHANGELOG.md", "images/logo.png", "LICENSE"):
@@ -83,22 +158,33 @@ def check(package, profile, version, manifest):
         for name in ("Rust-NOTICES.txt", "ESP-PROTOCOL-NOTICES.txt", "SDK-LICENSE.txt"):
             require(z.read("licenses/" + name), "声明缺失 " + name)
         code = z.read("dist/index.js")
+        layout = z.read("dist/example-layouts.json")
+        for blob in (code, layout):
+            require(not re.search(rb"Cosim (?:Device|Instrument|Library|Port)|EDA-Cosim-(?:LA|SC)4|cosim\.(?:mqtt|com)-uart\.v1", blob),
+                    "包内仍有旧版器件库标识")
+        require(all(key in code for key in (b"Prelude Device", b"Prelude Instrument", b"Prelude Library",
+                                           b"prelude.mqtt-uart.v1", b"prelude.com-uart.v1", b"checkSchematic")),
+                "新版器件、连接器或原理图检查入口缺失")
+        old_title = "嵌入式仿真"
+        require(old_title.encode() not in code and json.dumps(old_title)[1:-1].encode() not in code.lower(),
+                "入口仍带有旧版菜单名称")
         require(b"prelude-control-v1" in code and UUID.encode() in code, "入口或打包身份不符")
         require("dist/sim.wasm" not in names, "不得装入原仿真扩展")
         require({n for n in names if n.startswith("dist/f429-")} == {"dist/f429-bus-display.bin"},
                 "F429 只分发三总线与 OLED 工程固件，请清理旧练习及其符号和停点")
-        require(b"addSimulationEnginePullEventListener" in code and b"prelude-engine-events" in code, "缺少仿真启停联动")
-        require(b"replaceHeaderMenus" in code, "缺少顶部 Prelude 菜单同步")
-        require(b"SESSION_STATE" in code and b"sch_SimulationEngine" in code, "缺少联算状态回传")
-        require(b"STREAM_DATA" in code, "缺少原生仪器与灯体 STREAM_DATA 推帧")
+        require(not any(t in code for t in (b"addSimulationEnginePullEventListener", b"prelude-engine-events",
+                    b"sch_SimulationEngine", b"convertSheet", b"stageSheet", b"simulationSchematicSimulIDE")), "入口残留旧仿真页依赖")
+        require(b"getNetlistFile" in code and b"generateIndicatorMarkers" in code and b"toggleCurrent" in code,
+                "缺少原理图网表、标记或显示开关")
+        require(b"prelude-analysis-v1" in code and b"pidDevice" in code, "分析面板或串口调参入口缺失")
+        require("iframe/clock.html" in names and b"prelude-control-v1" in z.read("iframe/clock.html"), "缺少联算控制条")
         require("iframe/pin-guide.html" in names and "iframe/meter.html" in names, "缺少接线或测量面板")
         require("iframe/displays.html" not in names and not any(n.startswith("dist/display-") and n.endswith(".html")
                                                                  for n in names), "不应包含独立显示浮窗")
-        pixels = (EXT / "iframe/display-pixels.js").read_bytes()
-        for slot in range(16):
-            panel = "iframe/firmware.html" if slot == 0 else f"dist/panel-{slot}.html"
-            require(pixels and pixels in z.read(panel), "器件面板未内联显示绘制脚本 " + panel)
         lock = json.loads(z.read("dist/resources.json"))
+        panel_count = check_panels(z, names, lock)
+        pixels = (EXT / "iframe/display-pixels.js").read_bytes()
+        require(pixels and pixels in z.read("iframe/firmware.html"), "器件面板未内联显示绘制脚本")
         require(lock["profile"] == profile and lock["version"] == version[1:], "发布配置不一致")
         declared = {r["id"]: r["sha256"] for r in lock["assets"]}
         actual = {n[5:]: sha256(z.read(n)).hexdigest() for n in names
@@ -109,7 +195,7 @@ def check(package, profile, version, manifest):
             for key, expected in json.loads((SRC / "kernel" / name).read_bytes()).items():
                 require(sha256(z.read("dist/" + key)).hexdigest() == expected, "登记资源不符 " + key)
     subprocess.run([sys.executable, SRC / "tools/prelude/prepare.py", "--verify-eext", package], check=True)
-    print(profile, version, len(names), "个条目", len(declared), "个运行资源", sha256(package.read_bytes()).hexdigest())
+    print(profile, version, len(names), "个条目", len(declared), "个运行资源", panel_count, "个面板文件", sha256(package.read_bytes()).hexdigest())
 
 
 if __name__ == "__main__":

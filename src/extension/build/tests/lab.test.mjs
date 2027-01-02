@@ -1,29 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { labNetwork, readLabWires } from '../../src/lab-network.ts';
-import { NativePage, pairedFrame } from '../../src/native.ts';
 import { labC3, labGenerator, labSht } from '../../src/lab-parts.ts';
-import { assertLabItems } from '../../src/lab-page.ts';
 
-test('关闭最后一张仿真页时正确离开，仍在原页时读图失败必须报告', async (t) => {
-	const before = globalThis.eda;
-	t.after(() => { globalThis.eda = before; });
-	const tabs = [{ tabId: 'start', documentType: -1 }];
-	const fail = () => { throw new Error('模拟图框读取失败'); };
-	globalThis.eda = {
-		dmt_EditorControl: { getSplitScreenTree: () => ({ tabs }) },
-		dmt_Project: { getCurrentProjectInfo: () => ({ uuid: 'demo' }) },
-		sch_PrimitiveComponent: { getAllPrimitiveId: fail, getAll: fail },
-	};
-	const view = new NativePage({ project: 'demo', target: 'sim@demo', frame: 'sheet', direct: true }, {}, {});
-	assert.equal(await view.active(), false);
-	assert.equal(await view.active(true), false);
-	tabs.push({ tabId: 'sim@demo', documentType: 9 });
-	await assert.rejects(view.active(), /读取失败/);
-	await assert.rejects(view.active(true), /读取失败/);
-});
-
-test('课堂页无会话时提示从本页加载固件，关联线号漏读时拒绝空图', async (t) => {
+test('关联线号漏读时拒绝空图', async (t) => {
 	const before = globalThis.eda;
 	t.after(() => { globalThis.eda = before; });
 	globalThis.eda = {
@@ -34,7 +14,6 @@ test('课堂页无会话时提示从本页加载固件，关联线号漏读时�
 		sch_PrimitiveWire: { getAll: () => [], getAllPrimitiveId: () => [], get: () => [] },
 		sch_PrimitiveAttribute: { getAll: () => [{ getState_Key: () => 'Relevance', getState_ParentPrimitiveId: () => 'missing' }] },
 	};
-	await assert.rejects(pairedFrame(() => false), /本页主控导入固件/);
 	await assert.rejects(readLabWires(), /导线无法完整回读/);
 	assert.equal((await readLabWires(new Set(['missing']))).size, 0);
 	const wire = { getState_PrimitiveId: () => 'missing' };
@@ -72,29 +51,25 @@ test('原生网络标签连接分区短线，缺少标签或引脚与线端有�
 	]), /两个网络标记/);
 });
 
-test('器件库按模型脚号供给实际端点，缺少主控或混入工程图标记必须拒绝', () => {
+test('器件库按模型脚号供给实际端点，无需仿真页身份', () => {
 	const items = [labC3, labSht].map((spec, index) => {
 		const pins = spec.source.trim().split('\n').map(line => JSON.parse(line)).filter(r => r[0] === 'PIN');
 		assert.equal(pins.length, index ? 9 : 19);
 		assert.equal(new Set(pins.map(row => [row[4], row[5]].join(','))).size, pins.length);
 		const attrs = spec.attributes('system');
-		assert.ok(attrs.Value && attrs['SimulIDE Params']);
+		assert.ok(attrs.Value && !attrs['SimulIDE Params']);
 		assert.equal(attrs.CosimPageV2, undefined);
 		return { getState_OtherProperty: () => attrs };
 	});
-	assertLabItems(items);
-	assert.throws(() => assertLabItems(items.slice(1)), /主控/);
-	for (const key of ['CosimUID', 'CosimDraft', 'CosimPageV2'])
-		assert.throws(() => assertLabItems([...items, { getState_OtherProperty: () => ({ [key]: 'old' }) }]), /工程/);
 });
 
-test('信号发生器在课堂库中注册 OUT 和 GND，采用现有仿真监视符号', () => {
+test('信号发生器注册 OUT 和 GND，不依赖额外监视符号', () => {
 	const entries = labGenerator.source.trim().split('\n').map(line => JSON.parse(line));
 	assert.equal(entries.filter(row => row[0] === 'PIN').length, 2);
 	assert.deepEqual(entries.filter(row => row[0] === 'ATTR' && row[3] === 'NAME').map(row => row[4]), ['OUT', 'GND']);
 	const attributes = labGenerator.attributes('system');
-	assert.equal(attributes['Sim Model Title'], 'PRV');
-	assert.equal(attributes['Cosim Device'], 'prelude.signal-generator.v1');
+	assert.equal(attributes['Sim Model Title'], undefined);
+	assert.equal(attributes['Prelude Device'], 'prelude.signal-generator.v1');
 });
 
 test('传感器及存储器右侧脚名位于框内，脚号留在线侧', async () => {

@@ -11,6 +11,7 @@ const expected = JSON.parse(readFileSync(manifest, 'utf8'));
 const bridge = new URL('../../tools/eda-cosim-mcp/', import.meta.url);
 
 const V2_ADDED = [
+  'cosim_analysis',
   'cosim_page_debug',
   'cosim_pause',
   'cosim_resume',
@@ -35,12 +36,15 @@ function compare(actual) {
   const before = catalog(expected);
   const after = catalog(actual);
   assert.equal(before.size, 16);
-  assert.equal(after.size, 23);
+  assert.ok(before.delete('cosim_convert'));
+  assert.equal(after.has('cosim_convert'), false);
+  assert.equal(after.size, before.size + V2_ADDED.length);
   for (const name of V2_ADDED) {
     assert.ok(after.has(name), `缺少 v2 工具 ${name}`);
     assert.equal(after.get(name).inputSchema.additionalProperties, false);
   }
   assert.deepEqual(after.get('cosim_page_debug').inputSchema.properties.op.enum, ['inspect', 'step', 'runToPC']);
+  assert.deepEqual(after.get('cosim_analysis').inputSchema.required, ['session', 'frame', 'runId', 'analysis']);
   assert.deepEqual(after.get('cosim_sheet_preview').inputSchema.required, ['session', 'frame', 'ops']);
   assert.deepEqual(after.get('cosim_sheet_apply').inputSchema.required, ['session', 'frame', 'sheetVersion', 'ops']);
   assert.equal(after.get('cosim_start').inputSchema.properties.paused.type, 'boolean');
@@ -69,7 +73,7 @@ function run(flag, stdin = 'ignore') {
   return result.stdout;
 }
 
-test('K01 图页适配器 v2 保留原 16 个工具并扩展至 23 个统一图页工具', () => {
+test('K01 图页适配器 v2 移除旧转换命令并核对 23 个原理图工具', () => {
   compare(JSON.parse(run('--list')));
 });
 

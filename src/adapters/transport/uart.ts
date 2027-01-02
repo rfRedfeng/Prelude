@@ -133,7 +133,8 @@ export function installUart(
 			approvals.delete(part);
 			const access = checkedAccess(part);
 			const pins = createSerialPins(models.definition(part.profile), part.nets);
-			board.warnings.push(...checkSerialPins(board, part, pins, resolveTopology(board, new Set(), models.targets)));
+			const { supplyRoot: root, high, low } = resolveTopology(board, new Set(), models.targets);
+			board.warnings.push(...checkSerialPins(board, part, pins, { root, high, low }));
 			if (access) approvals.set(part, { access, open: access.open });
 		},
 		install({ part, bus, mhz }) {

@@ -198,7 +198,7 @@ export function installSht31(models: ModelEnvironment, drivers: Map<string, Devi
 	function inspect({ board, part }: DeviceContext) {
 		let layout = layouts.get(board);
 		if (!layout) {
-			const { root, high, low } = resolveTopology(board, new Set(), models.targets);
+			const { supplyRoot: root, high, low } = resolveTopology(board, new Set(), models.targets);
 			const sensors = board.sensors.filter(p => p.profile === sensor.id);
 			const { devices, warnings } = sensorWiring({ ...board, sensors }, root, high, low, models.definition);
 			board.warnings.push(...warnings);

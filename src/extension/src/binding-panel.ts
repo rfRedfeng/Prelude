@@ -1,3 +1,4 @@
+import { configurable, powerSettings } from '../../core/devices/power.ts';
 import type { BindingRow, Choice, Choices, RawPage } from './bindings.ts';
 import type { Board } from './board.ts';
 import { bindingState, compileBindings } from './bindings.ts';
@@ -34,8 +35,12 @@ function instanceKey(scope: string, row: BindingRow) {
 	return signature(JSON.stringify([scope, row.uid, row.templateKey, row.mpn, row.footprint, pins]));
 }
 
-function readConfig(): Settings {
-	const stored = eda.sys_Storage.getExtensionUserConfig(configKey) as Settings | undefined;
+function readConfig(optional = false): Settings {
+	let stored: Settings | undefined;
+	try { stored = eda.sys_Storage.getExtensionUserConfig(configKey) as Settings | undefined; }
+	catch {
+		if (!optional) throw Error('无法读取映射配置，已取消保存以保留原设置');
+	}
 	return { manual: { ...stored?.manual }, templates: { ...stored?.templates }, variants: { ...stored?.variants } };
 }
 
@@ -44,15 +49,22 @@ function clean(choice: Choice) {
 		|| Array.isArray(choice.pins) || Object.values(choice.pins).some(n => typeof n !== 'string')) {
 		throw new Error('无效的器件映射');
 	}
-	return { profile: choice.profile, pins: choice.profile === 'ignore' ? {} : { ...choice.pins } };
+	const power = configurable(choice.profile) ? powerSettings(choice.profile, choice.power) : undefined;
+	if (choice.disabled !== undefined && typeof choice.disabled !== 'boolean') throw Error('启用状态无效');
+	return { ...(choice.disabled && { disabled: true }),
+		...(choice.maxVolts !== undefined && { maxVolts: choice.maxVolts }),
+		// Older candidates treated the 555 high-level offset as a reverse path.
+		...(choice.profile !== 'ti.ne555' && choice.maxReverseMa !== undefined && { maxReverseMa: choice.maxReverseMa }),
+		profile: choice.profile, ...(power && { power }), pins: choice.profile === 'ignore' ? {} : { ...choice.pins } };
 }
 function same(a: Choice | undefined, b: Choice) {
-	return a?.profile === b.profile && Object.keys(a.pins).length === Object.keys(b.pins).length
+	return a?.profile === b.profile && a.disabled === b.disabled && a.maxVolts === b.maxVolts && a.maxReverseMa === b.maxReverseMa
+		&& JSON.stringify(a.power) === JSON.stringify(b.power) && Object.keys(a.pins).length === Object.keys(b.pins).length
 		&& Object.entries(b.pins).every(([logical, physical]) => a.pins[logical] === physical);
 }
 
 export function loadBindings(raw: RawPage, scope: string): Settings {
-	const stored = readConfig();
+	const stored = readConfig(true);
 	const manual: Choices = Object.create(null);
 	const templates: Choices = Object.create(null);
 	const variants: Settings['variants'] = Object.create(null);
@@ -64,7 +76,7 @@ export function loadBindings(raw: RawPage, scope: string): Settings {
 		if (direct)
 			manual[row.uid] = clean(direct);
 		const template = row.templateKey && stored.templates[signature(row.templateKey)];
-		if (template)
+		if (template && !configurable(template.profile))
 			templates[row.templateKey] = clean(template);
 	}
 	return { manual, templates, variants };
@@ -78,7 +90,7 @@ function prepare(raw: RawPage, scope: string, rows: BindingRow[], request: Reque
 	const choices = Object.fromEntries(Object.entries(request.bindings).map(([uid, value]) => [uid, clean(value)]));
 	const byId = new Map(rows.map(row => [row.uid, row]));
 	if (byId.size !== rows.length || Object.keys(choices).some(uid => !byId.has(uid)))
-		throw new Error('器件清单不匹配，请重新打开仿真图');
+		throw new Error('器件清单不匹配，请重新打开原理图');
 	// Save may omit unbound instances, but a submitted mapping must be valid.
 	const checked = bindingState(raw, choices);
 	const saved = readConfig();
@@ -112,13 +124,14 @@ function prepare(raw: RawPage, scope: string, rows: BindingRow[], request: Reque
 	for (const uid of request.remember) {
 		const row = byId.get(uid);
 		const choice = choices[uid];
+		if (choice && configurable(choice.profile)) throw Error('电源设置仅可绑定到本实例');
 		if (!row?.templateKey || !Object.hasOwn(choices, uid) || choice.profile === 'ignore')
 			throw new Error('请先为有稳定符号标识的器件选择模型');
 		const key = signature(row.templateKey);
 		const prior = changes.get(key);
 		if (prior === null || (prior && !same(prior, choice)))
 			throw new Error(`${row.ref} · 同一符号的模板操作冲突，请只保留一种设置`);
-		changes.set(key, choice);
+		changes.set(key, { profile: choice.profile, pins: choice.pins });
 	}
 	for (const [key, choice] of changes) {
 		if (choice)
@@ -135,6 +148,14 @@ function prepare(raw: RawPage, scope: string, rows: BindingRow[], request: Reque
 		if (next === null || (next && !same(next, choices[row.uid])))
 			saved.manual[instanceKey(scope, row)] = choices[row.uid];
 	}
+	// Recompute untouched automatic flags if an LDO or connector was just
+	// mapped in this very request. Never persist its inferred defaults.
+	for (const row of rows) if (row.rail && row.origin === 'auto' && choices[row.uid] && same(row.choice, choices[row.uid])) {
+		delete choices[row.uid];
+		delete saved.manual[instanceKey(scope, row)];
+	}
+	for (const row of bindingState(raw, choices).rows)
+		if (row.rail && row.choice && !choices[row.uid]) choices[row.uid] = row.choice;
 	return { choices, saved };
 }
 
@@ -157,8 +178,10 @@ export class BindingPanel {
 	private busy = false;
 
 	private confirmed: Choices;
+	private allowAnalog: boolean;
 
-	constructor(raw: RawPage, scope: string, apply: (board: Board, choices: Choices) => Promise<void>, active: () => Promise<boolean>, confirmed: Choices = {}) {
+	constructor(raw: RawPage, scope: string, apply: (board: Board, choices: Choices) => Promise<void>, active: () => Promise<boolean>, confirmed: Choices = {}, allowAnalog = false) {
+		this.allowAnalog = allowAnalog;
 		this.raw = raw;
 		this.scope = scope;
 		this.apply = apply;
@@ -193,19 +216,19 @@ export class BindingPanel {
 	private async submit(request: Request) {
 		const { token } = request;
 		if (!await this.active() || this.token !== token)
-			throw new Error('当前图页已切换或已修改，请重新转换后操作');
+			throw new Error('当前图页已切换或已修改，请重新打开映射面板');
 		const previous = readConfig();
 		const { choices, saved } = prepare(this.raw, this.scope, this.state().rows, request);
-		const board = request.type === 'apply' ? compileBindings(this.raw, choices) : undefined;
+		const board = request.type === 'apply' ? compileBindings(this.raw, choices, this.allowAnalog) : undefined;
 		if (!await eda.sys_Storage.setExtensionUserConfig(configKey, saved))
 			throw new Error('保存绑定失败，请检查扩展配置');
-		if (this.token !== token)
+		if (!board) {
+			if (this.token === token) this.publish({ saved: true });
 			return;
-		if (!board)
-			return this.publish({ saved: true });
-		if (!await this.active() || this.token !== token)
-			throw new Error('绑定已保存，但图页已切换，请回到原仿真图重新应用');
+		}
 		try {
+			if (!await this.active() || this.token !== token)
+				throw new Error('图页已切换或已修改，请回到原图重新应用');
 			await this.apply(board, choices);
 		}
 		catch (error) {

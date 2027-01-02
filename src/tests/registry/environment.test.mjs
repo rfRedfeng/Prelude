@@ -31,12 +31,16 @@ test('独立装配不读取扩展、EDA 类型、传感器定义或工具链', a
 			cpSync(url, join(tmp, dir, file));
 		}
 	}
+	// Electrical pin contracts are independent of the sensor catalogue.
+	for (const electrical of ['core/devices/analog-models.ts', 'core/devices/power.ts'])
+		cpSync(new URL(electrical, root), join(tmp, electrical));
 	const sdk = await import(pathToFileURL(join(tmp, 'kernel/sdk.ts')));
 	const hal = await import(pathToFileURL(join(tmp, 'kernel/stm32f1/hal/index.ts')));
 	const env = sdk.createEnvironment();
 	sdk.installPassives(env);
 	hal.installF103(env);
 	assert.equal(env.definition('generic.resistor').category, 'resistor');
+	assert.equal(env.definition('generic.buck').pins[4].role, 'SW');
 	assert.equal(env.definition('xinglight.green').pins[0].role, 'K');
 	assert.equal(env.definition('bzcn.tsa016').pins[2].role, 'B');
 	assert.equal(env.targets.get(device.id).terminals.get('PA5'), 5);

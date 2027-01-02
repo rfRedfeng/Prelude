@@ -1,10 +1,12 @@
+import { labelSettings } from './wire-labels.ts';
+import { currentEnabled } from './current-markers.ts';
 import type { InstrumentBinding } from './analyzer-device.ts';
 import type { Board } from './board.ts';
 import type { Electrical } from './circuit.ts';
 import type { Input, Variation } from './environment.ts';
 import type { Image } from './firmware.ts';
 import type { MeterSelection } from './multimeter.ts';
-import type { NativePage } from './native.ts';
+import type { SchematicPage } from './schematic-page.ts';
 import type { Observation } from './observation.ts';
 import type { Simulation } from './session.ts';
 import { solve } from './circuit.ts';
@@ -19,13 +21,14 @@ import { meterSnapshot } from './multimeter.ts';
 import { branchReadings, controllerReadings, displayReadings, resistorReadings, storageReadings } from './readings.ts';
 import { definition } from './registry.ts';
 import { logFormat } from './report.ts';
+import { releaseAll } from './teardown.ts';
 
 const tell = (text: string) => eda.sys_Message.showToastMessage(text, undefined, 5);
 const errorText = (e: unknown) => e instanceof Error ? e.message : String(e);
 
 interface Snapshot {
 	generators?: ReadonlyMap<string, GeneratorConfig>;
-	native?: NativePage;
+	native?: SchematicPage;
 	sim?: Simulation;
 	acceptance: boolean;
 	runState?: 'idle' | 'starting' | 'running' | 'paused' | 'stopping';
@@ -113,7 +116,7 @@ export class PanelChannel {
 	private lastPoll = 0;
 	private memory?: { uid: string; image: Image; address: number };
 	private watches = new Map<string, string[]>();
-	private page?: NativePage;
+	private page?: SchematicPage;
 	private history: Observation;
 	private snapshot: () => Snapshot;
 
@@ -126,16 +129,15 @@ export class PanelChannel {
 		this.opening.clear();
 		// On the start page Pro reports isIFrameAlreadyExist=false for a
 		// still-visible floating panel. Close only IDs opened by this owner.
-		for (const slot of this.opened)
-			await eda.sys_IFrame.closeIFrame(windowId(slot));
+		const ids = [...Array.from(this.opened, windowId), ...Array.from(this.logs, logId)];
 		this.opened.clear();
-		for (const slot of this.logs) await eda.sys_IFrame.closeIFrame(logId(slot));
 		this.logs.clear();
 		this.pins.clear();
 		this.slots = [];
 		this.memory = undefined;
 		this.page = undefined;
 		this.watches.clear();
+		await releaseAll(...ids.map(id => () => eda.sys_IFrame.closeIFrame(id)));
 	}
 
 	// A panel owns its watch list. Never infer interest from a GPIO transition,
@@ -158,7 +160,7 @@ export class PanelChannel {
 		return targets;
 	}
 
-	async retireInstruments(view: NativePage) {
+	async retireInstruments(view: SchematicPage) {
 		for (const slot of this.opened) {
 			const uid = this.slots[slot];
 			if (/^@(scope|analyzer):/.test(uid) && !view.instrument(uid)) {
@@ -424,7 +426,7 @@ export class PanelChannel {
 		if (this.memory && (this.memory.uid !== board.mcu.uid || this.memory.image !== state.images.get(board.mcu.uid)))
 			this.memory = undefined;
 		const compact = integrated && poll && Date.now() > this.logsUntil;
-		const phase = !state.images.size ? 'empty' : !sim ? 'armed' : state.paused ? 'paused' : 'running';
+		const phase = !board.analog && !state.images.size ? 'empty' : !sim ? 'armed' : state.paused ? 'paused' : 'running';
 		const canDebug = integrated && board.controllers.length === 1 && debugEnabled(board.mcu.profile);
 		const debug = canDebug && sim && state.paused && !state.acceptance && !state.wiringEdited
 			? debugState(sim, board.mcu.uid, this.memory?.address)
@@ -460,10 +462,18 @@ export class PanelChannel {
 			runState: state.runState ?? (state.hostActive ? (state.paused ? 'paused' : 'running') : 'idle'),
 			runId: state.runId ?? null,
 			sampleSeq: state.sampleSeq ?? 0,
-			control: state.control ?? (native?.followHost ? 'eda' : undefined),
+			project: native?.map.project,
+			frame: native?.map.frame,
+			currentAnimation: currentEnabled(),
+			wireLabels: labelSettings(),
+			omitted: board.omitted?.map(p => p.ref),
+			...(sim?.engine && 'portAlarms' in sim.engine && {
+				portWarnings: sim.engine.portAlarms.messages(),
+				portHistory: sim.engine.portAlarms.history(),
+			}),
+			control: state.control ?? 'prelude',
 			fault: state.fault ?? null,
-			...firmwareOptions(board.mcu, state.image),
-			...observations(board.mcu),
+			...(!board.analog && { ...firmwareOptions(board.mcu, state.image), ...observations(board.mcu) }),
 			...(canDebug && {
 				debugEnabled: true,
 				debug,
@@ -473,18 +483,14 @@ export class PanelChannel {
 			paused: state.paused && !!sim,
 			connected: !!native?.connected,
 			standalone: state.standalone,
-			nativeMeters: !!native?.forwardMeters,
 			stepUs: sim?.engine?.stepUs ?? 10,
 			hostActive: state.hostActive,
 			stalled: state.hostActive && !!sim && !state.paused && state.stalled,
 			integrated,
-			direct: !!native?.map.direct,
-			hostPaused: !integrated && !!native?.ownsOutput,
-			followHost: !!native?.followHost,
-			nativeLights: !!native?.followHost && !!native.lights.size,
-			measured: native?.measured ?? [],
+			direct: !!native,
+			taps: [],
+			measured: [],
 			panels: this.slots.slice(),
-			taps: native?.taps ?? [],
 			vdd: state.electrical.vdd,
 			watches: Object.fromEntries(this.watches),
 			loads: resistorReadings(board, dc.loads, !!sim && !state.wiringEdited),

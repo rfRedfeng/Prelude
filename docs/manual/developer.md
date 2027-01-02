@@ -16,11 +16,11 @@
 
 ## 电路引擎与图页控制
 
-先按[适用范围](compatibility.md#仿真引擎与适用范围)确定所需分析。官方[电路引擎仓库](https://github.com/easyeda/easyeda-simulation-engine)将电路模块与服务模块分开。另有[官方 SimulIDE 扩展的 Wasm 工程](https://github.com/easyeda/eext-simulation-with-simulide/tree/main/simulide_to_wasm)，可用于研究在扩展内部直接调用电路模块。Prelude 独立包没有携带该上游 Wasm，也不启动外部仿真服务。
+按[适用范围](compatibility.md#仿真引擎与适用范围)确认模型的精度和运行条件。所有编辑器入口使用普通原理图。
 
 - **电路层**　现有引脚级运行路径由 `timed-runtime.ts` 创建 `WireEngine`，经 `signals/solver.ts` 选择 `nodal`。在同一时刻可能发生多次驱动更新，只有时间推进才能提交储能状态。接入替代实现前应验证高阻、冲突、支路方向、暂停和时间精度。
-- **实验适配**　`standalone.ts` 将受支持的电阻、开关、LED 与 GPIO 网络装配成电路。`port-engine.ts` 以固定步长同步 ESP32-C3 和 SimulIDE Wasm，回读电压、电流与亮度。这个实验的时间模型与引脚级事件调度不同，不能直接用于保证短脉冲、SPI 或全部 STM32 型号的时序。
-- **宿主层**　`engine-router.ts` 处理图页事件，`native.ts` 对应原生通道。替换求解器仍需单独确认谁响应顶部命令、谁向当前页写入结果，以及切换图页后如何释放运行。官方[监听接口](https://prodocs.lceda.cn/cn/api/reference/pro-api.sch_event.addsimulationenginepulleventlistener.html)标为 Beta，[数据推送接口](https://prodocs.lceda.cn/cn/api/reference/pro-api.sch_simulationengine.pushdata.html)未说明多引擎如何竞争同一通道。
+- **电路适配**　`core/devices/analog-models.ts` 声明电气端子与模型，`core/solver/network.ts` 负责网络求解。新增器件要一起检查各端电流、负载与控制信号，不能根据示例名决定行为。
+- **原理图层**　`source-simulation.ts` 读取网表并校验绑定，`schematic-page.ts` 持有原理图和标记，`controller.ts` 统一控制时钟。`iframe/clock.html` 只收发运行状态及命令。增加模型时复用这些入口。
 
 分发变更前须核对所用版本的许可、对应源码、构建输入及修改说明。Prelude 自有源码的 Apache-2.0 声明不覆盖第三方内核。
 
@@ -32,7 +32,7 @@
 | `core/devices`、`kernel` | 板外驱动、MCU 后端、引脚与片内外设 |
 | `core/runtime`、`core/solver` | 仿真时间、端口事件、节点电压与电流 |
 | `core/measurement`、`verification` | 原始采样、解码、验收证据 |
-| `extension/src`、`extension/iframe` | 图页转换、组件库、连接、仪器窗口 |
+| `extension/src`、`extension/iframe` | 网表读取、组件库、连接、仪器窗口 |
 | `cli/assembly.mjs`、`tools/cosim-mcp` | 独立装配、资源声明、AI 调用 |
 
 ## 组件怎么接入
@@ -55,7 +55,7 @@
 
 ## 从原图接入商城器件
 
-在 `extension/src/catalogue.ts` 声明商城编号、制造商型号、封装焊盘与已注册模型端子的对应关系。新芯片行为应先注册独立组件。原理图转换器通过 `bindingState` 产生自动匹配或待确认实例，`compileBindings` 把物理脚定位到原始网络。模型不读取商城编号或位号。补充脚序打乱、型号冲突、NC 被接线及同图多实例用例。转到目标页之前先完成源图确认，应用时重读源图。
+在 `extension/src/catalogue.ts` 声明商城编号、制造商型号、封装焊盘与已注册模型端子的对应关系。新芯片行为应先注册独立组件。原理图读取器通过 `bindingState` 产生自动匹配或待确认实例，`compileBindings` 把物理脚定位到原始网络。模型不读取商城编号或位号。补充脚序打乱、型号冲突、NC 被接线及同图多实例用例。转到目标页之前先完成源图确认，应用时重读源图。
 
 ## 协议解码组件
 
@@ -79,7 +79,7 @@ node --test --test-isolation=none tests/measurement/*.test.mjs
 ```bash
 node --test --test-isolation=none tests/registry/*.test.mjs
 (cd extension && node --test --test-isolation=none \
-  build/tests/{bindings,native,lab,instrument,multimeter}.test.mjs)
+  build/tests/{bindings,example-placement,lab,instrument,multimeter}.test.mjs)
 ```
 
 源码测试通过后，补真实固件用例和两入口对照。最后核对 EEXT 包里的库、脚本和资源，并在目标桌面客户端检查放置、ERC、启动、暂停、恢复和停止。变更记录说明已验证构建、原始证据、复现命令及未覆盖行为。完整构建条件见仓库 `src/README.md`。未来器件优先级见[开发计划](roadmap.md)。
@@ -108,4 +108,4 @@ bash tests/stm32/variants.sh
 COSIM_EEXT="/path/to/Prelude-v1.0.0.eext" bash tests/stm32/variants.sh
 ```
 
-默认重建维持原有基准哈希。分容量构建在临时 Rust 源文件上应用各自的 `density.patch`，新增按容量启动的接口。核对 `REBUILD-INPUTS.sha256` 和扩展构建时的资源校验。最后一项用包内引擎测试所有实体型号的镜像与 SRAM 边界、固件错绑和 GPIO 负载，并用模拟宿主跑三个系列的原图转换。Windows 原生验证需另行记录。
+默认重建维持原有基准哈希。分容量构建在临时 Rust 源文件上应用各自的 `density.patch`，新增按容量启动的接口。核对 `REBUILD-INPUTS.sha256` 和扩展构建时的资源校验。最后一项用包内引擎测试所有实体型号的镜像与 SRAM 边界、固件错绑和 GPIO 负载，并用模拟宿主跑三个系列的原图读取。Windows 原生验证需另行记录。

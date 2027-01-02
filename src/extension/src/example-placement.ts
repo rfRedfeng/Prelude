@@ -1,7 +1,7 @@
 import type { CatalogPart } from './lab-parts.ts';
 import { asset } from './firmware-files.ts';
 import { instrumentProperties, logic, scope } from './instrument-library.ts';
-import { labParts, legacyDisplayParts } from './lab-parts.ts';
+import { labParts } from './lab-parts.ts';
 
 type SystemPart = 'LED' | 'V' | 'G' | 'R' | 'SW';
 export type Placement = [string, CatalogPart | SystemPart, number, number, number?, string?];
@@ -40,9 +40,8 @@ function resolvePart(part: SavedPart): CatalogPart | SystemPart {
 	const meter = [logic, scope].find(m => m.model === model);
 	if (meter)
 		return { ...meter, category: '仪器仪表', attributes: system => instrumentProperties(meter, system) };
-	// A compact display and the earlier full-size symbol have the same model.
 	// Select by terminal geometry before creating anything in the host.
-	const device = [...labParts, ...legacyDisplayParts].find(d => d.model === model && matches(part, d.pins));
+	const device = labParts.find(d => d.model === model && matches(part, d.pins));
 	if (!device)
 		throw new Error(`示例器件 ${part.ref} 与当前扩展库的型号或引脚不符`);
 	return device;

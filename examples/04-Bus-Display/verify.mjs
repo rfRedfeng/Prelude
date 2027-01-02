@@ -15,7 +15,8 @@ import { installF429 } from '../../src/kernel/stm32f4/index.ts';
 
 async function loadPage(disconnectGyro = false) {
   if (!legacyEnvironment.registry.list('device').includes('st.stm32f429ig.virtual.v1')) installF429();
-  const { readLabPage } = await import('../../src/extension/src/lab-page.ts');
+  const { buildSourceSimulation } = await import('../../src/extension/src/source-simulation.ts');
+  const { labNetwork } = await import('../../src/extension/src/lab-network.ts');
   const { parts, wires } = await examplePage('04-Bus-Display');
   if (disconnectGyro) {
     // Drop only the line segment at PB9 in this in-memory copy. R4 keeps
@@ -33,9 +34,21 @@ async function loadPage(disconnectGyro = false) {
     assert.equal(removed, 1);
   }
   const wrap = item => Object.fromEntries(Object.entries(item).map(([key, value]) => ['getState_' + key, () => value]));
-  const items = parts.map(wrap);
+  const page = { documentType: 1, uuid: 'bus', tabId: 'bus', parentProjectUuid: 'project' };
+  const items = parts.map(p => wrap({ ...p, UniqueId: 'lab-' + p.PrimitiveId }));
+  const graph = labNetwork(wires.map(w => ({ line: w.getState_Line(), label: w.getState_Net() })));
+  const components = Object.fromEntries(parts.map(p => ['lab-' + p.PrimitiveId, {
+    props: { ...p.OtherProperty, Designator: p.Designator },
+    pinInfoMap: Object.fromEntries(p.pins.map(pin => [pin.PinNumber, {
+      number: pin.PinNumber, name: pin.PinName, net: graph.net(pin.X, pin.Y),
+    }])),
+  }]));
   const prior = globalThis.eda;
   globalThis.eda = {
+    dmt_Project: { getCurrentProjectInfo: () => ({ uuid: 'project' }) },
+    dmt_SelectControl: { getCurrentDocumentInfo: () => page },
+    dmt_Schematic: { getAllSchematicPagesInfo: () => [{ uuid: 'bus', parentSchematicUuid: 'sch' }] },
+    sch_ManufactureData: { getNetlistFile: () => new Blob([JSON.stringify({ components })]) },
     sch_PrimitiveComponent: {
       getAll: () => items,
       getAllPinsByPrimitiveId: id => parts.find(p => p.PrimitiveId === id).pins.map(wrap),
@@ -44,7 +57,7 @@ async function loadPage(disconnectGyro = false) {
     sch_PrimitiveAttribute: { getAll: () => [] },
   };
   try {
-    return (await readLabPage(items)).board;
+    return (await buildSourceSimulation(page)).board;
   } finally {
     if (prior === undefined) delete globalThis.eda;
     else globalThis.eda = prior;

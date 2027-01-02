@@ -1,92 +1,100 @@
 <!doctype html>
 <html lang="zh-CN">
 <meta charset="utf-8">
-<title>嵌入式联算</title>
+<title>Prelude · 原理图联算</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#252b32;color:#edf4fb;font:12px "Microsoft YaHei UI",sans-serif}
-[hidden]{display:none!important}
-main{height:52px;padding:6px 10px;display:flex;align-items:center;gap:8px}
-div{flex:1;min-width:0}
-small,output{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-small{color:#b4c2d0;font-size:11px}
-output{font:600 15px/20px Consolas,monospace}
-[data-phase=running] small{color:#72e2b5}
-[data-phase=paused] small{color:#ffd48b}
-button{font:inherit;font-weight:600;border:1px solid #526070;color:inherit;background:#333d48;border-radius:5px;height:30px;padding:0 9px;white-space:nowrap;cursor:pointer}
-#run{background:#1671c6;border-color:#4598dc}
-[data-phase=running] #run{background:#67481f;border-color:#a87c41}
-button:hover:enabled{filter:brightness(1.17)}
-button:disabled{opacity:.57;cursor:default}
+body{margin:0;background:#23282f;color:#edf4fb;font:13px "Microsoft YaHei UI",sans-serif}
+main{height:58px;display:flex;align-items:center;gap:6px;padding:8px}
+section{flex:1;min-width:0}
+small,output{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+small{color:#9ccaff;font-size:11px}
+#status[data-alert=true]{color:#ffca76}
+button{border:1px solid #526172;background:#353e48;color:inherit;font:inherit;white-space:nowrap;border-radius:5px;min-height:32px;padding:0 10px;cursor:pointer}
+#play{background:#1073bc;border-color:#2890db;color:white}
+button[aria-pressed=true]{border-color:#39c9b2;color:#74edce;background:#203f3e}
+button:not(:disabled):hover{filter:brightness(1.2)}
+button:disabled{opacity:.48;cursor:default}
+@media(max-width:492px){button{padding:0 5px}main{gap:3px;padding:5px}}
+@media(max-width:423px){main{height:86px;flex-wrap:wrap;align-content:center}section{flex:1 0 calc(100% - 155px)}#step{margin-left:auto}}
+@media(max-width:324px){button{padding:0 3px;font-size:12px}output{font-size:11px}}
 </style>
-<main>
- <div><small id="state">正在连接</small><output id="time">—</output></div>
- <button id="run" disabled>开始</button><button id="end" disabled>停止</button>
-</main>
-<main hidden id="notice">
- <div>图上器件未连接<small>请先在顶部开始、暂停</small></div>
- <button id="back">返回</button><button id="without">无动效运行</button>
+<main aria-label="原理图联算">
+<section><small id="status" role="status">等待原理图</small><output id="time">—</output></section>
+<button disabled id="play">▶ 开始</button>
+<button disabled id="end">■ 停止</button>
+<button disabled id="step">单步</button>
+<button disabled id="flow" aria-pressed="false" title="只切换导线电流动画，保留灯光与故障提示">动画</button>
+<button disabled id="voltage" aria-pressed="false" title="原图显示对地电压（V）">电压</button>
+<button disabled id="current" aria-pressed="false" title="原图显示线段平均电流（mA）和方向">电流</button>
 </main>
 <script>
+'use strict';
 const bus=eda.sys_MessageBus;
 const send=msg=>bus.publish('prelude-control-v1',msg);
-const byId=id=>document.getElementById(id);
-const state=byId('state'),time=byId('time'),run=byId('run'),end=byId('end');
+const el=id=>document.getElementById(id);
+const play=el('play'),end=el('end'),step=el('step'),flow=el('flow'),voltage=el('voltage'),amps=el('current');
 let current,seen=0;
-const main=document.querySelector('main'),notice=byId('notice');
-function explain(show){
- notice.hidden=!show;
- main.hidden=show;
+function lock(){for(const button of [play,end,step,flow,voltage,amps])button.disabled=true}
+function statusText(text,hint=''){
+ const status=el('status');
+ status.textContent=text;
+ status.title=hint;
+ status.setAttribute('data-alert',String(!!hint));
 }
-byId('back').onclick=()=>explain(false);
-byId('without').onclick=()=>{
- explain(false);
- if(!current.hostActive&&current.phase==='armed'&&Date.now()-seen<3200)control('play');
-};
 function render(s){
- if(!s.standalone)return;
- if(s.hostActive||s.phase!=='armed'||current?.mcuUid!==s.mcuUid||current?.file!==s.file)explain(false);
+ if(!s?.project||!s.frame)return;
  current=s;
  seen=Date.now();
- const running=s.phase==='running',paused=s.phase==='paused',empty=s.phase==='empty';
- const mode=s.hostPaused?'图上':s.leds.length&&s.coupled?'无动效':'联算';
- document.body.dataset.phase=s.phase;
- state.textContent=s.hostActive&&!s.hostPaused?(s.nativeLights?'请暂停顶部仿真':'请停止顶部仿真'):
-  empty?'请先绑定固件':s.leds.length&&!s.coupled&&!s.hostPaused?'顶部先开始再暂停':mode+' · '+(running?'运行中':paused?'已暂停':'待开始');
- time.textContent=(s.us/1000).toFixed(3)+' ms';
- run.disabled=empty||(s.hostActive&&!s.hostPaused);
- run.textContent=running?'Ⅱ 暂停':paused?'▶ 继续':'▶ 开始联算';
- run.title=s.leds.length&&!s.hostActive&&!s.coupled?'要让灯体发光，请先在官方工具栏开始再暂停。':'控制固件与电路的共同时间';
- end.hidden=!!s.hostActive;
- end.disabled=!s.coupled||s.hostActive;
-}
-function control(action){
- if(!current)return;
- run.disabled=end.disabled=true;
- send({type:'transport',slot:0,uid:current.mcuUid,action});
-}
-run.onclick=()=>{
- if(!current)return;
- if(current.phase==='armed'&&current.leds.length&&!current.hostPaused){
-  explain(true);
-  return;
+ const running=s.runState==='running',paused=s.runState==='paused';
+ const debug=paused&&!s.hostActive;
+ if(s.runState==='starting')statusText('启动中');
+ else if(s.runState==='stopping')statusText('停止中');
+ else if(debug)statusText('指令调试','请在主控的「调试」页结束指令调试，再开始联算。');
+ else if(s.fault)statusText('启动失败',s.fault.message||'请检查原理图接线与固件绑定。');
+ else if(s.stalled)statusText('时钟未推进','请回到当前原理图，暂停后继续。');
+ else {
+  const phase=running?'运行中':paused?'已暂停':'待开始';
+  const warnings=s.portWarnings||[],open=s.omitted||[];
+  const alerts=[warnings.length&&warnings.length+' 项超限',open.length&&'开路 '+(open.length===1?open[0]:open.length+' 项')].filter(Boolean);
+  const hint=open.length?['未参与求解，按开路处理：'+open.join('、'),'请在「器件与引脚映射」核对。']:[];
+  statusText([...alerts,phase].join(' · '),[...warnings,...hint].join('\n'));
  }
- control(current.phase==='running'?'pause':current.phase==='paused'?'resume':'play');
-};
-end.onclick=()=>control('stop');
+ el('time').textContent=el('time').title=(Number(s.us||0)/1000).toFixed(3)+' ms';
+ play.disabled=debug||!['idle','running','paused'].includes(s.runState);
+ play.textContent=running?'Ⅱ 暂停':paused?'▶ 继续':'▶ 开始';
+ end.disabled=debug||(!running&&!paused);
+ step.disabled=debug||!paused;
+ flow.disabled=false;
+ flow.setAttribute('aria-pressed',String(!!s.currentAnimation));
+ for(const [button,on] of [[voltage,s.wireLabels?.voltage],[amps,s.wireLabels?.current]]){
+  button.disabled=false;
+  button.setAttribute('aria-pressed',String(!!on));
+ }
+}
+function act(action){
+ if(!current)return;
+ const {project,frame,runId}=current;
+ lock();
+ send({type:'bar',project,frame,runId,action});
+}
+play.onclick=()=>act(current.runState==='running'?'pausePrelude':current.runState==='paused'?'resumePrelude':'startPrelude');
+end.onclick=()=>act('stopPrelude');
+step.onclick=()=>act('step');
+flow.onclick=()=>act('toggleCurrent');
+voltage.onclick=()=>act('toggleVoltageLabels');
+amps.onclick=()=>act('toggleCurrentLabels');
 const sub=bus.subscribe('prelude-telemetry-v1',render);
 function poll(){
  if(document.hidden)return;
- const idle=Date.now()-seen;
- if(idle>300)send('snapshot');
- if(seen&&idle>3200){
-  explain(false);
-  run.disabled=end.disabled=true;
-  state.textContent='等待图页连接';
-  time.textContent='—';
+ if(Date.now()-seen>3200){
+  lock();current=undefined;
+  statusText('等待原理图','请回到单页普通原理图，从 Prelude 重新打开联算控制条。');
+  el('time').textContent=el('time').title='—';
  }
+ if(Date.now()-seen>260)send('snapshot');
 }
-const timer=setInterval(poll,360);
+const timer=setInterval(poll,300);
 window.addEventListener('pagehide',()=>{clearInterval(timer);sub.cancel()},{once:true});
 poll();
 </script>

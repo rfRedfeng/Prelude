@@ -6,13 +6,15 @@
  * @param {Set<string>} nodes
  * @param {Branch[]} branches
  * @param {{ a: string, b: string, amps: number }[]} sources
+ * @param {{ out: string, plus: string, minus: string, scale: number }[]} controls
  * @returns {Map<string, number>}
  */
-export function voltages(fixed, nodes, branches, sources = []) {
+export function voltages(fixed, nodes, branches, sources = [], controls = []) {
   const free = [...nodes].filter(n => !fixed.has(n));
   const count = free.length;
-  if (count > 128)
-    throw new Error('当前节点求解器仅支持 128 个未知节点');
+  // Bound the augmented matrix to just over 2 MiB, independent of pin count.
+  if (count > 512)
+    throw new Error('当前节点求解器最多支持 512 个未知节点，请缩小参与联算的电路范围');
   const index = new Map(free.map((n, i) => [n, i]));
   const matrix = free.map((_, i) => {
     const row = new Float64Array(count + 1);
@@ -43,16 +45,45 @@ export function voltages(fixed, nodes, branches, sources = []) {
     if (into !== undefined)
       matrix[into][count] += amps;
   }
-  // The conductance matrix is symmetric positive definite after regularization.
+  // Unilateral transconductance into the output, referenced to ground.
+  // Do not load either input. A controlled source breaks symmetry, so
+  // pivot those systems while retaining the passive fast path.
+  for (const { out, plus, minus, scale } of controls) {
+    const i = index.get(out);
+    if (i === undefined) throw Error('受控输出不能直连固定电源');
+    for (const [net, g] of [[plus, scale], [minus, -scale]]) {
+      const j = index.get(net);
+      if (j === undefined) matrix[i][count] += g * fixed.get(net);
+      else matrix[i][j] -= g;
+    }
+  }
+  const active = count > 128 ? [] : undefined;
   for (let k = 0; k < count; k++) {
+    if (controls.length) {
+      let best = k;
+      for (let i = k + 1; i < count; i++)
+        if (Math.abs(matrix[i][k]) > Math.abs(matrix[best][k])) best = i;
+      if (best !== k) [matrix[best], matrix[k]] = [matrix[k], matrix[best]];
+    }
     const pivot = matrix[k][k];
-    if (!(pivot > 0))
+    if (controls.length ? !Number.isFinite(pivot) || pivot === 0 : !(pivot > 0))
       throw new Error('电路矩阵奇异');
+    // Build the active column list after pivoting. Large ladders and stars
+    // need very few entries per row. Include any fill-in and the RHS.
+    if (active) {
+      active.length = 0;
+      for (let j = k + 1; j <= count; j++)
+        if (matrix[k][j] !== 0) active.push(j);
+    }
     for (let i = k + 1; i < count; i++) {
       const ratio = matrix[i][k] / pivot;
       if (!ratio)
         continue;
-      for (let j = k + 1; j <= count; j++) matrix[i][j] -= ratio * matrix[k][j];
+      if (active) {
+        for (const j of active) matrix[i][j] -= ratio * matrix[k][j];
+      } else {
+        for (let j = k + 1; j <= count; j++) matrix[i][j] -= ratio * matrix[k][j];
+      }
     }
   }
   const result = new Map(fixed);

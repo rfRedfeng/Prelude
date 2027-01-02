@@ -33,6 +33,8 @@ def check_project(path, refs):
         body = z.read(data_file).decode()
     if re.search(r'(?i)file://|/home/|/Users/|/mnt/[a-z]/|[a-z]:\\\\|[a-z]:/(?!/)|\.bin\b|extend_lib_EDA-Cosim', meta + body):
         raise ValueError(f'{title} 含旧库引用、固件文件名或本机路径')
+    if re.search(r'EDA-Cosim-|cosim\.(?:com|mqtt)-uart\.v1|Cosim (?:Device|Instrument|Library|Port|Demo Owner)|"LA1-v1"|"SC1-v1"', body):
+        raise ValueError(f'{title} 仍含未发布旧版器件标识')
     docs, ids, attrs = {}, defaultdict(set), defaultdict(dict)
     for line in body.splitlines():
         h, v = map(json.loads, line.removesuffix('|').split('||', 1))
@@ -43,33 +45,36 @@ def check_project(path, refs):
             docs[owner] = kind
         if h['type'] in ('COMPONENT', 'WIRE'):
             ids[owner].add(h['id'])
-        if h['type'] == 'ATTR' and kind == 'SIMULATION':
+        if h['type'] == 'ATTR' and kind == 'SCH_PAGE':
             attrs[v['parentId']][v['key']] = v['value']
-    if title != 'Prelude-04':
-        page, = [k for k, kind in docs.items() if kind == 'SCH_PAGE']
-    sim, = [k for k, kind in docs.items() if kind == 'SIMULATION']
+    if any(kind.startswith('SIMULATION') for kind in docs.values()) or 'CosimPageV2' in body:
+        raise ValueError(f'{title} 只允许普通原理图')
+    page, = [k for k, kind in docs.items() if kind == 'SCH_PAGE']
+    parent, = [k for k, kind in docs.items() if kind == 'SCH']
+    if f'"schematic":"{parent}"' not in body or not ids[page]:
+        raise ValueError(f'{title} 原理图与图页关系不完整')
     if not refs <= {a.get('Designator') for a in attrs.values()}:
         raise ValueError(f'{title} 缺少实验所需器件')
     for a in attrs.values():
+        if 'Prelude Library' in a:
+            if 'Sim Model' in a or 'SimulIDE Params' in a:
+                raise ValueError(f'{title} 扩展器件仍绑定旧探针模型')
+            if not (a.get('Prelude Device') or a.get('Prelude Instrument')):
+                raise ValueError(f'{title} 缺少 Prelude 器件标识')
         for field, kind in [('Device', 'DEVICE'), ('Symbol', 'SYMBOL')]:
             if a.get(field) and docs.get(a[field]) != kind:
                 raise ValueError(f'{title} 工程库缺少 {field}')
     if title == 'Prelude-01':
-        mcu, = [a for a in attrs.values() if 'CosimPageV2' in a]
-        pair = json.loads(''.join(mcu['CosimPageV2_' + str(i)] for i in range(int(mcu['CosimPageV2']))))
-        if (pair['project'], pair['source'], pair['target']) != ('@portable', page, sim):
-            raise ValueError(f'{title} 配对记录不属于本工程')
-        anchors = {pair['mcu'], pair['frame'], *pair['wires'], *(b['body'] for b in pair['bodies'])}
-        if not anchors <= ids[sim]:
-            raise ValueError(f'{title} 配对记录引用了缺失的图元')
+        if not {'R1', 'R2', 'R3', 'C1', 'C2'} <= {a.get('Designator') for a in attrs.values()}:
+            raise ValueError('温控电路缺少阻容器件')
     elif title == 'Prelude-04':
-        models = {a['Designator']: a.get('Cosim Device') for a in attrs.values() if a.get('Designator')}
+        models = {a['Designator']: a.get('Prelude Device') for a in attrs.values() if a.get('Designator')}
         if ('extend_lib_Prelude' not in body or models['U1'] != 'st.stm32f429ig.virtual.v1'
-                or models['MQ1'] != 'cosim.mqtt-uart.v1' or models['OLED1'] != 'oled.ssd1306-i2c'):
+                or models['MQ1'] != 'prelude.mqtt-uart.v1' or models['OLED1'] != 'oled.ssd1306-i2c'):
             raise ValueError(f'{title} 缺少 F429、OLED 或 MQTT 模型')
-    elif 'extend_lib_Prelude' not in body or not any(a.get('Cosim Device') == 'espressif.c3-wroom-02-n4.rev1' for a in attrs.values()):
+    elif 'extend_lib_Prelude' not in body or not any(a.get('Prelude Device') == 'espressif.c3-wroom-02-n4.rev1' for a in attrs.values()):
         raise ValueError(f'{title} 缺少 Prelude 器件来源或主控标记')
-    print(f'{title} 工程结构通过，仿真页含 {len(ids[sim])} 个器件和连线图元')
+    print(f'{title} 工程结构通过，原理图含 {len(ids[page])} 个器件和连线图元')
 
 
 def main():

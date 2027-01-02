@@ -37,7 +37,8 @@ test('CubeMX F103C8 · real GPIO open drain, SHT31, SSD1306, PWM, sensor and scr
   bus.install('OLED', sink);
   const sensor = new Sht31(sht, { addr: 0x44, pins: { SDA: 0, SCL: 1 } }, mhz);
   const nets = [''];
-  for (const { number, role } of sht.pins) nets[number] = role === 'SDA' ? 'sensor-data' : role;
+  const wiring = { SDA: 'sensor-data', VDD: '3V3', ADDR: 'GND', NRESET: '3V3' };
+  for (const { number, role } of sht.pins) nets[number] = wiring[role] ?? role;
   bindSht31(bus, { uid: 'S', ref: 'S', profile: sht.id, nets }, sensor, () => sht);
 
   let sensorLink = true, panelLink = true, stretched = false;

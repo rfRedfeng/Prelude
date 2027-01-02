@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prelude · PID 串口调参</title>
+<style>
+:root{color-scheme:dark;--bg:#22282f;--panel:#29313a;--well:#191f27;--border:#4d5b6a;--line:#3d4753;--fg:#edf3fb;--dim:#b8c5d2;--blue:#8accff;--mint:#63e3bd;--amber:#ffcf82;--mono:Consolas,"Cascadia Mono","Microsoft YaHei",monospace}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--fg);font:13px/1.5 "Segoe UI","Microsoft YaHei",sans-serif;overflow-wrap:anywhere}
+main{padding:0 16px 14px;max-width:1100px;margin:auto}
+h1,h2,p,pre{margin:0}h1{font-size:15px}h2{font-size:14px}
+.row,header,footer{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+header{padding:11px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+.space{justify-content:space-between}
+small,label,th{font-size:12px;font-weight:400;color:var(--dim)}
+button,input,select{font:inherit;border-radius:5px;border:1px solid var(--border);padding:5px 8px;min-height:31px;color:var(--fg);background:var(--well)}
+input,select{width:100%;display:block;margin-top:3px;font-family:var(--mono)}
+input[type=number]{appearance:textfield;font-variant-numeric:tabular-nums}
+input::-webkit-inner-spin-button{appearance:none}
+button,select,summary{cursor:pointer}
+button{background:#353f4b}button.primary{background:#126fb9;border-color:#388ed6;font-weight:600;color:white}
+button:hover:enabled{border-color:var(--blue);filter:brightness(1.12)}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+:disabled{opacity:.5;cursor:default}
+.identity{color:var(--blue)}
+#port{color:var(--dim)}#port[data-live=true]{color:var(--mint)}
+#port:before{content:"";display:inline-block;margin-right:6px;background:currentColor;width:7px;height:7px;border-radius:50%;vertical-align:1px}
+fieldset{border:0;margin:0;padding:0}
+#settings{display:grid;grid-template-columns:1fr 1fr 1fr 1.2fr auto auto;gap:9px;align-items:end;margin:12px 0 6px}
+#disconnect{color:var(--amber);border-color:#a78455}
+#templates{margin-top:8px;display:grid;gap:6px}
+summary{color:var(--blue);padding:4px 0}
+#jsonReply{font:12px/1.55 var(--mono);color:var(--dim)}
+#params{border-top:1px solid var(--line);margin:10px 0 0;padding-top:12px}
+#unit{display:inline-block;width:90px;margin:0 0 0 5px}
+table{width:100%;table-layout:fixed;border-collapse:collapse;margin:6px 0}
+th,td{padding:4px 5px;text-align:right}
+th:first-child{padding-left:0;text-align:left;width:13%}
+th:last-child,td:last-child{padding-right:0}
+tbody th{color:var(--fg);font-size:13px}
+td input{text-align:right;margin:0}
+td output{font:13px var(--mono);color:var(--mint)}
+td:last-child output{color:var(--blue)}
+td:nth-child(4) input{border-color:#5980a1}
+th span{font-size:11px;color:var(--dim)}
+footer{margin-top:12px;border-top:1px solid var(--line);padding-top:12px}
+#notice{padding:8px 10px;margin-top:10px;border-radius:5px;background:var(--well);font-size:12px;color:var(--dim);user-select:text}
+#notice[data-tone=error],#caution{color:var(--amber)}
+#notice[data-tone=ok]{color:var(--mint)}
+#preview{color:var(--fg);background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:16px;width:min(680px,95vw)}
+#preview::backdrop{background:#080e17aa}
+#preview p{font-size:12px;margin-top:8px}
+pre{font:13px/1.65 var(--mono);margin-top:9px;padding:10px;background:var(--well);border-radius:5px;user-select:text;white-space:pre-wrap;overflow-wrap:anywhere}
+dialog .row{justify-content:flex-end;margin-top:12px}
+@media(max-width:710px){#settings{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:590px){
+ main{padding:0 11px 12px}header{padding:10px 11px}
+ table,tbody{display:block}thead{display:none}
+ tr{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px 8px;border-top:1px solid var(--line);margin-top:9px;padding-top:6px}
+ tbody th,td{display:block;padding:0;text-align:left;grid-column:span 2}
+ tbody th:first-child{width:auto;grid-column:1/-1;font-weight:600}
+ td:before{content:attr(data-label);color:var(--dim);font-size:12px}
+ td input{text-align:left}
+ td:has(output){grid-column:span 3}td output{margin-left:6px}
+ #unit{width:68px}
+}
+@media(max-width:390px){#settings{grid-template-columns:1fr 1fr}footer button{flex:auto}}
+</style>
+</head>
+<body>
+<header class="space">
+ <div class="row"><h1>PID 串口调参</h1><span class="identity">独立工具 · 实物设备</span></div>
+ <span id="port" role="status">未连接</span>
+</header>
+<main>
+ <div id="settings">
+  <label>波特率 · 8N1<input id="baud" type="number" value="115200" min="300" max="3000000" required></label>
+  <label>协议<select id="format"><option value="json">JSON</option><option value="text">文本模板</option></select></label>
+  <label>行结束符<select id="eol"><option value="lf">LF</option><option value="crlf">CRLF</option></select></label>
+  <label>应答超时 ms<input id="timeout" type="number" value="2000" min="100" max="30000" required></label>
+  <button id="connect">选择串口并连接</button>
+  <button id="disconnect" disabled>断开</button>
+ </div>
+ <small>使用宿主提供的 Web Serial。连接后不自动读写参数，无需打开原理图。先核对设备协议和工作范围。</small>
+ <details id="protocol">
+  <summary id="protocolTitle">查看 JSON 应答格式</summary>
+  <p id="jsonReply">读回应答示意（序号须与请求一致）<br>{"seq":1,"ok":true,"kp":1,"ki":0,"kd":0,"target":2}<br>写入成功可仅返回 {"seq":1,"ok":true}，此时应再手动读回核对。</p>
+  <fieldset id="templates" hidden>
+   <label>读回请求<input id="read" maxlength="256" value="GET {seq}"></label>
+   <label>写入请求<input id="write" maxlength="256" value="PID {seq} {kp} {ki} {kd} {target}"></label>
+   <label>成功应答<input id="ack" maxlength="256" value="OK {seq} {kp} {ki} {kd} {target}"></label>
+   <small>每条模板各占一行，每个所需占位符只写一次。行尾由工具补齐。设备拒绝时返回 ERR {seq} 和可选原因。</small>
+  </fieldset>
+ </details>
+ <fieldset id="params">
+  <div class="row space">
+   <h2>参数与写入限制</h2>
+   <label>目标单位<input id="unit" placeholder="自定义" maxlength="16" autocomplete="off"></label>
+  </div>
+  <table aria-label="参数范围与读写核对">
+   <thead><tr><th scope="col">参数</th><th scope="col">下限</th><th scope="col">上限</th><th scope="col">待写入</th><th scope="col">最近读回</th><th scope="col">写入应答值</th></tr></thead>
+   <tbody id="rows"></tbody>
+  </table>
+  <small>写入前需填写各项上下限和待写值，允许等于边界。单位仅作标注。读回不会覆盖输入，空缺的应答值显示为「—」。</small>
+ </fieldset>
+ <footer class="space">
+  <button id="copy" disabled>用读回值填入</button>
+  <div class="row"><button id="reviewRead" disabled>预览读回</button><button id="reviewWrite" disabled class="primary">预览下发</button></div>
+ </footer>
+ <div id="notice" role="status">选择串口后，先预览读回命令。只有确认后才会发送。</div>
+</main>
+<dialog id="preview" aria-labelledby="heading">
+ <h2 id="heading">检查发送内容</h2>
+ <p id="info"></p>
+ <pre id="payload"></pre>
+ <p id="caution"></p>
+ <div class="row"><button id="cancel" autofocus>取消</button><button class="primary" id="send">确认发送</button></div>
+</dialog>
+<script src="../iframe/pid-serial.js"></script>
+<script>
+(() => {
+ 'use strict';
+ const $=id=>document.getElementById(id);
+ const names={kp:'Kp',ki:'Ki',kd:'Kd',target:'目标'};
+ const keys=Object.keys(names);
+ const limits={min:'下限',max:'上限',value:'待写入'};
+ const preview=$('preview');
+ let busy=false,opening=false,closing=false,reading,request,session=0,link;
+ function notice(text,tone=''){
+  $('notice').textContent=text;
+  $('notice').dataset.tone=tone;
+ }
+ for(const key of keys){
+  const row=$('rows').insertRow(),label=document.createElement('th');
+  label.scope='row';
+  label.textContent=names[key];
+  if(key==='target'){
+   const unit=document.createElement('span');
+   unit.id='targetUnit';
+   label.append(unit);
+  }
+  row.append(label);
+  for(const [id,name] of Object.entries({...limits,last:'最近读回',reply:'写入应答值'})){
+   const td=row.insertCell();
+   td.dataset.label=name;
+   const field=document.createElement(id in limits?'input':'output');
+   field.id=key+'-'+id;
+   field.setAttribute('aria-label',names[key]+name);
+   if(id in limits){
+    field.type='number';
+    field.step='any';
+    field.autocomplete='off';
+    field.placeholder='未填';
+   }else field.textContent='—';
+   td.append(field);
+  }
+ }
+ $('unit').oninput=()=>{$('targetUnit').textContent=' '+$('unit').value.trim()};
+ function show(which,values){
+  for(const key of keys)$(key+'-'+which).textContent=Number.isFinite(values?.[key])?String(values[key]):'—';
+ }
+ function discard(){
+  session++;
+  request=reading=undefined;
+  if(preview.open)preview.close();
+  show('last');show('reply');
+ }
+ function refresh(){
+  const live=!!link?.connected,locked=busy||opening||closing;
+  $('port').dataset.live=String(live);
+  $('port').textContent=opening?'选择串口中':closing?'断开中':live?busy?'等待设备应答':'已连接 · '+$('baud').value+' bps':'未连接';
+  $('connect').disabled=live||locked;
+  $('disconnect').disabled=!live||closing;
+  $('baud').disabled=live||locked;
+  for(const id of ['format','timeout','eol','templates','params'])$(id).disabled=locked;
+  $('reviewRead').disabled=$('reviewWrite').disabled=!live||locked;
+  $('copy').disabled=!live||locked||!reading;
+ }
+ function selectProtocol(){
+  const text=$('format').value==='text';
+  $('templates').hidden=!text;$('jsonReply').hidden=text;
+  $('protocolTitle').textContent=text?'编辑文本模板':'查看 JSON 应答格式';
+  $('protocol').open=text;
+ }
+ $('format').onchange=selectProtocol;
+ $('copy').onclick=()=>{
+  if(!reading||busy)return;
+  for(const key of keys)$(key+'-value').value=reading[key];
+  notice('已填入最近一次读回值。请核对范围和目标，尚未发送。');
+ };
+ function numeric(id,name,min=-Infinity,max=Infinity,integer=false){
+  const field=$(id),n=field.valueAsNumber;
+  if(!Number.isFinite(n)||n<min||n>max||(integer&&!Number.isInteger(n))){
+   field.focus();
+   throw Error(name+(integer?'须为 '+min+'～'+max+' 的整数。':'需要填写有效数字。'));
+  }
+  return n;
+ }
+ function values(){
+  const result={};
+  for(const key of keys){
+   const low=numeric(key+'-min',names[key]+' 下限'),high=numeric(key+'-max',names[key]+' 上限');
+   if(high<low){$(key+'-max').focus();throw Error(names[key]+' 上限不能低于下限。')}
+   const n=numeric(key+'-value',names[key]+' 待写值');
+   if(n<low||n>high){$(key+'-value').focus();throw Error(names[key]+' 超出本次设置的 '+low+'～'+high+'，未发送。')}
+   result[key]=n;
+  }
+  return result;
+ }
+ function review(op){
+  if(!link.connected||opening||busy||closing||preview.open)return;
+  try{
+   const options={format:$('format').value,eol:$('eol').value,timeout:numeric('timeout','应答超时',100,30000,true)};
+   if(options.format==='text')for(const key of ['read','write','ack'])options[key]=$(key).value;
+   const writing=op==='write',data=writing?values():{};
+   const frame=link.preview(op,data,options);
+   request={op,data,options,frame,session};
+   $('heading').textContent=writing?'确认修改实物设备参数':'确认发送读回请求';
+   $('info').textContent=$('baud').value+' bps · 8N1 · '+$('format').selectedOptions[0].textContent+' · '+options.eol.toUpperCase()+' · '+options.timeout+' ms';
+   if(writing)$('info').textContent+=' · 目标 '+data.target+' '+$('unit').value.trim();
+   $('payload').textContent=frame.replace(/\r/g,'\\r').replace(/\n/g,'\\n');
+   $('caution').textContent=writing?'确认后将写入所选设备。请先确认设备处于可调试状态，并逐项核对参数、单位与命令。':'请核对设备和协议。确认后只发送上面的读回请求。';
+   $('send').textContent=writing?'确认下发':'确认读回';
+   notice('命令已校验，尚未发送。');
+   preview.showModal();
+  }catch(error){notice(error.message,'error')}
+ }
+ $('reviewRead').onclick=()=>review('read');
+ $('reviewWrite').onclick=()=>review('write');
+ $('cancel').onclick=()=>{request=undefined;preview.close()};
+ preview.oncancel=()=>{request=undefined};
+ $('send').onclick=async()=>{
+  const q=request;
+  request=undefined;preview.close();
+  if(!q||q.session!==session||!link.connected||busy||closing)return;
+  const writing=q.op==='write';
+  try{
+   if(q.frame!==link.preview(q.op,q.data,q.options))throw Error('命令已变化，请重新预览。');
+   busy=true;refresh();
+   if(writing)show('reply');
+   else{reading=undefined;show('last')}
+   const result=await link.send(q.op,q.data,q.options);
+   if(q.session!==session||closing||!link.connected)return;
+   if(writing){
+    show('reply',result);
+    const changed=result&&keys.some(key=>q.data[key]!==result[key]);
+    notice(changed?'已收到应答，设备返回值与待写值不同。请核对设备限幅或精度，并重新读回。':
+     result?'设备已确认下发。最近读回列保留上次查询结果，请再次读回核对。':'设备已确认下发，未返回参数。请手动读回核对。',changed?'error':'ok');
+   }else if(result){
+    reading=result;
+    show('last',result);
+    notice('已收到读回应答，待写入值未改动。','ok');
+   }else notice('未收到完整的读回值，请检查应答格式。','error');
+  }catch(error){
+   if(q.session===session&&!closing)notice(error.message,'error');
+  }finally{busy=false;refresh()}
+ };
+ try{
+  link=new PidSerial(({state,message})=>{
+   if(state==='disconnected'||(!link?.connected&&['error','timeout'].includes(state)))discard();
+   if(message)notice(message,['timeout','rejected','error','late'].includes(state)?'error':'');
+   refresh();
+  });
+ }catch(error){
+  $('connect').disabled=true;notice('串口组件加载失败，请核对扩展安装包。','error');return;
+ }
+ $('connect').onclick=async()=>{
+  if(opening||busy||link.connected||closing)return;
+  try{
+   const speed=numeric('baud','波特率',300,3000000,true);
+   discard();opening=true;refresh();
+   await link.connect(speed);
+  }catch(error){notice(error.message,'error')}
+  finally{opening=false;refresh()}
+ };
+ $('disconnect').onclick=async()=>{
+  if(closing)return;
+  closing=true;discard();refresh();
+  try{await link.close()}
+  catch(error){notice(error.message,'error')}
+  finally{closing=false;refresh()}
+ };
+ window.addEventListener('pagehide',()=>{discard();void link.close().catch(()=>{})},{once:true});
+ selectProtocol();refresh();
+})();
+</script>
+</body>
+</html>

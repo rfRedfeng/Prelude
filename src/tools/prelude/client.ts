@@ -4,8 +4,8 @@ import { createAssembler, createEnvironment, installPassives } from '../../core/
 import { installEsp } from '../../kernel/ESP/index.ts';
 import { installDisplays } from '../../core/devices/displays.ts';
 import { installSht31 } from '../../core/devices/sht31.ts';
-import { readBoard, readPage } from '../../extension/src/sheet.ts';
-import { readLabPage } from '../../extension/src/lab-page.ts';
+import { readPage } from '../../extension/src/sheet.ts';
+import { buildSourceSimulation } from '../../extension/src/source-simulation.ts';
 import { fromBoard } from '../../adapters/lceda/circuit/index.ts';
 import { Recorder } from '../../core/measurement/recorder.ts';
 import { decode } from '../../core/measurement/decode.mjs';
@@ -13,8 +13,7 @@ import { decode } from '../../core/measurement/decode.mjs';
 export async function probe(args) {
  const page = await readPage();
  const index = args.index;
- const lab = index === 1 ? null : await readLabPage(await eda.sch_PrimitiveComponent.getAll('part', false));
- const board = lab?.board ?? await readBoard(page.uuid);
+ const {board, instruments} = await buildSourceSimulation(page);
  const models = createEnvironment(), drivers = new Map();
  installPassives(models);
  installEsp(models);
@@ -58,6 +57,6 @@ export async function probe(args) {
   }
   const frames=decode(rows,seg.end,{protocol:'i2c',x:1,y:2,threshold:1.65});
   const rises=rows.filter((r,i)=>i>0&&rows[i-1][3]<1.65&&r[3]>1.65);
-  return {states,frames:frames.length,addresses:[...new Set(frames.map(f=>f.label))],samples:rows.length,periodUs:rises.length>2?(rises[2][0]-rises[1][0])/1e6:null,instruments:[lab?.analyzer?.ref,lab?.scope?.ref],warnings:session.observe().warnings};
+  return {states,frames:frames.length,addresses:[...new Set(frames.map(f=>f.label))],samples:rows.length,periodUs:rises.length>2?(rises[2][0]-rises[1][0])/1e6:null,instruments:instruments.map(m=>m.body.ref),warnings:session.observe().warnings};
  } finally {session.stop()}
 }

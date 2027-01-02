@@ -56,6 +56,7 @@ pub fn wire_routes() -> usize {
 #[no_mangle]
 pub fn wire_receive(byte: u8) {
     with(|m| {
+        if m.bus.prelude_uhci_rx(byte) { m.sync_irq(); return; }
         m.bus.@UART@.wire_input(&[byte]);
         #[cfg(not(any(xtensa,s31)))]
         { m.bus.uart_busy = true; }

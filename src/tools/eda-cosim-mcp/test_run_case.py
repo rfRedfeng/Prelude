@@ -10,13 +10,13 @@ from server import ToolError
 
 BASE = ["--session", "private-session", "--project", "private-project"]
 FRAME = ["--frame", "private-frame"]
-SOURCE = ["--source", "private-source"]
+SOURCE = ["--source", FRAME[-1]]
 
 
 class FakeClient:
     def __init__(self):
         self.calls = []
-        self.status = dict(protocolVersion=2, page="paired", project=BASE[-1], source=SOURCE[-1], frame=FRAME[-1],
+        self.status = dict(protocolVersion=2, page="schematic", capabilities={"schematicRun": True}, project=BASE[-1], source=SOURCE[-1], frame=FRAME[-1],
                            state="idle", running=False, hostActive=False)
         self.bindings = {
             "rows": [{"ref": "U2", "choice": {"profile": "s"}}, {"ref": "LED1", "choice": {"profile": "l"}}],
@@ -31,7 +31,6 @@ class FakeClient:
             "warnings": ["private-warning"], "log": [],
         }
         self.errors = set()
-        self.converted = {}
         self.after = lambda step, data: None
         self.stopped = True
         self.step = 0
@@ -46,19 +45,13 @@ class FakeClient:
     async def call(self, name, args):
         method = name.removeprefix("cosim_")
         assert args["session"] == BASE[1]
-        if method not in ("convert", "status"):
+        if method != "status":
             assert args["frame"] == FRAME[1]
         self.calls.append((method, args))
         if method in self.errors:
             raise ToolError("private-id private-file.bin private-firmware-bytes")
         if method == "status":
             return dict(self.status)
-        if method == "convert":
-            assert args["project"] == BASE[-1] and args["source"] == SOURCE[-1]
-            self.status["page"] = "paired"
-            receipt = dict(self.status)
-            self.status.update(self.converted)
-            return receipt
         if method == "bindings":
             return self.bindings
         if method == "preflight":
@@ -117,7 +110,7 @@ class CaseTests(unittest.IsolatedAsyncioTestCase):
     def methods(self):
         return [method for method, _ in self.fake.calls]
 
-    async def test_paired(self):
+    async def test_schematic(self):
         result = await self.check()
         self.assertTrue(result["ok"], result)
         self.assertEqual(result["clock"], "unified")
@@ -131,16 +124,16 @@ class CaseTests(unittest.IsolatedAsyncioTestCase):
                          ["input", "advance"] * 5 + ["stop"])
         self.assertEqual(dict(self.fake.calls)["firmware"]["example"], "thermal")
 
-    async def test_direct_lab_does_not_convert(self):
+    async def test_retired_lab_rejected(self):
         self.fake.status.update(page="lab", source=None)
         result = await self.check()
-        self.assertTrue(result["ok"], result)
+        self.assertFalse(result["ok"], result)
         self.assertNotIn("convert", self.methods())
         self.assertNotIn("apply", self.methods())
         self.assertNotIn("place_thermal", self.methods())
 
     async def test_preflight_blocks_before_upload_and_does_not_imply_native_erc(self):
-        self.fake.status["capabilities"] = {"preflight": True}
+        self.fake.status["capabilities"] = {"preflight": True, "schematicRun": True}
         self.fake.preflight = {"frame": FRAME[1], "ok": False, "nativeErc": "not-run",
                                "issues": [{"code": "empty-value", "ref": "private-ref", "property": "Value"}]}
         result = await self.check()
@@ -149,8 +142,18 @@ class CaseTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["nativeErc"], "not-run")
         self.assertEqual(self.methods(), ["status", "bindings", "preflight"])
 
-    async def test_paired_preflight_is_separate_from_client_checks(self):
-        self.fake.status["capabilities"] = {"preflight": True}
+    async def test_partial_simulation_is_not_full_acceptance(self):
+        self.fake.status["capabilities"] = {"preflight": True, "schematicRun": True}
+        self.fake.preflight = {"frame": FRAME[1], "ok": True, "nativeErc": "not-run",
+                               "issues": [], "omitted": ["private-ref"]}
+        result = await self.check()
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["preflight"], "partial")
+        self.assertNotIn("private-ref", str(result))
+        self.assertEqual(self.methods(), ["status", "bindings", "preflight"])
+
+    async def test_schematic_preflight_is_separate_from_client_checks(self):
+        self.fake.status["capabilities"] = {"preflight": True, "schematicRun": True}
         self.fake.preflight = {"frame": FRAME[1], "ok": True, "nativeErc": "not-run", "issues": []}
         result = await self.check()
         self.assertTrue(result["ok"], result)
@@ -158,11 +161,19 @@ class CaseTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["nativeErc"], "not-run")
         self.assertEqual(result["nativePlayback"], "not-run")
 
+    async def test_direct_schematic_has_no_conversion(self):
+        self.fake.status.update(page="schematic", source=FRAME[1], capabilities={})
+        self.assertFalse((await self.check())["ok"])
+        self.fake.status.update(capabilities={"schematicRun": True})
+        self.assertTrue((await self.check())["ok"])
+        self.assertNotIn("convert", self.methods())
+        self.assertIn("start", self.methods())
+
     async def test_source_and_local_image(self):
         self.fake.status["page"] = "schematic"
         report = await self.check(SOURCE + ["--firmware", "private-file.bin"])
         self.assertTrue(report["ok"], report)
-        self.assertEqual(self.methods()[:3], ["status", "convert", "status"])
+        self.assertEqual(self.methods()[:3], ["status", "bindings", "firmware"])
         upload = dict(self.fake.calls)["firmware"]
         self.assertNotIn("example", upload)
         self.assertEqual(upload["path"], "private-file.bin")
@@ -187,11 +198,11 @@ class CaseTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse((await self.check(SOURCE))["ok"])
         self.assertEqual(self.methods(), ["status"])
 
-    async def test_recheck_conversion(self):
+    async def test_reject_old_page(self):
         self.fake.status.update(page="schematic")
-        self.fake.converted.update(frame="wrong")
+        self.fake.status.update(page="paired")
         self.assertFalse((await self.check(SOURCE))["ok"])
-        self.assertEqual(self.methods(), ["status", "convert", "status"])
+        self.assertEqual(self.methods(), ["status"])
 
     async def test_binding_mismatch(self):
         self.fake.bindings["rows"][1]["choice"]["profile"] = "s"

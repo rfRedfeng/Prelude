@@ -106,7 +106,7 @@ footer{padding-right:25px}
 </header>
 <section id="hook" hidden>
 <h2 id="instrumentName">检查接线</h2>
-<p>在仿真图上将 1 脚接到电路参考地，2 至 5 脚至少接一路信号。接好后重新读取。</p>
+<p>在原理图上将 1 脚接到电路参考地，2 至 5 脚至少接一路信号。接好后重新读取。</p>
 <div id="rack" data-physical></div>
 <div class="row"><button id="apply">重新读取接线</button><button id="cancel">返回</button><span id="msg"></span></div>
 </section>
@@ -329,11 +329,11 @@ function controls(){
  $('live').disabled=!shot;css('live',showLive?'看采集段':'看实时');
  $('csv').disabled=!shot||showLive||!shot.rows.length;
  $('export').disabled=$('csv').disabled||!(trigger()>0&&trigger()<=5);
- css('state',a.edited?'请核对接线':job?'正在载入':armed?'等待顶部启动':running?(s.paused?'已暂停':'采集中'):!showLive&&shot?(seg.full?'缓存已满':'采集完成'):!attached?'未接入':s.connected?'实时观测':'已接线');
+ css('state',a.edited?'请核对接线':job?'正在载入':armed?'等待联算开始':running?(s.paused?'已暂停':'采集中'):!showLive&&shot?(seg.full?'缓存已满':'采集完成'):!attached?'未接入':s.connected?'实时观测':'已接线');
  css('stats',!showLive&&shot?stamp(shot.b-shot.a)+' · '+shot.rows.length+' 组电压':running?stamp(a.now-seg.start)+' / '+stamp(seg.end-seg.start):'');
  css('volts',analog?'电压 ▾':'逻辑 ▾');
  css('clock','仿真时间 '+stamp(a.now));
- css('note',!attached?'停机后在图上连接 GND 和至少一路信号。':seg?.full?'已达到 65,536 组电压上限，显示实际时长。':running?'按仿真时间采集 · 顶部暂停也会冻结采集':(decoder()?.note??'滚轮缩放 · 拖动平移 · 点击缩略图定位 · 虚线为逻辑门限'));
+ css('note',!attached?'停机后在图上连接 GND 和至少一路信号。':seg?.full?'已达到 65,536 组电压上限，显示实际时长。':running?'按仿真时间采集 · 联算暂停也会冻结采集':(decoder()?.note??'滚轮缩放 · 拖动平移 · 点击缩略图定位 · 虚线为逻辑门限'));
 }
 function requestChunk(){
  if(!job)return;
