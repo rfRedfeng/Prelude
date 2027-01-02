@@ -7,7 +7,7 @@
   <a href="LICENSE"><img alt="自有源码 Apache-2.0" src="https://img.shields.io/badge/source-Apache--2.0-136e82"></a>
   <a href="src/README.md"><img alt="Node 24" src="https://img.shields.io/badge/Node.js-24.x-397646"></a>
   <a href=".github/workflows/ci.yml"><img alt="持续集成" src="https://img.shields.io/badge/CI-GitHub_Actions-225db4"></a>
-  <img alt="开发中" src="https://img.shields.io/badge/status-in%20development-orange">
+  <a href="https://github.com/rfRedfeng/Prelude/releases/tag/v1.0.0"><img alt="Prelude v1.0.0" src="https://img.shields.io/badge/release-v1.0.0-12886c"></a>
   <p>
     <a href="docs/README.md">教程目录</a> ·
     <a href="#快速开始">快速开始</a> ·
@@ -21,9 +21,9 @@
   </p>
 </div>
 
-> **开发中 · 已开放源码，尚未发布正式版本。**
+> **[下载 Prelude v1.0.0](https://github.com/rfRedfeng/Prelude/releases/download/v1.0.0/Prelude-v1.0.0.eext)**　[配套工程与固件](https://github.com/rfRedfeng/Prelude/releases/download/v1.0.0/Prelude-v1.0.0-examples.zip) · [校验文件](https://github.com/rfRedfeng/Prelude/releases/download/v1.0.0/SHA256SUMS) · [全部下载与更新说明](https://github.com/rfRedfeng/Prelude/releases/tag/v1.0.0)
 >
-> 开发版只在普通原理图上运行。控制条和导线标记已接入，尚待新版客户端验收。欢迎通过 [Issues](https://github.com/rfRedfeng/Prelude/issues/new/choose) 提交复现步骤。
+> 在嘉立创 EDA 专业版导入这一个扩展，打开单页普通原理图。第一次体验可选 **Prelude → 示例 → LCD/OLED 双屏**，再用 **联算控制条** 开始。无需安装编译器或其他仿真扩展。
 >
 > [源码构建](src/README.md) · [原理图接入](docs/manual/schematic.md) · [验证范围](docs/validation/验证状态.md) · [贡献指南](CONTRIBUTING.md)
 
@@ -33,7 +33,7 @@
 
 联算控制条可以分别开启**电压、电流和动画**。想看电流如何分到两条支路，打开「Prelude → 电路分析 → [电路定律与等效](docs/manual/analog.md#电路定律与等效)」，选中一个节点，沿蓝色箭头看流入，沿橙色箭头看流出。还可以选择回路逐项核对压降，或指定一个电阻负载，比较戴维南等效预测和原图读数。
 
-**比较两组参数，看看输出能否更快恢复。** 「Prelude → 仿真分析」可以按需开启快照、瞬态、PWM、通信和实验对象。选中原理图上的网络和支路，给电子负载设一组阶跃，保留基线，对比电压跌落、过冲和恢复时间。F429 示例固件支持手动下发 PID 参数。可导出 HTML、CSV、JSON，在 MCP 或 CLI 复测同一次运行。[测量与报告](docs/manual/analysis.md) · [固件调参](docs/manual/pid-firmware.md) · [温控、电机和 LED 恒流](docs/manual/plants.md) · [自动化验收与交付](docs/manual/analysis-tools.md)
+**比较两组参数，看看输出能否更快恢复。** 「Prelude → 测量与报告」可以按需开启快照、瞬态、PWM 和通信测量。建模和 PID 工具集中在「Prelude → 控制与调参」。选中原理图上的网络和支路，给电子负载设一组阶跃，保留基线，对比电压跌落、过冲和恢复时间。F429 示例固件支持手动下发 PID 参数。可导出 HTML、CSV、JSON，在 MCP 或 CLI 复测同一次运行。[测量与报告](docs/manual/analysis.md) · [固件调参](docs/manual/pid-firmware.md) · [温控、电机和 LED 恒流](docs/manual/plants.md) · [自动化验收与交付](docs/manual/analysis-tools.md)
 
 ![Prelude 分析面板，独立浏览器显示两次 F429 闭环仿真的离线记录](docs/manual/guide/analysis-pid.png)
 
@@ -71,25 +71,16 @@
 
 ## 快速开始
 
-使用 Node.js 24.14+（24.x）、Python 3.12 和 Bash 验证源码。
+从 [GitHub Release](https://github.com/rfRedfeng/Prelude/releases/tag/v1.0.0) 下载 `Prelude-v1.0.0.eext` 和 `SHA256SUMS`，按[安装指南](docs/guides/安装指南.md)核对文件摘要。只想试用内置示例时，安装扩展即可。需要自己构建的开发者可按[源码构建说明](src/README.md)准备工具链和固定资源。
 
-```bash
-git clone https://github.com/rfRedfeng/Prelude.git
-cd Prelude
-bash tools/check.sh
-node src/cli/cosim.mjs capabilities
-```
+打开[自己的普通原理图](docs/manual/schematic.md)，直接使用顶栏的「Prelude」，无需转换图纸。若安装过早期测试包，按[安装指引](docs/manual/quickstart.md#安装-prelude)核对发布者并停用旧包。
 
-### 本地构建后的客户端操作
+1. 备份工程和旧安装包，在「高级 → 扩展管理器」导入安装包并启用发布者为 Maplen 的 Prelude。**如果提示替换 SimulIDE，请取消安装**。
+2. 在当前工程打开一份单页普通原理图。从普通器件库画图，或在「库 → 器件 → Prelude」取电阻、绿光 LED 与交互开关。[按接线图搭第一条回路](docs/manual/schematic.md#从接线到开始联算)。
+3. 停机双击电源符号确认是否输出电压。选择「Prelude → 原理图 → 检查原理图」，按提示核对开路器件和引脚映射。含主控时，双击启用的主控[导入固件](docs/manual/firmware.md)。
+4. 用「Prelude → 联算控制条」点「开始」。联算期间单击开关控制灯，开电流标注核对支路。用主控时，双击芯片查看引脚和固件日志。
 
-仓库暂不提供正式安装包。清单、命令行和文档中的版本号用于开发构建对齐。完整构建还需[准备引擎和固件资源](src/README.md)。
-
-打开[自己的普通原理图](docs/manual/schematic.md)，直接使用顶栏的「Prelude」，无需转换图纸。若安装过早期测试包，按[安装指引](docs/manual/quickstart.md#安装-prelude)核对发布者并停用旧包。下面以温控灯为例。
-
-1. 备份工程和旧安装包，在「高级 → 扩展管理器」导入并启用自行构建的 Prelude。**如果提示替换 SimulIDE，请取消安装**。
-2. 新建一张**空白的单页普通原理图**，在「Prelude → 帮助」运行「环境自检」。
-3. 选择「Prelude → 示例 → 智能温控灯」。插件放置器件、接线并自动绑定固件。双击 U1 或选「Prelude → 原理图 → 主控与日志」，打开「固件日志」。双击 SHT31，选择手动输入。
-4. 在主控面板点「开始」，或选择「Prelude → 运行 → 开始」。**点一次就会同时运行固件和电路仿真**。确认仿真时钟推进，在「引脚」查看 IO7，在「监视器件」核对 LED 支路电流。暂停、继续和停止也可在主控面板操作。
+也可从空白单页选择「Prelude → 示例」，由扩展放置器件和接线并绑定程序。早期未发布版图纸上的扩展器件须从当前库重新放置。下方配套工程已使用新版标识。
 
 **控制条**　打开「Prelude → 联算控制条」。开始、暂停、继续、单步采样和停止均作用于当前运行。「动画」控制导线上的流动效果，「电压」和「电流」分别控制原图读数。关闭动画后保留灯光和异常标记。
 
@@ -161,7 +152,7 @@ Prelude 将图中的器件和实体引脚匹配到登记的模型，用当前页
 
 选型时先查完整料号和封装，再查所需外设。**实体封装、调试转接和整机配置存在重叠，数量不能相加当作芯片总数。**
 
-| 系列 | 开发中的入口 | 已覆盖的代表性实验 |
+| 系列 | 联算入口 | 已覆盖的代表性实验 |
 | --- | --- | --- |
 | ESP32-C3、ESP32-S3 | C3-WROOM-02-N4 模组、S3 虚拟转接 | 温控灯、GPIO、I²C0、UART1、SPI2 双向 DMA。S3 可切换观察两个处理器核 |
 | ESP32、ESP32-C5、C6、P4、S31 | 六项调试转接，P4 分 v1.0 和 v3.1 | ROM 启动、GPIO、UART0 日志和[硬件 I²C0、UART1、SPI2 双向 DMA](src/tests/upstream/esp/README.md) |
@@ -170,7 +161,7 @@ Prelude 将图中的器件和实体引脚匹配到登记的模型，用当前页
 | STM32F1 / F4 通用调试 | 242 个按目标 ID 选择的 GPIO 转接 | 主 SRAM、指令单步与 A/B/C 部分端口。完整 HAL 启动所需的 PLL、DMA 等要单独核对 |
 | STM32 整机 | 18 个系列、54 项 `.soc` 配置 | GPIO 和 SysTick 探针。F103C8、F411VE 另有真实 CubeMX 工程验证 |
 
-**在「库 → 器件 → Prelude」可以搜索 368 个条目。** 其中 336 个主控条目分为 31 个完整封装、2 个示例模块、7 个 ESP 虚拟转接、242 个 STM32 GPIO 调试和 54 个 STM32 整机调试。其他 32 个条目包括 5 种传感器、3 种仪器、2 种通信连接器、2 种显示屏、1 种存储器和 19 种基础、模拟电路及电源器件。[按型号、用途和接口检索](docs/manual/measure.md)
+**在「库 → 器件 → Prelude」可以搜索 370 个条目。** 其中 336 个主控条目分为 31 个完整封装、2 个示例模块、7 个 ESP 虚拟转接、242 个 STM32 GPIO 调试和 54 个 STM32 整机调试。其他 34 个条目包括 5 种传感器、3 种仪器、2 种通信连接器、2 种显示屏、1 种存储器和 21 种基础、模拟电路及电源器件。[按型号、用途和接口检索](docs/manual/measure.md)
 
 **F429 该选哪一个？** 复核实际原理图时搜索 `STM32F429IGT6`，选择「主控 · 完整封装」下的 LQFP176（C54328），按 176 个物理脚逐一核对。复现 [04 三总线与 OLED](docs/manual/buses.md)时选择「主控 · 示例模块」下的 `STM32F429IG`，只引出实验用的 12 个端子。两者都运行 `stm32f429ig` 目标，不能照搬脚号和接线。
 
@@ -410,4 +401,4 @@ bash tools/accept.sh
 
 [验收记录](docs/validation/验证状态.md)区分自动化测试、模拟宿主和真实客户端。读数以已实现的指令、外设与电气模型为限，实板时序、信号完整性、射频性能和生产可靠性需要另行测量。另见[兼容性与已知问题](docs/manual/compatibility.md)和[发布路线图](docs/manual/roadmap.md)。
 
-**Maplen.**　Prelude 自有源码采用 [Apache-2.0](LICENSE)。开发版仅注册普通原理图，使用 Prelude 自身控制条。第三方引擎、ROM、Wasm、固件、SDK 与素材各有分发条件。复用和分发前请核对 [NOTICE](NOTICE)、[许可与来源](licenses/README.md)及对应源码要求。
+**Maplen.**　Prelude 自有源码采用 [Apache-2.0](LICENSE)。v1.0.0 仅注册普通原理图，使用 Prelude 自身控制条。第三方引擎、ROM、Wasm、固件、SDK 与素材各有分发条件。复用和分发前请核对 [NOTICE](NOTICE)、[许可与来源](licenses/README.md)及对应源码要求。

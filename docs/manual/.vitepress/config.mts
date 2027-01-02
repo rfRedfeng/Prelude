@@ -39,6 +39,7 @@ export default defineConfig({
       { text: '入门指南', items: [
         { text: '文档首页', link: '/' },
         { text: '安装与温控灯', link: '/quickstart' },
+        { text: '从空白原理图到第一次联算', link: '/schematic' },
         { text: '允许外部交互与固件保存', link: '/external-interactions' },
         { text: 'PWM 与虚拟仪器', link: '/pwm' },
         { text: '普通原理图联算与模拟电路', link: '/analog' },
@@ -48,18 +49,19 @@ export default defineConfig({
         { text: '兼容性与已知问题', link: '/compatibility' },
         { text: '故障排查', link: '/troubleshooting' },
       ] },
-      { text: '仿真分析', items: [
+      { text: '测量与报告', items: [
         { text: '测量、扫描与波形对比', link: '/analysis' },
+        { text: 'CLI、MCP 与自动交付', link: '/analysis-tools' },
+      ] },
+      { text: '控制与调参', items: [
         { text: '固件 PID 调参', link: '/pid-firmware' },
         { text: 'PID 串口调参', link: '/pid-device' },
         { text: '被控对象建模', link: '/plants' },
-        { text: 'CLI、MCP 与自动交付', link: '/analysis-tools' },
       ] },
       { text: '使用手册', items: [
         { text: '芯片清单与登记制', link: '/chips' },
         { text: '固件编译与加载', link: '/firmware' },
         { text: '日志与指令调试', link: '/debug' },
-        { text: '普通原理图与器件绑定', link: '/schematic' },
         { text: 'STM32 选型与固件', link: '/stm32' },
         { text: '器件、屏幕与测量', link: '/measure' },
         { text: 'V01 信号发生器', link: '/generator' },

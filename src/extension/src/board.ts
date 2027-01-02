@@ -169,10 +169,18 @@ export function bind(symbol: SymbolInstance, component: Component, warnings: str
 			throw new Error(`${pin.name} 外部接线尚未建模`);
 		if (typeof pin.net !== 'string')
 			throw new Error(`缺少引脚网络 ${i}`);
-		if (!pin.net && !['mcu', 'sensor', 'connector', 'display'].includes(profile.category) && !optionalModelPin(profile, spec.role))
+		if (!pin.net && model !== 'SW' && !['mcu', 'sensor', 'connector', 'display'].includes(profile.category) && !optionalModelPin(profile, spec.role))
 			warnings.push(`${ref}.${i} 未连接`);
 		// Open pins are distinct nodes, never a shared empty-string net.
 		nets.push(pin.net || `\0${symbol.uid}.${i}`);
+	}
+	// The solver joins 1/2 and 3/4 even with the contact open. A spare
+	// pad on a wired terminal is not a disconnected branch.
+	if (model === 'SW') {
+		for (const n of [1, 3]) {
+			if (nets[n].startsWith('\0') && nets[n + 1].startsWith('\0'))
+				warnings.push(`${ref} 的 ${n}、${n + 1} 脚均未连接`);
+		}
 	}
 	let ohms, farads, henries, beta;
 	if (model === 'L') {
@@ -222,7 +230,7 @@ export function convert(symbols: SymbolInstance[], components: Record<string, Co
 	const chips = parts.filter(p => definition(p.profile).category === 'mcu');
 	const analog = allowAnalog && !chips.length && hasCircuit(parts);
 	if (!chips.length && !analog)
-		errors.push('需要一颗或多颗已绑定的主控');
+		errors.push(allowAnalog ? '未找到可联算的电路。请接入电阻等电路元件，或绑定主控。' : '需要一颗或多颗已绑定的主控');
 	if (errors.length)
 		throw new Error(errors.join('\n'));
 	const controllers = chips.map(controller);

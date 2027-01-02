@@ -39,6 +39,8 @@ const pinRoles = new Map<string, Advice>([
 ]);
 
 function advise(def: Definition, role: string, number: number): Advice {
+	if (def.category === 'resistor') return ['电阻端子', '无极性。串入支路，在原图的值属性核对阻值。'];
+	if (def.category === 'led') return role === 'A' ? ['阳极 A', '接驱动端，支路需串联限流电阻。'] : ['阴极 K', '接回流端，检查极性。'];
 	if (def.category === 'buck' || def.category === 'boost') {
 		const buck = def.category === 'buck';
 		const pins: Record<string, Advice> = {
@@ -103,6 +105,8 @@ function advise(def: Definition, role: string, number: number): Advice {
 }
 
 function overview(def: Definition) {
+	if (def.category === 'resistor') return '无极性 · 在原图的值属性设置阻值。';
+	if (def.category === 'led') return '绿光 LED · 1 脚为阴极 K，2 脚为阳极 A。';
 	if (def.category === 'buck' || def.category === 'boost') return '50 kHz 开关模型 · 需外接电感、二极管、输出电容和反馈分压。';
 	if (def.category === 'opamp') return '单电源运放 · 可接负反馈，输出受供电和负载限制。';
 	if (def.id === 'ti.ne555') return '5V 定时器 · RESET 低电平优先。TRIG 置位，THRES 复位，低输出时 DISCH 导通。';
@@ -136,11 +140,11 @@ function overview(def: Definition) {
 function identify(item: ISCH_PrimitiveComponent) {
 	const props = item.getState_OtherProperty() ?? {};
 	const uuid = item.getState_Component?.()?.uuid;
-	const meter = [logic, scope].find(m => m.model === props['Cosim Instrument'] || m.deviceId === uuid);
+	const meter = [logic, scope].find(m => m.model === props['Prelude Instrument'] || m.deviceId === uuid);
 	if (meter) return { meter };
 	const spec = labParts.find(s => s.model === props[labKey] || s.deviceId === uuid);
 	if (spec) return { spec };
-	// A converted physical symbol may only retain its catalogue identity.
+	// A regular library symbol can be identified by its catalogue entry.
 	// Never infer a model from the designator, displayed value or pin count.
 	const code = String(props['Supplier Part'] ?? '').trim();
 	const mpn = String(props['Manufacturer Part'] ?? '').trim();

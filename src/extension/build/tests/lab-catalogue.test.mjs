@@ -10,7 +10,7 @@ const compiled = await build({
 	stdin: {
 		resolveDir: fileURLToPath(new URL('../../src/', import.meta.url)),
 		contents: `
-			export { labParts, legacyDisplayParts, hasLabController } from './lab-parts.ts';
+			export { labParts, hasLabController } from './lab-parts.ts';
 			export { buildSourceSimulation } from './source-simulation.ts';
 			export { lab, logic, scope } from './instrument-library.ts';
 			export { legacyEnvironment } from '../../kernel/sdk.ts';
@@ -20,7 +20,7 @@ const compiled = await build({
 	format: 'iife', globalName: 'catalogue', bundle: true, write: false,
 });
 const eda = {};
-const { labParts, legacyDisplayParts, lab, logic, scope, hasLabController, buildSourceSimulation, legacyEnvironment }
+const { labParts, lab, logic, scope, hasLabController, buildSourceSimulation, legacyEnvironment }
 	= compileFunction(compiled.outputFiles[0].text + '\nreturn catalogue;', ['eda'])(eda);
 const { device, symbol } = lab.providers('system');
 const { registry, targets, processors } = legacyEnvironment;
@@ -28,7 +28,7 @@ const controllers = labParts.filter(p => p.category.startsWith('主控'));
 const wrap = fields => Object.fromEntries(Object.entries(fields).map(([key, value]) => ['getState_' + key, () => value]));
 
 test('已装配引擎与主控库一一对应，完整封装、示例模块和虚拟端口分开检索', async () => {
-	const all = [...labParts, ...legacyDisplayParts, logic, scope];
+	const all = [...labParts, logic, scope];
 	const ids = all.flatMap(p => [p.deviceId, p.symbolId]);
 	assert.ok(ids.every(id => /^[a-f0-9]{32}$/.test(id)));
 	assert.equal(new Set(ids).size, ids.length);

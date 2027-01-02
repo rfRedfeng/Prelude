@@ -12,7 +12,7 @@
 
 | 目标 | 阅读顺序 |
 | --- | --- |
-| 仿真分析 | [测量、扫描与报告](manual/analysis.md) · [固件调参](manual/pid-firmware.md) · [温控、电机和 LED](manual/plants.md) · [自动化与交付](manual/analysis-tools.md) |
+| 测量与报告 | [测量、扫描与报告](manual/analysis.md) · [固件调参](manual/pid-firmware.md) · [温控、电机和 LED](manual/plants.md) · [自动化与交付](manual/analysis-tools.md) |
 | 调试电源 | [原图供电与数字电源](manual/power.md) → [电子元件与联算](manual/analog.md) → [自动验收](validation/acceptance.md) |
 | 打开第一张图 | [安装和回退](guides/安装指南.md) → [温控灯](manual/quickstart.md) → [示例工程手册](guides/示例工程手册.md) |
 | 扩展实验 | [PWM 与双仪器](manual/pwm.md) · [LCD 与 OLED 双屏](manual/displays.md) · [F429 三总线与 OLED](manual/buses.md) · [MQTT 温控灯](reference/mqtt.md) |

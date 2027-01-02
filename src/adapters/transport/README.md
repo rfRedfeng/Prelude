@@ -1,6 +1,6 @@
 # 串口组件与离线回放
 
-[串口驱动](uart.ts)把连接器接到共用的 [8N1 收发器](../../core/devices/uart-wire.ts)和[电气模型](../../core/devices/serial-device.ts)。`cosim.com-uart.v1` 与 `cosim.mqtt-uart.v1` 都声明 VDD、GND、RX、TX。RX 接收主控发送的字节，TX 驱动主控接收脚。默认不打开物理串口、不连接代理服务器。AT 回放只重放串口对端的字节，无法证明 MQTT 服务可用。
+[串口驱动](uart.ts)把连接器接到共用的 [8N1 收发器](../../core/devices/uart-wire.ts)和[电气模型](../../core/devices/serial-device.ts)。`prelude.com-uart.v1` 与 `prelude.mqtt-uart.v1` 都声明 VDD、GND、RX、TX。RX 接收主控发送的字节，TX 驱动主控接收脚。默认不打开物理串口、不连接代理服务器。AT 回放只重放串口对端的字节，无法证明 MQTT 服务可用。
 
 在已注册主控和被测器件的环境里，按 UID 注入输入序列。将下列代码加入宿主装配脚本，示例中的 J1 是测试图的串口连接器。
 

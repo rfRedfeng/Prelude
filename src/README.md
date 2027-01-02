@@ -19,7 +19,7 @@
 
 要直接打开 EDA 工程，请到仓库根目录的 [examples](../examples/README.md)。要查看运行与调试步骤，请到[文档目录](../docs/README.md)。
 
-「Prelude → 仪器 → [悬停快速测量](../docs/manual/analog.md#悬停快速测量)」的[测点解析](extension/src/probe-point.ts)只选当前图页的导线中段。线段旁的气泡显示相对参考网的电压和[该段的带符号平均电流](extension/src/wire-flow.ts)。[读数卡](extension/iframe/quick-probe.html)可下拉选择参考网，默认 `GND`。拖动卡片标题栏调整位置，双击卡片查看最近 100 点的趋势。点「固定」后气泡留在原图测点旁，点「跟随」换测点，退出工具后撤下气泡。精确分析和导出使用[仿真分析](../docs/manual/analysis.md)。
+「Prelude → 仪器 → [悬停快速测量](../docs/manual/analog.md#悬停快速测量)」的[测点解析](extension/src/probe-point.ts)只选当前图页的导线中段。线段旁的气泡显示相对参考网的电压和[该段的带符号平均电流](extension/src/wire-flow.ts)。[读数卡](extension/iframe/quick-probe.html)可下拉选择参考网，默认 `GND`。拖动卡片标题栏调整位置，双击卡片查看最近 100 点的趋势。点「固定」后气泡留在原图测点旁，点「跟随」换测点，退出工具后撤下气泡。精确分析和导出使用[测量与报告](../docs/manual/analysis.md)。
 
 ## 源码验证
 

@@ -322,6 +322,81 @@ async function integratedHost() {
 	return { launch, old: await asset('dist/sensor.bin'), thermal: await asset('dist/thermal.bin') };
 }
 
+test('原理图检查不启动会话，按当前图重读固件和错误，不跨项目借用', async () => {
+	const { launch, old } = await integratedHost();
+	const page = launch(localDisk(), {dual: true});
+	try {
+		await page.menu('checkSchematic');
+		assert.match(page.messages.at(-1), /U1、U2 尚未绑定匹配的固件/);
+		assert.equal(page.windows.size, 0);
+		assert.equal(page.markers.length, 0);
+		await page.import('app.bin', old);
+		await page.menu('checkSchematic');
+		assert.match(page.messages.at(-1), /U2 尚未绑定匹配的固件/);
+		assert.doesNotMatch(page.messages.at(-1), /U1、/);
+		await page.write('U2', 'thermalDemo');
+		await page.menu('checkSchematic');
+		assert.match(page.messages.at(-1), /已绑定固件.*U1、U2/);
+		assert.equal((await page.request('status')).state, 'idle');
+		await page.switchTab('lab', 'another');
+		await page.menu('checkSchematic');
+		assert.match(page.messages.at(-1), /U1、U2 尚未绑定/);
+	}
+	finally { await page.close(); }
+	const empty = launch(localDisk(), {parts: [], wires: []});
+	try {
+		await empty.menu('checkSchematic');
+		assert.match(empty.messages.at(-1), /未找到可联算|空白|没有器件/);
+		assert.equal(empty.windows.size, 0);
+		assert.equal(empty.markers.length, 0);
+	}
+	finally { await empty.close(); }
+});
+
+test('从空白页按库符号实际脚位搭开关、330 Ω、LED 和电源标记，检查后点亮再断开', async () => {
+	const { launch } = await integratedHost();
+	const parts = [['SW1','bzcn.tsa016',165,80], ['R1','generic.resistor',330,100], ['LED1','xinglight.green',490,100]]
+		.map(([ref, model, X, Y]) => {
+			const spec = labParts.find(p => p.model === model);
+			const pins = spec.pins.map(p => ({ PinNumber:p.number, PinName:p.name, X:X + p.x, Y:Y + p.y }));
+			return { PrimitiveId:ref, ComponentType:'part', Designator:ref, OtherProperty:spec.attributes(),
+				Component:{uuid:spec.deviceId}, Symbol:{uuid:spec.symbolId}, Mirror:false, X, Y, Rotation:0, pins };
+		});
+	const flags = ['3V3', 'GND'].map((Net,i) => ({ PrimitiveId:'flag'+i, ComponentType:'netflag', Net, X:i ? 600 : 40, Y:100 }));
+	const wires = [[40,100,100,100],[230,100,290,100],[370,100,450,100],[530,100,600,100]]
+		.map((Line,i) => wrap({ PrimitiveId:'wire'+i, Line:[Line], Net:'' }));
+	const page = launch(localDisk(),{parts,wires,flags});
+	try {
+		await page.menu('checkSchematic');
+		const message = page.messages.at(-1);
+		assert.match(message, /无需固件/);
+		assert.match(message, /3V3 3.3 V/);
+		assert.doesNotMatch(message, /开路|未连接/);
+		assert.equal(page.windows.size, 0);
+		const { runId } = await page.request('start',{paused:true});
+		const at = () => page.request('advance',{us:100,runId});
+		assert.equal((await at()).leds[0].lit,false);
+		await page.pick('SW1');
+		const on = await at();
+		assert.ok(on.leds[0].lit && on.leds[0].ma > 0);
+		assert.ok(Math.abs(on.loads.find(r=>r.ref==='R1').ma-on.leds[0].ma)<0.001);
+		await page.menu('checkSchematic');
+		assert.equal((await page.request('status')).runId,runId);
+		await page.pick('SW1');
+		assert.equal((await at()).leds[0].lit,false);
+		await page.request('stop',{runId});
+		parts[1].OtherProperty.Value='bad Ω';
+		await page.menu('checkSchematic');
+		assert.match(page.messages.at(-1), /R1.*阻值/);
+		parts[1].OtherProperty.Value = '330Ω';
+		wires.splice(1,1);
+		await page.menu('checkSchematic');
+		assert.match(page.messages.at(-1), /SW1 的 3、4 脚均未连接/);
+		assert.match(page.messages.at(-1), /R1.1 未连接/);
+	}
+	finally { await page.close(); }
+});
+
 test('本机固件 · 独立页重启、按地址写入、隔离及失败恢复', async (t) => {
 	const { launch, old, thermal } = await integratedHost();
 	await t.test('MCP 绑定三份 C3 工程固件，主控可卸载，重开保留绑定且不推送示例控件', async () => {
@@ -1101,6 +1176,21 @@ function timerDrawing() {
 	return { parts, wires: [] };
 }
 
+test('检查器列出按开路处理的器件，不能把没有回路的图报为可直接运行', async () => {
+	const { launch } = await integratedHost();
+	const { parts, add } = analogDrawing();
+	add('R1','R',['3V3','GND'],'330');
+	add('X1','unknown',['3V3','GND']);
+	parts[1].OtherProperty = { 'Manufacturer Part':'NO_MODEL', Value:'NO_MODEL' };
+	const page = launch(localDisk(),{parts,wires:[]});
+	try {
+		await page.menu('checkSchematic');
+		assert.match(page.messages.at(-1), /按开路处理.*X1/);
+		assert.equal(page.windows.size,0);
+	}
+	finally { await page.close(); }
+});
+
 test('普通原理图纯电路 NE555 定时与 LED 无需主控和固件，暂停及停止共用运行', async () => {
 	const { launch } = await integratedHost();
 	const h = launch(localDisk(), timerDrawing());
@@ -1401,6 +1491,14 @@ test('普通原理图 · 同名电源符号只绑定一次，沿用、外部供�
 				bindings[flag.uid]={profile,pins:{1:'1'},...(profile==='prelude.rail'&&{power:{volts:3.2,enabled:true}})};
 				await page.request('apply',{bindings});
 			}
+			await page.menu('checkSchematic');
+			const summary = page.messages.at(-1);
+			if (expected === 0) {
+				assert.match(summary, /仅连接网络.*3V3/);
+				assert.doesNotMatch(summary, /供电设置/);
+			}
+			else assert.ok(summary.includes('3V3 ' + expected + ' V'), summary);
+			assert.equal(summary.match(/3V3/g)?.length, 1);
 			const {runId} = await page.request('start',{paused:true});
 			const result = await page.request('advance',{us:100,runId});
 			assert.ok(Math.abs(result.loads[0].drop-expected)<0.005,JSON.stringify(result.loads));

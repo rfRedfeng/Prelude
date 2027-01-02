@@ -14,7 +14,7 @@ import { Lcd1602 } from './lcd1602.ts';
 function moduleProfile(id: string, mpn: string, address: number): Definition {
 	return {
 		id, version: 1, category: 'display', driver: 'display.' + id,
-		match: { manufacturer: 'EDA-Cosim', mpn, footprint: 'virtual' },
+		match: { manufacturer: 'Prelude', mpn, footprint: 'virtual' },
 		bus: { kind: 'i2c', address }, inputs: [],
 		pins: ['GND', 'VCC', 'SCL', 'SDA'].map((role, i) => ({ role, label: role, number: String(i + 1) })),
 	};

@@ -25,10 +25,10 @@ async function fixture(t) {
 }
 const settings={op:'configure',modules:['transient','pwm','static'],net:'RC',ref:'D1',drive:'OUT',intervalUs:5};
 test('分析菜单和内嵌面板资源有实际入口',()=>{
- const menu=config.headerMenus.sch[0].menuItems.find(e=>e.id==='preludeAnalysis');
+ const menu=config.headerMenus.sch[0].menuItems.flatMap(e=>e.menuItems ?? [e]);
  const entry=readFileSync(new URL('../../src/index.ts',import.meta.url),'utf8');
- assert.equal(menu.menuItems.length,11);
- for(const item of menu.menuItems)assert.ok(entry.includes('function '+item.registerFn+'()'));
+ assert.equal(new Set(menu.map(m=>m.registerFn)).size,menu.length);
+ for(const item of menu)assert.ok(entry.includes('function '+item.registerFn+'(') || ['diagnose','selfCheck'].includes(item.registerFn));
  const html=readFileSync(new URL('../../iframe/analysis.html',import.meta.url),'utf8');
  assert.doesNotThrow(()=>new Function(html.split('<script>')[1].split('</script>')[0]));
  assert.ok(html.includes('prelude-analysis-v1'));

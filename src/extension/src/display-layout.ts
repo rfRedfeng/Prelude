@@ -20,7 +20,6 @@ type Geometry = NonNullable<ReturnType<typeof displayGeometry.get>>;
 export const glassY = -10;
 export const pinPitch = 20;
 export const pinLength = 20;
-export const legacyDisplaySize = { halfWidth: 55, halfHeight: 35 };
 export const compactDisplaySize = { halfWidth: 50, halfHeight: 30 };
 
 interface Box {
@@ -70,7 +69,7 @@ function mounted(part: Part, shape: Geometry, halfWidth = shape.halfWidth): Disp
 	return { x: (a.x + d.x) / 2, y: (a.y + d.y) / 2, xx, xy, yx, yy };
 }
 
-// Fallback for connectors and old symbols. Search a bounded neighbourhood
+// Fallback for connectors and compact symbols. Search a bounded neighbourhood
 // only. Never move a contact, cut a wire or paint over a nearby readout.
 function nearby(body: Box, shape: Geometry, occupied: Box[]) {
 	const cx = (body.left + body.right) / 2, cy = (body.bottom + body.top) / 2;
@@ -130,15 +129,13 @@ export function displayLayout(board: Board): Map<string, DisplayPlacement> {
 		const box = boxes.get(part)!;
 		const place = mounted(part, shape);
 		if (!place) {
-			// Reserve the whole symbol. The first library's pin rows were
-			// +5/-15 relative to the body origin, the compact pair is 0/-20.
-			for (const [size, dy] of [[compactDisplaySize, glassY], [legacyDisplaySize, -5]] as const) {
-				const pose = mounted(part, shape, size.halfWidth);
-				if (!pose) continue;
-				const h = size.halfHeight;
-				const w = size.halfWidth + pinLength;
-				Object.assign(box, rect(pose.x + dy * pose.yx, pose.y + dy * pose.yy, pose.xx ? w : h, pose.yy ? h : w));
-				break;
+			// Reserve the complete compact symbol, including its title.
+			const pose = mounted(part, shape, compactDisplaySize.halfWidth);
+			if (pose) {
+				const h = compactDisplaySize.halfHeight;
+				const w = compactDisplaySize.halfWidth + pinLength;
+				Object.assign(box, rect(pose.x + glassY * pose.yx, pose.y + glassY * pose.yy,
+					pose.xx ? w : h, pose.yy ? h : w));
 			}
 			detached.push({ uid: part.uid, shape, box });
 			continue;

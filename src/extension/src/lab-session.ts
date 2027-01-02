@@ -14,6 +14,7 @@ import type { ExampleId } from './example-placement.ts';
 import { bundledActions } from './firmware-examples.ts';
 import { applySheetEdit, placeExample, placeThermal, previewSheetEdit } from './lab-experiment.ts';
 import { openSourceSimulation } from './schematic-page.ts';
+import { checkSchematic } from './schematic-check.ts';
 import { showPinGuide } from './pin-guide.ts';
 
 export const labTopic = 'prelude-lab-command-v1';
@@ -168,8 +169,13 @@ export class LabSession {
 			session.cancelProgress();
 			return session.enqueue(() => session.dispose());
 		});
-		eda.sys_MessageBus.subscribe(labTopic, async (cmd: Command | { project: string; frame: string; mqtt?: boolean; example?: ExampleId }) => {
+		eda.sys_MessageBus.subscribe(labTopic, async (cmd: Command | 'checkSchematic' | { project: string; frame: string; mqtt?: boolean; example?: ExampleId }) => {
 			try {
+				if (cmd === 'checkSchematic') {
+					if (this.busy || this.pending) throw Error('正在读取或放置电路，请稍后再检查');
+					await checkSchematic(tab => this.owner?.imagesForCheck(tab) ?? this.tabImages.get(tab));
+					return;
+				}
 				if (typeof cmd === 'object') {
 					if (cmd.example !== undefined && !['pwm', 'displays', 'buses'].includes(cmd.example))
 						throw Error('未知示例');
@@ -195,7 +201,13 @@ export class LabSession {
 				const controller = await this.current();
 				await controller.enqueue(() => controller.execute(cmd));
 			}
-			catch (e) { tell(e); }
+			catch (e) {
+				if (cmd !== 'checkSchematic') return tell(e);
+				const message = e instanceof Error ? e.message : String(e);
+				const hint = message.includes('器件与引脚映射') || message.includes('已切换') ? ''
+					: '\n\n核对本页器件、供电和接线。模型未识别时，打开「原理图 → 器件与引脚映射」。';
+				await eda.sys_Dialog.showInformationMessage(message + hint, 'Prelude · 原理图待处理');
+			}
 		});
 		// Placing the component also selects it. Wait for a double click
 		// before validating what may still be a half-wired circuit.
@@ -240,7 +252,7 @@ export class LabSession {
 				catch (error) {
 					// Offer a local mapping only. Never infer a power source from a connector.
 					const props = item.getState_OtherProperty?.() ?? {};
-					const identity = [item.getState_Designator?.(), props['Manufacturer Part'], props['Cosim Device'], props.Value].join(' ');
+					const identity = [item.getState_Designator?.(), props['Manufacturer Part'], props['Prelude Device'], props.Value].join(' ');
 					const pins = (await eda.sch_PrimitiveComponent.getAllPinsByPrimitiveId(primitive) ?? [])
 						.map(p => p.getState_PinName?.() ?? '');
 					if (/(?:type[ -]?c|usb|prelude\.(?:dc|load))/i.test(identity)

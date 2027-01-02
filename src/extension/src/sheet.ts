@@ -12,7 +12,7 @@ export async function readRawPage(uuid: string, byReference = false) {
 	const pages = await eda.dmt_Schematic.getAllSchematicPagesInfo();
 	const parent = pages.find(p => p.uuid === uuid)?.parentSchematicUuid;
 	if (!parent || pages.filter(p => p.parentSchematicUuid === parent).length !== 1)
-		throw new Error('暂只支持可确认范围的单页原理图，不能只运行局部电路');
+		throw new Error('当前只支持单页原理图。请在同一工程使用独立的单页原理图。');
 	const file = await eda.sch_ManufactureData.getNetlistFile('cosim', 'JLCEDA' as ESYS_NetlistType);
 	if (!file)
 		throw new Error('无法导出 JLCEDA 网表');

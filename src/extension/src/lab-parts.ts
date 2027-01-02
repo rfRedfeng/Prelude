@@ -6,13 +6,13 @@ import { i2cSensors, pinSensors, storageModules } from '../../core/devices/catal
 import { generatorProfile } from '../../core/devices/signal-generator.ts';
 import { oled, lcd } from '../../core/devices/displays.ts';
 import sensor from '../../sensor-sdk/examples/sht31.binding.json' with { type: 'json' };
-import { compactDisplaySize, displayGeometry, glassY, legacyDisplaySize, pinLength, pinPitch } from './display-layout.ts';
+import { compactDisplaySize, displayGeometry, glassY, pinLength, pinPitch } from './display-layout.ts';
 import { comProfile, definition, mqttProfile, registry } from './registry.ts';
 import { c3Module, pinEngines, s3Adapter } from './signals/esp-profiles.ts';
 import { targets } from './firmware.ts';
 
-export const labKey = 'Cosim Device';
-export const labVersion = 'Cosim Device Version';
+export const labKey = 'Prelude Device';
+export const labVersion = 'Prelude Device Version';
 
 export interface CatalogPart {
 	name: string;
@@ -63,10 +63,13 @@ function nativeSymbol(spec: SymbolSpec, def: Definition) {
 		['TEXT', 'e2', 0, h - 11, 0, spec.name, 'caption', 0],
 		['POLY', 'e3', [-w, h - 20, w, h - 20], false, 'outline', 0],
 	];
-	const passive = ['capacitor', 'inductor', 'diode'].includes(def.category);
+	const passive = ['resistor', 'led', 'capacitor', 'inductor', 'diode'].includes(def.category);
 	if (passive) {
 		rows.splice(-3);
-		const paths = def.category === 'capacitor' ? [[-w, 0, -3, 0], [-3, 10, -3, -10], [3, 10, 3, -10], [3, 0, w, 0]]
+		const paths = def.category === 'resistor' ? [[-w, 0, -10, 0], [-10, -4, -10, 4, 10, 4, 10, -4, -10, -4], [10, 0, w, 0]]
+			: def.category === 'led' ? [[-w, 0, -6, 0], [-6, 8, -6, -8, 6, 0, -6, 8], [6, 8, 6, -8], [6, 0, w, 0],
+				[-2, 9, 3, 14, 0, 14, 3, 14, 3, 11], [4, 9, 9, 14, 6, 14, 9, 14, 9, 11]]
+			: def.category === 'capacitor' ? [[-w, 0, -3, 0], [-3, 10, -3, -10], [3, 10, 3, -10], [3, 0, w, 0]]
 			: def.category === 'diode' ? [[-w, 0, -6, 0], [-6, 9, -6, -9], [-6, 0, 6, 9, 6, -9, -6, 0], [6, 0, w, 0]]
 				: [Array.from({ length: 33 }, (_, i) => [-w + w * i / 16, 8 * Math.abs(Math.sin(Math.PI * i / 8))]).flat()];
 		for (const [index, points] of paths.entries()) rows.push(['POLY', 'e' + (index + 1), points, false, 'outline', 0]);
@@ -126,10 +129,10 @@ function part(spec: SymbolSpec) {
 		get pins() { return render().pins; },
 		get source() { return render().source; },
 		attributes: (): Record<string, string> => ({
-			'Value': def.category === 'capacitor' ? '100nF' : def.category === 'inductor' ? '10mH' : spec.name,
+			'Value': def.category === 'resistor' ? '330Ω' : def.category === 'capacitor' ? '100nF' : def.category === 'inductor' ? '10mH' : spec.name,
 			[labKey]: spec.model,
 			[labVersion]: String(def.version),
-			'Cosim Library': '扩展库',
+			'Prelude Library': '扩展库',
 		}),
 	} satisfies CatalogPart & { pins: unknown[] };
 }
@@ -222,10 +225,10 @@ export const labCom = part({
 	deviceId: '6f1999789a6b44e883e9c8106824b587',
 	symbolId: '55560e704ce74e438ed6d8c6d79cb741',
 });
-function displayPart(model: Definition, name: string, prefix: string, deviceId: string, symbolId: string, style: 'compact' | 'full' | 'plain') {
+function displayPart(model: Definition, name: string, prefix: string, deviceId: string, symbolId: string) {
 	const shape = displayGeometry.get(model.id)!;
-	const size = style === 'compact' ? compactDisplaySize : style === 'full' ? shape : legacyDisplaySize;
-	const glass = style === 'compact' ? { ...shape.icon, color: shape.color } : style === 'full' ? shape : undefined;
+	const size = compactDisplaySize;
+	const glass = { ...shape.icon, color: shape.color };
 	const side = (...roles: string[]) => roles.map(role => Number(model.pins.find(pin => pin.role === role)!.number));
 	return part({
 		name, title: model.match.mpn, category: '显示屏', prefix, model: model.id,
@@ -233,17 +236,9 @@ function displayPart(model: Definition, name: string, prefix: string, deviceId: 
 		left: side('GND', 'VCC'), right: side('SCL', 'SDA'), deviceId, symbolId,
 	});
 }
-// Older pages may resolve the original IDs by detail. Never update their
-// anchors in place or surface duplicate choices in the placement catalogue.
-export const legacyDisplayParts = pinEngines ? [
-	displayPart(oled, 'OLED 128×64', 'OLED', '28b625c588654397b597e173ff10d24a', '19aa939dd0e347e4bd2ddd1ee7a69cc5', 'plain'),
-	displayPart(lcd, 'LCD1602', 'LCD', 'd2a5ec602e414e21b35194c7cba34d43', 'c6d84fbada624695931dd6fb18b93078', 'plain'),
-	displayPart(oled, 'OLED 128×64', 'OLED', 'ab93f18923a6477f968cb9a4d7118a54', '72fe4ffdf57a4642841eb4079900f066', 'full'),
-	displayPart(lcd, 'LCD1602', 'LCD', '08423e55afec402996062c3c6ec0eb5a', '4ee11c9077ac4e0aa5532aff09a23a48', 'full'),
-] : [];
 const displayParts = pinEngines ? [
-	displayPart(oled, 'OLED 128×64', 'OLED', 'cfba05cfa3d049f5a7a05109cb1615f6', 'e2b1be64dd0847179d5b3c07a78b9c5e', 'compact'),
-	displayPart(lcd, 'LCD1602', 'LCD', '71bf8c1a9a2a4589b031771e4300693a', '3d73c66352774335a9f3e3ae5b1521e6', 'compact'),
+	displayPart(oled, 'OLED 128×64', 'OLED', 'cfba05cfa3d049f5a7a05109cb1615f6', 'e2b1be64dd0847179d5b3c07a78b9c5e'),
+	displayPart(lcd, 'LCD1602', 'LCD', '71bf8c1a9a2a4589b031771e4300693a', '3d73c66352774335a9f3e3ae5b1521e6'),
 ] : [];
 export const labGenerator = pinEngines ? part({
 	name: '信号发生器',
@@ -360,11 +355,15 @@ const analogParts = pinEngines ? [
 		deviceId: 'e473bf6ba70b4f62af7cb9bbed49c601', symbolId: '143901483884473ebb1e45175ec4202a',
 		width: 40, height: 35, left: [1, 2], right: [3] }),
 	...[
+		['电阻', 'generic.resistor', 'R', '330 Ω · 阻值可改', 'c87fcc28daba4de2afe648489858b244', '7fb4c61554624f2e94733677b8de8496'],
+		['绿光 LED', 'xinglight.green', 'LED', 'XL-1005UGC · 1 K / 2 A', '43823c0d620d48c39472dd7c24efe140', '76e44916e51b41759a49a3bd26701a4e'],
 		['电容', 'generic.capacitor', 'C', '100 nF · 充放电 / RC 定时', '1966f20c11db4a3085d1408c89fb236b', '488565ad8bef44648705046077f0ab7a'],
 		['电感', 'generic.inductor', 'L', '10 mH · 储能 / RL 续流', 'a43c049915a446559c2fa5a8c97dfcf6', '6360257ef91944ec891483a73d23ec74'],
 		['硅二极管', 'generic.diode', 'D', '续流 / 整流 · 1 K / 2 A', 'f6a92bc5375b41f282675238d04a36e3', 'b196640dce674f299dd7c49ab77bb150'],
 	].map(([name, model, prefix, title, deviceId, symbolId]) => part({
-		name, model, prefix, title, deviceId, symbolId, category: '基础电路', width: 15, height: 12, left: [1], right: [2],
+		name, model, prefix, title, deviceId, symbolId, category: '基础电路',
+		width: model === 'xinglight.green' || model === 'generic.resistor' ? 20 : 15, height: model === 'xinglight.green' ? 16 : 12,
+		left: model === 'xinglight.green' ? [2] : [1], right: model === 'xinglight.green' ? [1] : [2],
 	})),
 ] : [];
 

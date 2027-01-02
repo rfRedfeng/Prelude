@@ -25,7 +25,7 @@ test('示波器可独立搜索，目录、预览、五个无源端子和 ERC 属
 	assert.equal(entry.attributes.Designator, 'SC1');
 	assert.equal(entry.attributes.Value, scope.name);
 	assert.equal(entry.value, scope.name);
-	assert.equal(entry.attributes['Cosim Instrument'], scope.model);
+	assert.equal(entry.attributes['Prelude Instrument'], scope.model);
 	assert.equal(entry.attributes['Sim Model'], undefined);
 	assert.notEqual(entry.symbol.uuid, logic.symbolId);
 	const data = await entry.symbol.data.text();

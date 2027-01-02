@@ -421,11 +421,13 @@ test('成包绑定面板在隔离窗口内可独立加载缩放脚本', async ()
 	const html = await zip.file('iframe/bindings.html').async('string');
 	const grip = readFileSync('iframe/sizing.js', 'utf8');
 	assert.ok(html.includes(`<script>${grip}</script>`), '绑定窗口必须内联 sizing.js');
+	assert.doesNotMatch(html, /id="steps"|默认只保存当前实例/);
 	assert.doesNotMatch(html, /\bsrc\s*=\s*["'][^"']*sizing\.js/i);
 });
 
 test('固件浮窗使用私有总线，只提供一个固件日志入口', async () => {
 	const html = await zip.file('iframe/firmware.html').async('string');
+	assert.doesNotMatch(html, /id="steps"|固件仿真步骤/);
 	assert.doesNotMatch(html, /aria-controls="serial"|id="serial"/);
 	assert.match(html, /aria-controls="firmware"/);
 	assert.match(html, /id="logSource"/);

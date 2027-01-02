@@ -69,7 +69,7 @@ test('信号发生器注册 OUT 和 GND，不依赖额外监视符号', () => {
 	assert.deepEqual(entries.filter(row => row[0] === 'ATTR' && row[3] === 'NAME').map(row => row[4]), ['OUT', 'GND']);
 	const attributes = labGenerator.attributes('system');
 	assert.equal(attributes['Sim Model Title'], undefined);
-	assert.equal(attributes['Cosim Device'], 'prelude.signal-generator.v1');
+	assert.equal(attributes['Prelude Device'], 'prelude.signal-generator.v1');
 });
 
 test('传感器及存储器右侧脚名位于框内，脚号留在线侧', async () => {

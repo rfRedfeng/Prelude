@@ -1,7 +1,6 @@
 import type { InstrumentBinding } from './analyzer-device.ts';
 import type { Board } from './board.ts';
 import { isAnalyzer, readAnalyzer } from './analyzer-device.ts';
-import { managed } from './probes.ts';
 import { body } from './registry.ts';
 import { isScope, readScope } from './scope-device.ts';
 
@@ -31,7 +30,7 @@ export async function instruments(parts: ISCH_PrimitiveComponent[], ids: Set<str
 	for (const p of extras) {
 		const props = p.getState_OtherProperty();
 		const ref = p.getState_Designator() || '';
-		if (props?.CosimUID || refs.has(ref))
+		if (refs.has(ref))
 			throw new Error(`${ref} 仪器身份冲突`);
 		refs.add(ref);
 		if (isAnalyzer(p)) {
@@ -56,7 +55,7 @@ export async function instruments(parts: ISCH_PrimitiveComponent[], ids: Set<str
 			else if (kind === 'Scope' && pin.getState_PinNumber() === '5') {
 				returns.add(at);
 			}
-			else if (!managed(p)) {
+			else {
 				tips.push(at);
 			}
 		}

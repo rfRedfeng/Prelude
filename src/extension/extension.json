@@ -44,6 +44,32 @@
 						"registerFn": "clock"
 					},
 					{
+						"id": "preludePage",
+						"title": "原理图",
+						"menuItems": [
+							{
+								"id": "prelude_checkSchematic",
+								"title": "检查原理图",
+								"registerFn": "checkSchematic"
+							},
+							{
+								"id": "prelude_mapDevices",
+								"title": "器件与引脚映射",
+								"registerFn": "mapDevices"
+							},
+							{
+								"id": "prelude_trace",
+								"title": "主控与日志",
+								"registerFn": "trace"
+							},
+							{
+								"id": "prelude_placeSwitch",
+								"title": "放置交互开关",
+								"registerFn": "placeSwitch"
+							}
+						]
+					},
+					{
 						"id": "preludeRun",
 						"title": "运行",
 						"menuItems": [
@@ -73,101 +99,9 @@
 								"registerFn": "step"
 							},
 							{
-								"id": "prelude_toggleCurrent",
-								"title": "开关导线电流动画",
-								"registerFn": "toggleCurrent"
-							}
-						]
-					},
-					{
-						"id": "preludeAnalysis",
-						"title": "仿真分析",
-						"menuItems": [
-							{
-								"id": "prelude_analysisSetup",
-								"title": "模块与测点",
-								"registerFn": "analysisSetup"
-							},
-							{
-								"id": "prelude_analysisStatic",
-								"title": "静态工作点",
-								"registerFn": "analysisStatic"
-							},
-							{
-								"id": "prelude_analysisTransient",
-								"title": "瞬态与波形对比",
-								"registerFn": "analysisTransient"
-							},
-							{
-								"id": "prelude_analysisSweep",
-								"title": "负载、输入与参数扫描",
-								"registerFn": "analysisSweep"
-							},
-							{
-								"id": "prelude_analysisPwm",
-								"title": "PWM 与占空比",
-								"registerFn": "analysisPwm"
-							},
-							{
-								"id": "prelude_analysisPid",
-								"title": "固件 PID 调参",
-								"registerFn": "analysisPid"
-							},
-							{
-								"id": "prelude_pidDevice",
-								"title": "PID 串口调参",
-								"registerFn": "pidDevice"
-							},
-							{
-								"id": "prelude_analysisPlant",
-								"title": "被控对象建模",
-								"registerFn": "analysisPlant"
-							},
-							{
-								"id": "prelude_analysisBus",
-								"title": "通信质量",
-								"registerFn": "analysisBus"
-							},
-							{
-								"id": "prelude_analysisReport",
-								"title": "分析报告与导出",
-								"registerFn": "analysisReport"
-							},
-							{
-								"id": "prelude_analysisOff",
-								"title": "关闭分析并清除数据",
-								"registerFn": "analysisOff"
-							}
-						]
-					},
-					{
-						"id": "preludeExamples",
-						"title": "示例",
-						"menuItems": [
-							{
-								"id": "prelude_placeTemperatureLab",
-								"title": "智能温控灯",
-								"registerFn": "placeTemperatureLab"
-							},
-							{
-								"id": "prelude_placePwmLab",
-								"title": "PWM 与虚拟仪器",
-								"registerFn": "placePwmLab"
-							},
-							{
-								"id": "prelude_placeDisplayLab",
-								"title": "LCD/OLED 双屏",
-								"registerFn": "placeDisplayLab"
-							},
-							{
-								"id": "prelude_placeBusLab",
-								"title": "三总线与 OLED",
-								"registerFn": "placeBusLab"
-							},
-							{
-								"id": "prelude_placeMqttLab",
-								"title": "MQTT 温控灯",
-								"registerFn": "placeMqttLab"
+								"id": "prelude_stop",
+								"title": "释放当前会话",
+								"registerFn": "stop"
 							}
 						]
 					},
@@ -223,39 +157,116 @@
 							},
 							{
 								"id": "prelude_toggleVoltageLabels",
-								"title": "开关原图电压标注",
+								"title": "原图电压标注",
 								"registerFn": "toggleVoltageLabels"
 							},
 							{
 								"id": "prelude_toggleCurrentLabels",
-								"title": "开关原图电流标注",
+								"title": "原图电流标注",
 								"registerFn": "toggleCurrentLabels"
+							},
+							{
+								"id": "prelude_toggleCurrent",
+								"title": "导线电流动画",
+								"registerFn": "toggleCurrent"
 							}
 						]
 					},
 					{
-						"id": "preludePage",
-						"title": "原理图",
+						"id": "preludeAnalysis",
+						"title": "测量与报告",
 						"menuItems": [
 							{
-								"id": "prelude_placeSwitch",
-								"title": "放置交互开关",
-								"registerFn": "placeSwitch"
+								"id": "prelude_analysisSetup",
+								"title": "模块与测点",
+								"registerFn": "analysisSetup"
 							},
 							{
-								"id": "prelude_trace",
-								"title": "主控与日志",
-								"registerFn": "trace"
+								"id": "prelude_analysisStatic",
+								"title": "静态工作点",
+								"registerFn": "analysisStatic"
 							},
 							{
-								"id": "prelude_mapDevices",
-								"title": "器件与引脚映射",
-								"registerFn": "mapDevices"
+								"id": "prelude_analysisTransient",
+								"title": "瞬态与波形对比",
+								"registerFn": "analysisTransient"
 							},
 							{
-								"id": "prelude_stop",
-								"title": "释放当前会话",
-								"registerFn": "stop"
+								"id": "prelude_analysisSweep",
+								"title": "负载、输入与参数扫描",
+								"registerFn": "analysisSweep"
+							},
+							{
+								"id": "prelude_analysisPwm",
+								"title": "PWM 与占空比",
+								"registerFn": "analysisPwm"
+							},
+							{
+								"id": "prelude_analysisBus",
+								"title": "通信质量",
+								"registerFn": "analysisBus"
+							},
+							{
+								"id": "prelude_analysisReport",
+								"title": "分析报告与导出",
+								"registerFn": "analysisReport"
+							},
+							{
+								"id": "prelude_analysisOff",
+								"title": "关闭分析并清除数据",
+								"registerFn": "analysisOff"
+							}
+						]
+					},
+					{
+						"id": "preludeControl",
+						"title": "控制与调参",
+						"menuItems": [
+							{
+								"id": "prelude_analysisPlant",
+								"title": "被控对象建模",
+								"registerFn": "analysisPlant"
+							},
+							{
+								"id": "prelude_analysisPid",
+								"title": "固件 PID 调参",
+								"registerFn": "analysisPid"
+							},
+							{
+								"id": "prelude_pidDevice",
+								"title": "PID 串口调参",
+								"registerFn": "pidDevice"
+							}
+						]
+					},
+					{
+						"id": "preludeExamples",
+						"title": "示例",
+						"menuItems": [
+							{
+								"id": "prelude_placeTemperatureLab",
+								"title": "智能温控灯",
+								"registerFn": "placeTemperatureLab"
+							},
+							{
+								"id": "prelude_placePwmLab",
+								"title": "PWM 与虚拟仪器",
+								"registerFn": "placePwmLab"
+							},
+							{
+								"id": "prelude_placeDisplayLab",
+								"title": "LCD/OLED 双屏",
+								"registerFn": "placeDisplayLab"
+							},
+							{
+								"id": "prelude_placeBusLab",
+								"title": "三总线与 OLED",
+								"registerFn": "placeBusLab"
+							},
+							{
+								"id": "prelude_placeMqttLab",
+								"title": "MQTT 温控灯",
+								"registerFn": "placeMqttLab"
 							}
 						]
 					},

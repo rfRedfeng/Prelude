@@ -144,6 +144,10 @@ export class Controller {
 	private readonly firmware: FirmwareBank;
 	private mqtt = new MqttPanel();
 	private com = new ComPanel();
+	imagesForCheck(tab: string) {
+		return !this.disposed && this.native?.map.target === tab ? this.firmware.imagesForCheck() : undefined;
+	}
+
 	private get image() {
 		return this.native && this.firmware.images.get(this.native.board.mcu.uid);
 	}

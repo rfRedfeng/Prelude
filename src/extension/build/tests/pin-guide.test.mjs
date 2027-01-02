@@ -71,7 +71,7 @@ function host() {
 
 test('未接线也可查看全部主控、传感器和仪器，按当前图符脚号显示，不预选固件用途', async () => {
 	const h = host();
-	assert.equal(h.catalogue.length, 368);
+	assert.equal(h.catalogue.length, 370);
 	for (const part of h.catalogue) {
 		h.select(part);
 		assert.ok(await h.show('selected'), part.name);

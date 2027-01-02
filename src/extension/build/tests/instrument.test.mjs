@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readAnalyzer, restoreAnalyzerValue } from '../../src/analyzer-device.ts';
+import { readAnalyzer } from '../../src/analyzer-device.ts';
 import { defaults } from '../../src/circuit.ts';
 import { InstrumentLibrary, instrumentProperties, lab, logic } from '../../src/instrument-library.ts';
 import { instrumentWires, matchesMeterLeads } from '../../src/instrument-wires.ts';
@@ -41,7 +41,7 @@ test('插件自带独立符号和器件，搜索、预览、按 ID 获取都来�
 	const entry = await device.getDetail(list.lists[0].uuid);
 	const item = await symbol.getDetail(entry.symbol.uuid);
 	assert.equal(item.name, entry.name);
-	assert.equal(entry.attributes['Cosim Instrument'], logic.model);
+	assert.equal(entry.attributes['Prelude Instrument'], logic.model);
 	assert.equal(entry.attributes.Value, logic.name);
 	assert.equal(await symbol.getDetail('unknown'), undefined);
 	assert.equal(await item.data.text(), await entry.symbol.data.text());
@@ -109,7 +109,7 @@ test('启动和菜单在不同上下文中共用同一次扩展库注册，目�
 		for (const name of ['仪器仪表', '主控 · 完整封装', '主控 · ESP 虚拟转接', '传感器', '通信', '存储器', '显示屏'])
 			assert.ok(categories.includes(name), name);
 		assert.equal((await provider.getList({ query: { classification: ['其他'] } })).count, 0);
-		const list = await provider.getList({ query: { classification: ['仪器仪表'], wd: 'LA1' } });
+		const list = await provider.getList({ query: { classification: ['仪器仪表'], wd: 'LA4' } });
 		assert.equal(list.count, 1);
 		assert.deepEqual(list.lists[0].classification, ['仪器仪表']);
 	}
@@ -131,31 +131,6 @@ test('启动和菜单在不同上下文中共用同一次扩展库注册，目�
 	});
 	assert.equal(meter.ref, 'LA9');
 	assert.deepEqual(meter.pins.map(p => p.channel), ['GND', 'D0', 'D1', 'D2', 'D3']);
-	const legacy = { ...item.attributes, Value: '', user: 'preserve' };
-	const p = {
-		getState_PrimitiveId: () => 'instrument',
-		getState_Designator: () => 'LA9',
-		getState_OtherProperty: () => ({ ...legacy }),
-	};
-	let writes = 0;
-	globalThis.eda.sch_PrimitiveComponent.get = async id => id === 'instrument' && p;
-	globalThis.eda.sch_PrimitiveComponent.modify = async (id, delta) => {
-		assert.equal(id, 'instrument');
-		assert.deepEqual(delta, { otherProperty: { ...legacy, Value: logic.name } });
-		writes++;
-		Object.assign(legacy, delta.otherProperty);
-		return p;
-	};
-	await assert.rejects(restoreAnalyzerValue([p], async () => {
-		throw new Error('图页已切换');
-	}), /图页/);
-	assert.equal(writes, 0);
-	await restoreAnalyzerValue([p], async () => {});
-	assert.deepEqual(legacy, { ...item.attributes, user: 'preserve' });
-	await restoreAnalyzerValue([p], async () => {});
-	legacy.Value = '手工型号';
-	await restoreAnalyzerValue([p], async () => {});
-	assert.equal(writes, 1);
 });
 
 test('同一目录列出后续注册的仪器，新条目不会继承逻辑分析仪的模型', async () => {
@@ -175,7 +150,7 @@ test('同一目录列出后续注册的仪器，新条目不会继承逻辑分�
 	const list = await device.getList({ query: { classification: ['仪器仪表'] } });
 	assert.deepEqual(list.lists.map(entry => entry.value).sort(), [logic.name, spec.name, '信号发生器'].sort());
 	const item = await device.getDetail(spec.deviceId);
-	assert.equal(item.attributes['Cosim Instrument'], spec.model);
+	assert.equal(item.attributes['Prelude Instrument'], spec.model);
 	assert.equal(item.attributes['Sim Model'], undefined);
 });
 

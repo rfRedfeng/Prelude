@@ -70,6 +70,9 @@ export function placeLogic() {
 	return placeInstrument(logic);
 }
 
+export function checkSchematic() {
+	return eda.sys_MessageBus.publish(labTopic, 'checkSchematic');
+}
 export function mapDevices() {
 	return dispatch('map');
 }
@@ -128,5 +131,5 @@ export function analysisBus() { return dispatch('analysisBus'); }
 export function analysisReport() { return dispatch('analysisReport'); }
 export function analysisOff() { return dispatch('analysisOff'); }
 export function about() {
-	return info('双击主控选择固件，用「Prelude → 联算控制条」开始、暂停或停止。双击器件查看日志、屏幕或仪器。\n教程 ' + extensionConfig.homepage, 'Prelude v' + extensionConfig.version);
+	return info('普通原理图联合仿真\n教程 ' + extensionConfig.homepage, 'Prelude v' + extensionConfig.version);
 }

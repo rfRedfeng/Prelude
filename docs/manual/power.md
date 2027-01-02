@@ -141,7 +141,7 @@ USB-C 可选 5 V，也可假定已经协商到 9、15、20 V。模型不执行 C
 
 F429 的 ADC1 外部通道 0～7 对应 PA0～PA7，8～9 对应 PB0～PB1，10～15 对应 PC0～PC5。当前实现为单通道、软件触发的 12 位常规转换，按本次供电电压量化。启动转换时取已求解的电压，按采样周期和转换周期产生完成标志。未实现外部通道扫描、ADC DMA 或真实采样电容。可查阅 [ST RM0090](https://www.st.com/resource/en/reference_manual/dm00031020-stm32f405415-stm32f407417-stm32f427437-and-stm32f429439-advanced-arm-based-32-bit-mcus-stmicroelectronics.pdf) 和 [F429 数据手册](https://www.st.com/resource/en/datasheet/stm32f429ng.pdf)。
 
-用[仿真分析](analysis.md)扫描负载和输入，或按[固件调参教程](pid-firmware.md)保留同工况基线，比较两次响应。
+用[测量与报告](analysis.md)扫描负载和输入，或按[固件调参教程](pid-firmware.md)保留同工况基线，比较两次响应。
 
 ### 从源码复验
 

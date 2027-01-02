@@ -1,8 +1,6 @@
 import type { Board } from './board.ts';
 import type { Clip } from './signals/recorder.ts';
 import { definition } from './registry.ts';
-const tag = 'Cosim Analyzer';
-const owner = 'LA1';
 
 export interface Terminal {
 	id: string;
@@ -32,8 +30,4 @@ export function terminals(board: Board, source: Board) {
 		}
 	}
 	return points;
-}
-
-export function managed(p: ISCH_PrimitiveComponent) {
-	return p.getState_OtherProperty()?.[tag] === owner;
 }

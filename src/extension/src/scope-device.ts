@@ -1,9 +1,7 @@
 import type { AnalyzerBody } from './analyzer-device.ts';
 import { channels, instrumentKey } from './analyzer-device.ts';
-import { isInstrumentPort, scope } from './instrument-library.ts';
-import { body } from './registry.ts';
+import { scope } from './instrument-library.ts';
 
-// Accept legacy probe metadata on imported symbols, never require it on new drawings.
 export function isScope(item: ISCH_PrimitiveComponent) {
 	return item.getState_OtherProperty()?.[instrumentKey] === scope.model;
 }
@@ -12,8 +10,8 @@ export async function readScope(item: ISCH_PrimitiveComponent): Promise<Analyzer
 	const attrs = item.getState_OtherProperty();
 	const ref = item.getState_Designator() ?? '';
 	const id = item.getState_PrimitiveId();
-	if (!isScope(item) || !/^SC[1-9]\d*$/.test(ref) || !attrs || !isInstrumentPort(scope, attrs['Cosim Port'])
-		|| (attrs['Sim Model'] && (attrs['Sim Model'] !== body('probe').uuid || attrs['Sim Model Title'] !== 'PRV'))) {
+	if (!isScope(item) || !/^SC[1-9]\d*$/.test(ref) || !attrs || attrs['Prelude Port'] !== scope.name
+		|| attrs['Sim Model']) {
 		throw new Error(`${ref} 示波器身份或仿真模型无效`);
 	}
 	const actual = await eda.sch_PrimitiveComponent.getAllPinsByPrimitiveId(id);
@@ -29,5 +27,5 @@ export async function readScope(item: ISCH_PrimitiveComponent): Promise<Analyzer
 	});
 	if (new Set(pins.map(p => `${p.x},${p.y}`)).size !== pins.length)
 		throw new Error(`${ref} 示波器端子重叠`);
-	return { id, ref, header: false, pins };
+	return { id, ref, pins };
 }

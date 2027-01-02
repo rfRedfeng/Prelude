@@ -27,14 +27,6 @@ svg{color:var(--blue);flex-shrink:0}
 #chip{overflow-wrap:anywhere}
 .controller #status{display:flex;align-items:center;gap:5px}
 .controller #status:before,.dot{content:"";display:inline-block;border-radius:50%;width:6px;height:6px;background:currentColor}
-#steps{display:flex;align-items:center;justify-content:space-between;gap:3px;list-style:none;margin:8px 0;padding:0;color:var(--muted);font-size:11px}
-#steps li{display:flex;align-items:center;gap:4px;white-space:nowrap}
-#steps li+li{flex:1}
-#steps li+li:before{content:"";height:1px;flex:1;background:#58616a}
-#steps b{display:grid;place-items:center;width:16px;height:16px;border-radius:50%;background:#22272d;font:600 11px "Segoe UI",sans-serif}
-#steps [aria-current]{color:#a5d6ff}
-#steps [aria-current] b{background:#1474c2;color:white}
-#steps .done b{background:#234f46;color:#73efca}
 #targetRow{margin:5px 0;gap:8px;align-items:center;font-size:11px}
 #targetRow span{min-width:0;flex:1;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 #map{height:25px;padding:0 8px;color:#98d2ff;background:#23384a;border-color:#446783}
@@ -69,7 +61,7 @@ svg{color:var(--blue);flex-shrink:0}
 #flashMessage[data-ok=true]{color:var(--green)}
 #flashMessage:empty{display:none}
 body:not(.controller) #flash{display:none}
-.controller header:has(#flash[open]:not([hidden])) :is(#steps,#targetRow,#file,#tip:not(.blocked),#firmwareSummary){display:none}
+.controller header:has(#flash[open]:not([hidden])) :is(#targetRow,#file,#tip:not(.blocked),#firmwareSummary){display:none}
 .controller header:has(#flash[open]:not([hidden])){overflow:auto;max-height:calc(100vh - 82px);scrollbar-width:thin}
 #selectFile #local{flex:1.3}
 #local{background:#1377d1;border-color:#248beb;color:white;font-weight:600}
@@ -148,13 +140,13 @@ body.logOnly #idfRows{font-size:13px;padding:10px 12px}
  body.logOnly #logNote{padding:0}
 }
 @media(max-height:520px){
- .controller:has(#firmware:not([hidden])) header :is(#steps,#targetRow,#tip:not(.blocked),#file,#firmwareSummary){display:none}
+ .controller:has(#firmware:not([hidden])) header :is(#targetRow,#tip:not(.blocked),#file,#firmwareSummary){display:none}
 }
 @media(max-height:410px){
  .controller:has(#firmware:not([hidden])) header :is(#selectFile,#flash,#transport){display:none}
 }
 #io small,#routes small{display:block;overflow-wrap:anywhere}#routes{margin-bottom:8px}#routes b{color:#95d0ff}#io td:first-child{max-width:155px;overflow-wrap:anywhere}#idfFile{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-body:not(.controller) :is(nav,#file,#steps,header .controls,footer button),body:not(.controller) main>section[role=tabpanel],body.controller #instance,body:not(.analyzer) #scope,body.analyzer #instance{display:none!important}
+body:not(.controller) :is(nav,#file,header .controls,footer button),body:not(.controller) main>section[role=tabpanel],body.controller #instance,body:not(.analyzer) #scope,body.analyzer #instance{display:none!important}
 .pinRemove{flex:none;font-size:14px;padding:0 3px;color:#bfcedd;border-color:transparent;background:transparent;line-height:17px}
 .pinRemove:hover{color:#fff;background:#505e6a}
 #pinsHint{display:block;margin:6px 0 10px}
@@ -256,7 +248,7 @@ body.sensor #instance{padding:7px 9px}
  .controller header{padding:6px 9px}
  .controller section{padding:6px 9px}
  .controller nav button,.controller footer{padding-top:4px;padding-bottom:4px}
- .controller #steps,.controller #file,.controller #tip{margin:4px 0}
+ .controller #file,.controller #tip{margin:4px 0}
  .controller #tip{font-size:11px}
  .controller .pad{padding:4px 5px}
  .controller footer .muted{display:flex;align-items:center;flex-wrap:wrap;column-gap:4px}
@@ -265,7 +257,6 @@ body.sensor #instance{padding:7px 9px}
  .controller #idfRows{min-height:60px}
 }
 @media(max-width:315px){.controller #file,.controller #local,.controller .controls{font-size:11px}.controller .pad{padding:4px 5px}}
-@media(max-height:345px){.controller #steps{display:none}}
 /* The debugger is another view of this controller's paused simulation. */
 nav{overflow-x:auto;scrollbar-width:thin}
 #debug{user-select:text}
@@ -299,7 +290,6 @@ nav{overflow-x:auto;scrollbar-width:thin}
  <div class="row between"><div class="row" id="chipRow">
  <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 1v4m6-4v4M9 19v4m6-4v4M1 9h4m-4 6h4m14-6h4m-4 6h4M9 9h6v6H9z"/></svg>
  <strong id="chip">器件</strong><button id="pinGuide" hidden title="引脚与接线" aria-label="引脚与接线">ⓘ</button><button id="deviceConfig" hidden>仿真设置</button></div><span id="status" role="status">正在连接</span></div>
- <ol id="steps" aria-label="固件仿真步骤" hidden><li><b>1</b>导入固件</li><li><b>2</b>开始仿真</li><li><b>3</b>观察结果</li></ol>
  <div class="row controls" id="targetRow" hidden><span class="muted" id="originChip"></span><button id="map" disabled>更换主控 / 引脚</button></div>
  <div class="row controls" id="runActions" hidden>
   <button id="startPrelude" title="点一次，在 Prelude 中同时运行固件和电路仿真">开始</button><button id="pausePrelude">暂停</button>
@@ -1382,15 +1372,7 @@ function guide(s){
  $('stopPrelude').disabled=!s.hostActive;
  const running=s.phase==='running'||s.phase==='paused';
  const locked=s.connected||(s.integrated&&s.hostActive);
- const stage=running&&(s.us>0||s.debug)?2:s.file?1:0;
- $('steps').hidden=!s.integrated||blocked;
- $('steps').children[1].lastChild.textContent=s.debugEnabled?'运行或调试':'开始仿真';
  $('tip').classList.toggle('blocked',!!(blocked||s.fault||s.stalled||(s.hostActive&&!s.coupled)));
- for(const [i,step] of [...$('steps').children].entries()){
-  step.classList.toggle('done',i<stage);
-  if(i===stage)step.setAttribute('aria-current','step');
-  else step.removeAttribute('aria-current');
- }
  $('targetRow').hidden=!s.integrated;
  $('map').hidden=!!s.direct;
  $('map').disabled=locked||running||!!s.direct;

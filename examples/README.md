@@ -2,6 +2,8 @@
 
 安装 [Prelude](../docs/manual/quickstart.md) 后即可体验四个配套工程。在空白原理图从「Prelude → 示例」放置下表对应电路，会自动绑定配套程序，无需安装开发工具。需要保留原有布局时可分别导入 `.epro2`，每份都带有原理图及工程库。
 
+**[下载 v1.0.0 配套工程与固件](https://github.com/rfRedfeng/Prelude/releases/download/v1.0.0/Prelude-v1.0.0-examples.zip)**　02 至 04 使用新版 Prelude 器件和仪器标识。请搭配同批安装包和配套工程，旧图处理见[兼容性说明](../docs/manual/compatibility.md#从早期开发版升级)。从零搭电路可看[手绘接线和原理图检查](../docs/manual/schematic.md)。
+
 | 工程文件 | 「Prelude → 示例」菜单项 | 配套压缩包 `firmware/` 中的文件 | 实验步骤 |
 | --- | --- | --- | --- |
 | [Prelude-01.epro2](01-Temperature-LED/Prelude-01.epro2) | 智能温控灯 | `thermal.bin` | [设置温度，观察回差，排查错接线](01-Temperature-LED/README.md) |

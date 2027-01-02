@@ -77,6 +77,17 @@ export class FirmwareBank {
 
 	get images(): ReadonlyMap<string, Image> { return this.files; }
 
+	// Only images with the same project, page, UID and hardware can match
+	// the freshly parsed drawing. Include loaded images even if disk access changed.
+	imagesForCheck() {
+		const records = new Map(this.tabImages);
+		for (const [uid, image] of [...this.files, ...this.inactive]) {
+			const key = this.keys.get(uid);
+			if (key) records.set(key, image);
+		}
+		return records;
+	}
+
 	prepare(board: Board, scope?: FlashScope) {
 		const next = new Map<string, string>();
 		const keys = new Map<string, string>();

@@ -1,3 +1,4 @@
+import { displayLayout } from '../../src/display-layout.ts';
 import { labNetwork } from '../../src/lab-network.ts';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -81,7 +82,7 @@ function host(fault = '') {
 			}
 			if (fault === 'mixed' || fault === 'conflict' || fault === 'unknown') {
 				for (const [id, part] of Object.entries(components)) {
-					if (part.props['Cosim Device']) {
+					if (part.props['Prelude Device']) {
 						if (fault === 'unknown') parts.get(id).OtherProperty = {};
 						delete components[id];
 					}
@@ -179,7 +180,7 @@ for (const id of ['thermal', 'pwm', 'displays', 'buses']) {
 			const { board } = view;
 			assert.ok(board.parts.some(p => p.ref === 'FL1'));
 			const mqtt = board.parts.find(p => p.ref === 'MQ1');
-			assert.equal(mqtt.profile, 'cosim.mqtt-uart.v1');
+			assert.equal(mqtt.profile, 'prelude.mqtt-uart.v1');
 			assert.equal(mqtt.nets[3], board.mcu.nets[99]); // PA9 → RX
 			assert.notEqual(mqtt.nets[3], mqtt.nets[4]);
 			const pull = board.resistors.find(p => p.ref === 'R7');
@@ -187,7 +188,17 @@ for (const id of ['thermal', 'pwm', 'displays', 'buses']) {
 		}
 		for (const meter of view.instruments)
 			assert.ok(meter.clips.length >= 2, meter.body.ref + ' 至少接入两路');
-		if (id === 'displays') assert.ok(view.board.parts.some(p => p.ref === 'LCD1'));
+		if (id === 'displays') {
+			const { board } = view;
+			const placement = displayLayout(board);
+			const [sda, scl] = board.mcu.nets.slice(3, 5);
+			assert.ok(sda && scl && sda !== scl && !sda.startsWith('\0') && !scl.startsWith('\0'));
+			for (const ref of ['OLED1', 'LCD1']) {
+				const panel = board.parts.find(p => p.ref === ref);
+				assert.deepEqual(panel.nets.slice(1), ['GND', '3V3', scl, sda], ref + ' 供电及共享总线');
+				assert.ok(placement.get(panel.uid)?.anchor, ref + ' 紧凑符号可在原图绘制完整画面');
+			}
+		}
 		await assert.rejects(h.run(id), /空白/);
 		assert.deepEqual(h.count(), before);
 	});

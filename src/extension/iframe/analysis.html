@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Prelude · 仿真分析</title>
+<title>Prelude · 测量与报告</title>
 <style>
 *{box-sizing:border-box}body{margin:0;color:#e2eaf2;background:#20252c;font:13px/1.55 "Microsoft YaHei UI",system-ui,sans-serif;color-scheme:dark;--line:#3d4652;--mint:#56debd;--dim:#a7b6c6}
 button,input,select{color:inherit;font:inherit;border-radius:5px;padding:5px 8px;border:1px solid #526172;background:#343f4c;max-width:100%;min-width:0}
@@ -418,7 +418,7 @@ const sub=bus.subscribe(channel,s=>{
 function poll(){
  if(document.hidden)return;
  if(busy&&pendingOp==='poll'&&Date.now()-pending>4000)
-  waitForPage('未收到原理图响应，读数可能已过期。请回到原图，仍未恢复时重新打开「Prelude → 仿真分析」。');
+  waitForPage('未收到原理图响应，读数可能已过期。请回到原图，仍未恢复时从 Prelude 菜单重新打开当前工具。');
  if(busy&&pendingOp!=='poll'&&Date.now()-pending>15000)
   waitForPage('操作尚未返回，请等待读数恢复并核对已生效的参数，避免重复提交。');
  if(!busy||Date.now()-pending>15000)send('poll');

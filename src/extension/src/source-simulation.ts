@@ -72,7 +72,7 @@ async function includeVirtualParts(raw: Awaited<ReturnType<typeof readRawPage>>,
 		const props = item.getState_OtherProperty() ?? {};
 		const uuid = item.getState_Component?.()?.uuid;
 		const spec = labParts.find(p => p.model === props[labKey] && String(props[labVersion]) === String(definition(p.model).version)
-			&& (p.deviceId === uuid || props['Cosim Library'] === '扩展库'));
+			&& (p.deviceId === uuid || props['Prelude Library'] === '扩展库'));
 		const kind = systemParts.get(String(props['Sim Model']))?.title;
 		const systemId = { Resistor: 'R', LED: 'LED', SPST: 'SW', Rail: 'V', Ground: 'G' } as const;
 		const system = !!kind && kind === props['Sim Model Title'] && Object.hasOwn(systemId, kind)
@@ -193,7 +193,7 @@ export async function readSourceSimulation(page: SourcePage) {
 		}
 		const spec = labParts.find(candidate => candidate.model === props[labKey]
 			&& (candidate.deviceId === item.getState_Component()?.uuid
-				|| (props['Cosim Library'] === '扩展库'
+				|| (props['Prelude Library'] === '扩展库'
 					&& candidate.pins.length === symbol.pins.length && candidate.pins.every(p => symbol.pins.some(s => s.number === p.number)
 						&& Object.values(component.pinInfoMap).some(pin => String(pin.number) === p.number && pin.name === p.name)))));
 		if (spec && String(props[labVersion]) === String(definition(spec.model).version)) {

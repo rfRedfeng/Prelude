@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { lab, logic, scope, instrumentProperties } from '../../src/instrument-library.ts';
 import { labParts } from '../../src/lab-parts.ts';
-import { readAnalyzer, restoreAnalyzerValue } from '../../src/analyzer-device.ts';
+import { readAnalyzer } from '../../src/analyzer-device.ts';
 import { readScope } from '../../src/scope-device.ts';
 
 test('Prelude 器件与符号的公开名称、标签、属性搜索和分页一致', async () => {
@@ -42,7 +42,7 @@ test('Prelude 器件与符号的公开名称、标签、属性搜索和分页一
 	assert.equal((await device.getList({ query: { attributes: { ...attrs, 接口类型: 'SPI' } } })).count, 0);
 });
 
-test('新工程放置使用 Prelude 名称，旧 LA4/SC4 端口与 C138801 转接仍能读回', async (t) => {
+test('仪器仅接受当前库的名称和端子，旧库标识与转接头不能冒充仪器', async (t) => {
 	const { device, symbol } = lab.providers('system');
 	const saved = globalThis.eda;
 	t.after(() => { globalThis.eda = saved; });
@@ -52,11 +52,11 @@ test('新工程放置使用 Prelude 名称，旧 LA4/SC4 端口与 C138801 转�
 	]) {
 		const row = await device.getDetail(spec.deviceId);
 		assert.equal(row.name, label);
-		assert.equal(row.attributes.Value, row.attributes['Cosim Port']);
+		assert.equal(row.attributes.Value, row.attributes['Prelude Port']);
 		assert.equal(row.attributes.Value, label);
-		assert.equal((await device.getDetail(alias)).uuid, spec.deviceId);
-		assert.equal((await symbol.getDetail(alias)).uuid, spec.symbolId);
-		assert.equal((await device.getList({ query: { listByTitles: [alias] } })).count, 1);
+		assert.equal(await device.getDetail(alias), undefined);
+		assert.equal(await symbol.getDetail(alias), undefined);
+		assert.equal((await device.getList({ query: { listByTitles: [alias] } })).count, 0);
 		const source = await row.symbol.data.text();
 		assert.ok(source.includes(label + '.1'));
 		assert.ok(!source.includes(alias));
@@ -72,21 +72,26 @@ test('新工程放置使用 Prelude 名称，旧 LA4/SC4 端口与 C138801 转�
 				getState_X: () => x, getState_Y: () => y,
 			})),
 			get: () => component,
-			modify: (_, patch) => { Object.assign(props, patch.otherProperty); return component; },
 		} };
-		const expected = await read(component);
-		props['Cosim Port'] = alias;
-		props.Value = alias;
-		assert.deepEqual(await read(component), expected);
-		if (spec === logic) {
-			props.Value = '';
-			await restoreAnalyzerValue([component], async () => {});
-			assert.equal(props.Value, alias);
-			assert.equal(props['Cosim Port'], alias);
-			props['Cosim Port'] = 'C138801';
-			assert.equal((await read(component)).header, true);
+		assert.equal((await read(component)).pins.length, 5);
+		for (const invalid of [alias, 'C138801', spec === logic ? scope.name : logic.name]) {
+			props['Prelude Port'] = invalid;
+			await assert.rejects(read(component), /身份/);
 		}
-		props['Cosim Port'] = spec === logic ? 'EDA-Cosim-SC4-v1' : 'EDA-Cosim-LA4-v1';
-		await assert.rejects(read(component), /身份/);
+	}
+});
+
+test('器件和符号同序，基础回路在首页，LED、OLED、按钮与输入电源可直接检索', async () => {
+	const { device, symbol } = lab.providers();
+	for (const provider of [device, symbol]) {
+		const list = await provider.getList({pageSize:20});
+		assert.deepEqual(list.lists.slice(0,3).map(p => p.name), ['Prelude 电阻','Prelude 绿光 LED','Prelude 交互开关']);
+		assert.ok(list.lists.every(p => !p.classification[0].includes('调试')));
+		const order = (await provider.getClassificationTree()).map(c=>c.name);
+		assert.deepEqual(order.slice(0,3), ['基础电路','电源','主控 · 完整封装']);
+		for (const [wd, name] of [['LED','绿光 LED'], ['oled','SSD1306 OLED 128×64'], ['按钮','交互开关'], ['直流电源','DC IN']]) {
+			const rows = await provider.getList({query:{wd}});
+			assert.deepEqual(rows.lists.map(p=>p.name), ['Prelude '+name]);
+		}
 	}
 });

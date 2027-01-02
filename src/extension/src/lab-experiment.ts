@@ -303,7 +303,7 @@ async function readSheetSnapshot() {
 		const pads = await api.getAllPinsByPrimitiveId(id) ?? [];
 		for (const p of pads)
 			pinsByEndpoint.set(`${ref}.${String(p.getState_PinNumber())}`, [p.getState_X(), p.getState_Y()]);
-		const spec = labParts.find(s => s.model === props['Cosim Device']);
+		const spec = labParts.find(s => s.model === props['Prelude Device']);
 		const model = spec?.model ?? String(props['Sim Model Title'] ?? props['Sim Model'] ?? '');
 		versionParts.push({
 			id,

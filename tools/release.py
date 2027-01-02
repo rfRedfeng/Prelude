@@ -41,6 +41,7 @@ def source():
     require("Prelude → 示例" in (EXT / "README.md").read_text(), "上架说明缺少示例入口")
     require("#嘉立创EDA AI生态热身赛" in (ROOT / "README.md").read_text(), "仓库缺少参赛话题")
     ids = set()
+    functions = set()
     def visit(item):
         require(not re.search("嵌入式仿真|转仿真|仿真页|转换|SimulIDE", item["title"], re.I), "菜单仍含旧版转换入口")
         require(item["id"] not in ids and item["id"].startswith("prelude"), "菜单标识重复或缺少命名空间")
@@ -49,6 +50,8 @@ def source():
             for sub in item["menuItems"]:
                 visit(sub)
         else:
+            require(item["registerFn"] not in functions, "菜单动作重复")
+            functions.add(item["registerFn"])
             require(re.fullmatch("[a-zA-Z][a-zA-Z0-9]*", item["registerFn"]), "无效菜单入口")
     require(set(m["headerMenus"]) == {"sch"}, "只允许普通原理图菜单")
     require(len(m["headerMenus"]["sch"]) == 1, "普通原理图只能注册一个 Prelude 菜单")
@@ -56,15 +59,18 @@ def source():
     require(group["title"] == "Prelude" and group["id"] == "preludeSource", "请核对 Prelude 菜单及其标识")
     visit(group)
     required = {"showLaws", "showVoltage", "showCurrent", "showPower", "quickProbe", "pidDevice", "clock", "toggleCurrent", "placeSwitch", "startPrelude", "pausePrelude", "resumePrelude", "stopPrelude"}
-    circuit = next((item for item in group["menuItems"] if item["id"] == "preludeCircuitAnalysis"), {})
-    circuit_entries = ["showLaws", "showVoltage", "showCurrent", "showPower", "toggleVoltageLabels", "toggleCurrentLabels"]
-    require(circuit.get("title") == "电路分析" and [item.get("registerFn") for item in circuit.get("menuItems", [])] == circuit_entries,
-            "请核对电路分析菜单、分布和原图标注入口")
-    analysis = next((item for item in group["menuItems"] if item["id"] == "preludeAnalysis"), {})
-    entries = ["analysis" + key.capitalize() for key in ("setup", *ANALYSIS, "off")]
-    entries.insert(entries.index("analysisPid") + 1, "pidDevice")
-    require([item.get("registerFn") for item in analysis.get("menuItems", [])] == entries, "请核对仿真分析和串口调参入口")
-    functions = set(re.findall(r'"registerFn":\s*"([A-Za-z0-9]+)"', json.dumps(group)))
+    groups = {item["id"]: item for item in group["menuItems"]}
+    def check_group(key, title, entries):
+        item = groups.get(key, {})
+        require(item.get("title") == title and [sub.get("registerFn") for sub in item.get("menuItems", [])] == entries,
+                f"请核对「{title}」菜单及动作")
+    check_group("preludePage", "原理图", ["checkSchematic", "mapDevices", "trace", "placeSwitch"])
+    check_group("preludeRun", "运行", ["startPrelude", "pausePrelude", "resumePrelude", "stopPrelude", "step", "stop"])
+    check_group("preludeCircuitAnalysis", "电路分析", ["showLaws", "showVoltage", "showCurrent", "showPower",
+                                                   "toggleVoltageLabels", "toggleCurrentLabels", "toggleCurrent"])
+    measurements = [name for name in ANALYSIS if name not in ("pid", "plant")]
+    check_group("preludeAnalysis", "测量与报告", ["analysis" + key.capitalize() for key in ("setup", *measurements, "off")])
+    check_group("preludeControl", "控制与调参", ["analysisPlant", "analysisPid", "pidDevice"])
     require(required <= functions and not {"convertSheet", "stageSheet"} & functions, "请检查原理图控制菜单")
     return version, m
 
@@ -152,6 +158,13 @@ def check(package, profile, version, manifest):
         for name in ("Rust-NOTICES.txt", "ESP-PROTOCOL-NOTICES.txt", "SDK-LICENSE.txt"):
             require(z.read("licenses/" + name), "声明缺失 " + name)
         code = z.read("dist/index.js")
+        layout = z.read("dist/example-layouts.json")
+        for blob in (code, layout):
+            require(not re.search(rb"Cosim (?:Device|Instrument|Library|Port)|EDA-Cosim-(?:LA|SC)4|cosim\.(?:mqtt|com)-uart\.v1", blob),
+                    "包内仍有旧版器件库标识")
+        require(all(key in code for key in (b"Prelude Device", b"Prelude Instrument", b"Prelude Library",
+                                           b"prelude.mqtt-uart.v1", b"prelude.com-uart.v1", b"checkSchematic")),
+                "新版器件、连接器或原理图检查入口缺失")
         old_title = "嵌入式仿真"
         require(old_title.encode() not in code and json.dumps(old_title)[1:-1].encode() not in code.lower(),
                 "入口仍带有旧版菜单名称")
