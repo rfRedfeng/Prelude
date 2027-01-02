@@ -1,4 +1,5 @@
 import type { Request } from './automation.ts';
+import type { Image } from './firmware.ts';
 import type { Command } from './controller.ts';
 import type { SchematicPage } from './schematic-page.ts';
 import { PROTOCOL_VERSION, status } from './automation.ts';
@@ -21,6 +22,8 @@ export const labTopic = 'prelude-lab-command-v1';
 // context. The editor may deliver a selection and a command simultaneously.
 export class LabSession {
 	private owner?: Controller;
+	// Keep only volatile firmware for open tabs, never an inactive solver or MCU.
+	private readonly tabImages = new Map<string, Map<string, Image>>();
 	private pending?: Promise<Controller>;
 	private busy = false;
 
@@ -35,9 +38,13 @@ export class LabSession {
 	private async attach(view: SchematicPage) {
 		if (eda.sch_Event.isEventListenerAlreadyExist(tag))
 			throw new Error('请先解除上一图页的仿真会话');
+		const tab = view.map.target;
+		const images = this.tabImages.get(tab) ?? new Map<string, Image>();
+		this.tabImages.set(tab, images);
 		const controller = new Controller(() => {
 			if (this.owner === controller) this.owner = undefined;
-		});
+			if (!images.size && this.tabImages.get(tab) === images) this.tabImages.delete(tab);
+		}, images);
 		try {
 			await controller.attachLab(view);
 			this.owner = controller;
@@ -61,7 +68,7 @@ export class LabSession {
 		const stale = this.owner;
 		if (stale && !stale.disposed) {
 			if (await stale.stillHere() && !stale.disposed) return stale;
-			await stale.enqueue(() => stale.dispose());
+			await stale.enqueue(() => stale.dispose('leave-tab'));
 		}
 		return this.attach(await openSourceSimulation(await readPage()));
 	}
@@ -153,8 +160,10 @@ export class LabSession {
 		// Closing the last schematic tab tears the editor down before
 		// primitive queries are usable again. Retire its owner on CLOSE.
 		eda.dmt_Event?.addEditorTabEventListener?.('prelude-lab-tab', 'close' as EDMT_EditorTabEventType, (_, tab) => {
+			if (!tab?.tabId) return;
+			this.tabImages.delete(tab.tabId);
 			const session = this.owner;
-			if (!session || session.disposed || !tab?.tabId || session.native?.map.target !== tab.tabId)
+			if (!session || session.disposed || session.native?.map.target !== tab.tabId)
 				return;
 			session.cancelProgress();
 			return session.enqueue(() => session.dispose());

@@ -136,7 +136,7 @@ async function integratedHost() {
 		const register = (id, _, fn) => listeners.set(id, fn);
 		const sdk = {
 			dmt_Project: { getCurrentProjectInfo: () => ({ uuid: h.project }) },
-			dmt_Event: { addEditorTabEventListener: (_, event, fn) => { h.close = () => fn(event, { tabId: `${frame}@${project}` }); } },
+			dmt_Event: { addEditorTabEventListener: (_, event, fn) => { h.close = (tabId = `${h.frame}@${h.project}`) => fn(event, { tabId }); } },
 			lib_LibrariesList: { getSystemLibraryUuid: () => 'system', registerExtendLibrary: () => 'addon' },
 			sch_Event: {
 				isEventListenerAlreadyExist: id => listeners.has(id),
@@ -192,8 +192,13 @@ async function integratedHost() {
 		};
 		{
 			const tabId = frame + '@' + project;
-			sdk.dmt_SelectControl = { getCurrentDocumentInfo: () => ({ documentType: 1, uuid: h.frame, tabId, parentProjectUuid: h.project }) };
-			sdk.dmt_Schematic = { getAllSchematicPagesInfo: () => [{ uuid: frame, parentSchematicUuid: 'schematic' }] };
+			h.switchTab = async (next, projectId = h.project) => {
+				h.frame = next;
+				h.project = projectId;
+				await h.tick?.();
+			};
+			sdk.dmt_SelectControl = { getCurrentDocumentInfo: () => ({ documentType: 1, uuid: h.frame, tabId: `${h.frame}@${h.project}`, parentProjectUuid: h.project }) };
+			sdk.dmt_Schematic = { getAllSchematicPagesInfo: () => [{ uuid: h.frame, parentSchematicUuid: 'schematic' }] };
 			sdk.dmt_EditorControl = {
 				getSplitScreenTree: () => ({ tabs: [{ tabId, documentType: 1 }] }),
 				generateIndicatorMarkers: (marks, color, width, zoom, tab) => {
@@ -253,7 +258,7 @@ async function integratedHost() {
 			const task = bus.subscribe('prelude-reply-v2', (data) => {
 				reply = data;
 			});
-			await bus.publish('prelude-request-v2', { protocolVersion: 2, id, actionId: id, origin, method, params: { frame, ...params } });
+			await bus.publish('prelude-request-v2', { protocolVersion: 2, id, actionId: id, origin, method, params: { frame: h.frame, ...params } });
 			task.cancel();
 			assert.ok(reply?.ok, reply?.error || messages.join('\n'));
 			return reply.data;
@@ -502,6 +507,33 @@ test('本机固件 · 独立页重启、按地址写入、隔离及失败恢复'
 		await second.write('U1', 'unload');
 		await second.stop();
 		assert.deepEqual(await launch(disk, { dual: true }).files(), { U1: null, U2: 'U2.bin' });
+	});
+	await t.test('临时固件随打开的图页保留，跨工程、关闭后台页和卸载互不干扰', async () => {
+		const denied = { ...localDisk(), getEdaPath() { throw Error('denied'); } };
+		const page = launch(denied);
+		await page.import('first.bin', old);
+		await page.switchTab('other');
+		assert.deepEqual(await page.files(), { U1: null });
+		await page.import('second.bin', thermal);
+		await page.switchTab('lab');
+		assert.deepEqual(await page.files(), { U1: 'first.bin' });
+		await page.switchTab('lab', 'another-project');
+		assert.deepEqual(await page.files(), { U1: null });
+		await page.close('lab@project');
+		await page.switchTab('other', 'project');
+		assert.deepEqual(await page.files(), { U1: 'second.bin' });
+		await page.write('U1', 'unload');
+		await page.switchTab('lab');
+		assert.deepEqual(await page.files(), { U1: null });
+		await page.switchTab('other');
+		assert.deepEqual(await page.files(), { U1: null });
+		await page.import('third.bin', old);
+		await page.close();
+		assert.deepEqual(await page.files(), { U1: null });
+		await page.import('last.bin', old);
+		await page.request('close_page');
+		assert.deepEqual(await page.files(), { U1: null });
+		await page.close();
 	});
 	await t.test('禁止外部交互时仍可手动加载两颗主控，重复读写只提示一次', async () => {
 		const denied = { ...localDisk(), getEdaPath() { throw Error('denied'); } };

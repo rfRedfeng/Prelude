@@ -141,8 +141,7 @@ export class Controller {
 	control: ISYS_MessageBusTask;
 	sim?: Simulation;
 	prepared?: Board;
-	private storage = localFlash();
-	private firmware = new FirmwareBank(this.storage, tell);
+	private readonly firmware: FirmwareBank;
 	private mqtt = new MqttPanel();
 	private com = new ComPanel();
 	private get image() {
@@ -279,7 +278,8 @@ export class Controller {
 	}
 
 
-	constructor(onDispose?: () => void) {
+	constructor(onDispose?: () => void, tabImages?: Map<string, Image>) {
+		this.firmware = new FirmwareBank(localFlash(), tell, tabImages);
 		this.onDispose = onDispose;
 		this.ticker = new EditorTicker(`${tag}-schematic`, valid => this.enqueue(async () => {
 			if (!valid())
@@ -1272,7 +1272,7 @@ export class Controller {
 		);
 	}
 
-	async dispose() {
+	async dispose(reason: 'leave-tab' | 'release' = 'release') {
 		if (this.disposed)
 			return;
 		this.disposed = true;
@@ -1283,7 +1283,7 @@ export class Controller {
 			() => this.halt(),
 			() => this.com.baud.clear(),
 			() => this.mqtt.clear(),
-			() => this.firmware.reset(),
+			() => this.firmware.reset(reason === 'leave-tab'),
 			() => this.bench?.reset(),
 			() => this.mapping?.close(),
 			() => this.analysisPanel?.close(),
@@ -1526,7 +1526,7 @@ export class Controller {
 			return tell('已停止仿真并释放固件');
 		}
 		if (!(await this.stillHere())) {
-			await this.dispose();
+			await this.dispose('leave-tab');
 			return tell('已离开原图，旧会话已释放。请在当前页重新启动。');
 		}
 		if (command === 'quickProbe') {
@@ -1631,13 +1631,13 @@ export class Controller {
 	async tick() {
 		if (this.native) {
 			const doc = await eda.dmt_SelectControl.getCurrentDocumentInfo();
-			if (!doc || doc.documentType !== 1) return this.dispose();
+			if (!doc || doc.documentType !== 1) return this.dispose('leave-tab');
 		}
 		const review = this.reviewPending && !this.hostActive && !this.sim && this.runState === 'idle';
 		if (review)
 			this.reviewPending = false;
 		if (!(await this.stillHere(review)))
-			return this.dispose();
+			return this.dispose('leave-tab');
 		if (review)
 			this.sendReadings();
 		const sim = this.sim;
